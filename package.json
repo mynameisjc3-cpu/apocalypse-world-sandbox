@@ -1,0 +1,22 @@
+{
+  "name": "apocalypse-world-sandbox",
+  "version": "1.0.0",
+  "description": "《末日大世界 · 正式版 V1.0》SillyTavern V3 纯丧尸末日通用空置沙盒角色卡、八表动态建库检索与阶梯缓存引擎、Fold 8 / 移动端高对比防跳顶统一主题",
+  "private": false,
+  "scripts": {
+    "build": "node src/build_card.js",
+    "test": "node tests/run_all_tests.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "sillytavern",
+    "character-card-v3",
+    "tavern-helper",
+    "rag",
+    "sandbox",
+    "apocalypse",
+    "fold8"
+  ]
+}

@@ -1,0 +1,15 @@
+# Personal chat saves & backups (never commit personal playtest data)
+*.jsonl
+*存档*
+*备份*
+saves/
+backups/
+dumps/
+
+# Node & OS
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.env
+.env.*
