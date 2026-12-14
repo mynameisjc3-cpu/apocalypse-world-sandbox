@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.0';
+  const DB_VERSION = '2.3.1';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -327,6 +327,21 @@
     return { targetDateStr, diffD0, targetDDay, targetToBreach };
   }
 
+  const PENDING_RECRUIT_WIP_RE = /(?:猎头|招募|招聘|挖角|雇佣|聘请|选拔|组队|班底|团队.*筹建|专班.*组建)/;
+
+  function detectPendingRecruitmentWips(db) {
+    if (!db || !db.sites) return [];
+    return Object.values(db.sites).filter(s => s && s.stage === 'wip' && PENDING_RECRUIT_WIP_RE.test(`${s.zoneName || ''} ${s.detail || ''}`));
+  }
+
+  function buildRecruitDueClause(db, minDaysMet) {
+    if (!minDaysMet) return '';
+    const pending = detectPendingRecruitmentWips(db);
+    if (!pending.length) return '';
+    const names = pending.map(w => `${w.id ? '[' + w.id + ']' : ''}${w.zoneName}`).join('、');
+    return `｜在途招募到期自动签约入库锁：检测到已推进多日的招募队列（${names}），本轮跨期已满寻访背调周期，除非玩家明令禁录用，否则须在本轮默认完成终选签约并安排代表性对口核心主管与成建制团队正式到岗，在 apoc-delta 写入 NPC 与 TEAM_CIV/TEAM_MIL 接管各自对口业务（全部到岗则 REMOVE 核销该招募 WIP，严禁继续拖延在“待定终面日期”）！`;
+  }
+
   function computeTimeSkipPreview(db, resolvedQuery) {
     if (!db || db.currentUtc === null || !resolvedQuery) return '';
     const q = String(resolvedQuery);
@@ -385,7 +400,8 @@
             const checkInFuzzy = db._hasDailyCheckIn
               ? `｜跨期例行意念打卡与系统标注框锁：本轮跨越多日，须按实际落点跨过的未打卡自然日天数（起点当日${db._todayCheckedIn ? '已打卡则不含起点日，等于精确跨度天数' : '若未打卡则含起点日+1'}）自动执行例行意念打卡批量结算入库（广谱轮换多类物资，中高档可暗含契合自身体系且地球不存在的跨界稀缺原材；严禁写“概率池冷淡客观/未迎合倾斜”等自证废话！），并在正文中独立插入 <div class="apoc-sys"><b>【系统通告】</b>日期跨度打卡结算完毕（各品质次数分布）：具体所得清单｜${db._hasStorageSpace ? "已静默存入空间。" : "已暂存系统待领槽/随身携行。"}</div> 鎏金特别标注框（散文旁白仅1~2句简练过渡意念触发，切勿重复报两遍清单，更严禁漏打 apoc-sys 框！）`
               : '';
-            return `\n  ▸ 【系统UTC跨期日历与打卡预校验（100%硬数学真值·严禁心算错大小月！）】：起点=${db.currentDate}(${db.currentDDay}，本月${curY}.${String(curM).padStart(2, '0')}共${curMonthMax}天、距月底尚余${curRem}天；${getUtcMonthLengthHint(db.currentUtc)}) → 目标窗口=${ty}.${String(tm).padStart(2, '0')}月${fuzzyM[3] || ''}｜精确落点锚点速查（任选其一或按1自然日=1D严丝推算，世界暗流提2019.08.04冻土破土必须用D-Day减14天！）：${anchors.join('；')}${checkInFuzzy}`;
+            const recruitFuzzy = buildRecruitDueClause(db, true);
+            return `\n  ▸ 【系统UTC跨期日历与打卡预校验（100%硬数学真值·严禁心算错大小月！）】：起点=${db.currentDate}(${db.currentDDay}，本月${curY}.${String(curM).padStart(2, '0')}共${curMonthMax}天、距月底尚余${curRem}天；${getUtcMonthLengthHint(db.currentUtc)}) → 目标窗口=${ty}.${String(tm).padStart(2, '0')}月${fuzzyM[3] || ''}｜精确落点锚点速查（任选其一或按1自然日=1D严丝推算，世界暗流提2019.08.04冻土破土必须用D-Day减14天！）：${anchors.join('；')}${checkInFuzzy}${recruitFuzzy}`;
           }
         }
       }
@@ -416,7 +432,8 @@
     const checkInNote = db._hasDailyCheckIn
       ? `｜跨期例行意念打卡与系统标注框锁：若本轮定格于${targetDateStr}则跨越${deltaDays}个自然日，须按实际跨过的未打卡自然日天数（起点当日${db._todayCheckedIn ? '已打卡则为' + deltaDays + '次' : '若未打卡含当日为' + (deltaDays + 1) + '次，已打卡则为' + deltaDays + '次'}）自动执行例行意念打卡批量结算入库（广谱轮换多类物资，中高档可暗含契合自身体系且地球不存在的跨界稀缺原材；严禁写“概率池冷淡客观/未迎合倾斜”等自证废话！），并在正文中独立插入 <div class="apoc-sys"><b>【系统通告】</b>日期跨度打卡结算完毕（各品质次数分布）：具体所得清单｜${db._hasStorageSpace ? "已静默存入空间。" : "已暂存系统待领槽/随身携行。"}</div> 鎏金特别标注框（散文旁白仅1~2句简练过渡意念触发，切勿重复报两遍清单，更严禁漏打 apoc-sys 框！）`
       : '';
-    return `\n  ▸ 【系统UTC跨期日历与打卡预校验（100%硬数学真值·严禁心算错大小月！）】：起点=${db.currentDate}(${db.currentDDay}) → 目标/节点=${targetDateStr}｜精确日历跨度=${deltaDays}天（${getUtcMonthLengthHint(db.currentUtc)}）｜该日精确标尺=${targetDDay}（${diffD0 < 0 ? '距2019.08.18全球总爆发剩' + Math.abs(diffD0) + '天' : '全球总爆发后第' + diffD0 + '天'}${breachNote}）${checkInNote}`;
+    const recruitNote = buildRecruitDueClause(db, deltaDays >= 14 || (db._postOutbreakFloor >= 0 && deltaDays >= 4));
+    return `\n  ▸ 【系统UTC跨期日历与打卡预校验（100%硬数学真值·严禁心算错大小月！）】：起点=${db.currentDate}(${db.currentDDay}) → 目标/节点=${targetDateStr}｜精确日历跨度=${deltaDays}天（${getUtcMonthLengthHint(db.currentUtc)}）｜该日精确标尺=${targetDDay}（${diffD0 < 0 ? '距2019.08.18全球总爆发剩' + Math.abs(diffD0) + '天' : '全球总爆发后第' + diffD0 + '天'}${breachNote}）${checkInNote}${recruitNote}`;
   }
 
   function parseCountNum(s) {
@@ -1746,7 +1763,8 @@
     if (!/(?:悬崖|山脊|海景|半山|核心)?主楼/.test(combined)) return;
 
     if (!db._mainHouseTracker) db._mainHouseTracker = {};
-    const prev = db._mainHouseTracker[siteName] || { siteName, title: '', targetWindow: '', clearWindow: '', latestMilestone: '', lastFloor: 0 };
+    const prev = db._mainHouseTracker[siteName] || { siteName, title: '', targetWindow: '', clearWindow: '', latestMilestone: '', lastFloor: 0, retired: false };
+    if (prev.retired) return;
     const titleM = combined.match(/((?:悬崖|山脊|海景|半山)?(?:核心)?主楼(?:[与及和＋+/](?:北岭|南岭|东岭|西岭)?(?:管家|随从|生活)?副楼)?)/);
     let nextTitle = prev.title;
     if (titleM && (!nextTitle || (titleM[1].length > nextTitle.length && titleM[1].length <= 16))) {
@@ -2019,7 +2037,19 @@
           if (mapName === 'nodes' && !db.nodes[key]) {
             key = findSimilarNodeKey(db.nodes, rawK) || key;
           }
+          if (mapName === 'sites' && /主楼/.test(idTok2.cleanText || rawK) && db._mainHouseTracker) {
+            const cleanTarget = cleanKey(idTok2.cleanText || rawK);
+            const sPart = cleanTarget.includes('::') ? cleanKey(cleanTarget.split('::')[0]) : '';
+            for (const [trSite, trObj] of Object.entries(db._mainHouseTracker)) {
+              if (!sPart || trSite === sPart || trSite.includes(sPart) || sPart.includes(trSite)) {
+                trObj.retired = true;
+              }
+            }
+          }
           if (db[mapName][key]) {
+            if (mapName === 'sites' && /主楼/.test(db.sites[key].zoneName || '') && db._mainHouseTracker?.[db.sites[key].siteName]) {
+              db._mainHouseTracker[db.sites[key].siteName].retired = true;
+            }
             if (/^(?:ALL|全部)$/i.test(qty) || !db[mapName][key].count) {
               delete db[mapName][key];
             } else {
@@ -2264,13 +2294,24 @@
               delete db.nodes[idNodeKey];
             }
           }
+          let vecCol = parts[3] || '';
+          let thrCol = parts[4] || '';
+          let assCol = parts[5] || '';
+          let staCol = joinTailParts(parts, 6);
+          // Self-heal historical full-width pipe "｜" inside "@聚集点｜[海路/陆路/空域] ..." that normPipe split into 2 columns
+          if (parts.length >= 8 && /^[@＠]/.test(vecCol) && !/[\[\]【】]/.test(vecCol) && /^(?:\[|【)/.test(thrCol)) {
+            vecCol = `${vecCol}·${thrCol}`;
+            thrCol = parts[5] || '';
+            assCol = parts[6] || '';
+            staCol = joinTailParts(parts, 7);
+          }
           upsertNodeRecord(db, {
             id: prevNodeId || undefined,
             name: idTok2.cleanText || idNodeKey || parts[2],
-            vector: parts[3],
-            threat: parts[4],
-            assets: parts[5],
-            status: joinTailParts(parts, 6)
+            vector: vecCol,
+            threat: thrCol,
+            assets: assCol,
+            status: staCol
           }, floor);
         } else if (tblRaw === 'CHRONICLE' || tblRaw === '纪事' || tblRaw === '大事记') {
           const id = cleanKey(parts[2]) || `C-${floor}`;
@@ -2637,11 +2678,14 @@
     const trackers = db._mainHouseTracker;
     if (!trackers || !Object.keys(trackers).length) return;
     const cleanTxt = String(mesText || '')
+      .replace(/<details\b[^>]*apoc-(?:cot|delta)[^>]*>[\s\S]*?<\/details>/gi, '')
+      .replace(/```Delta[\s\S]*?```/gi, '')
       .replace(/```(?:1|2|3|4|5|6)[\s\S]*?```/g, '')
       .replace(/<[^>]+>/g, ' ')
       .replace(/\*\*+/g, '');
 
     for (const tr of Object.values(trackers)) {
+      if (tr.retired) continue;
       const clearM = cleanTxt.match(/(20\d{2}[.年/-]\d{1,2}[.月/-]\d{1,2}日?[^。\n]{0,18}?(?:\d{1,2}[.月/-]\d{1,2}日?)?[^。\n]{0,10}?(?:清场|竣工|封顶|交付))/);
       if (clearM) tr.clearWindow = clearM[1].replace(/\s+/g, '');
 
@@ -3488,9 +3532,11 @@
     const warnings = [];
     let autoFixed = 0;
 
-    // 1. Auto-promote any WIP site that hit >= 100% or explicit completion text
+    // 1. Auto-promote any WIP site that hit >= 100% or explicit full-project completion text (never false-match financial "100%兜底/100%控股" when explicit pct < 100!)
     for (const srec of Object.values(db.sites || {})) {
-      if (srec.stage === 'wip' && ((typeof srec.pct === 'number' && srec.pct >= 100) || /(?:100%|已全面竣工|正式竣工交付|全部完工入住)/.test(srec.detail || ''))) {
+      const hasExplicitSub100Pct = typeof srec.pct === 'number' && srec.pct < 100;
+      const hitFullCompletionText = !hasExplicitSub100Pct && /(?:^\s*100%\s*(?:[｜|]|$)|(?:总?进度|施工|工程|整体)\s*(?:已达|达|至|完成)?\s*100%|已全面竣工|正式竣工交付|全部完工入住)/.test(srec.detail || '');
+      if (srec.stage === 'wip' && ((typeof srec.pct === 'number' && srec.pct >= 100) || hitFullCompletionText)) {
         srec.stage = 'built';
         srec.pct = 100;
         if (!srec.baseSpec) srec.baseSpec = srec.detail || srec.liveNote || '';
@@ -3733,8 +3779,8 @@
       '5. 周边外部节点(nodes)与自有据点去重：若某外部 NODE 已被主角彻底占领/过户完工并建入自有 built 常驻 SITE，用 REMOVE 将其从 nodes 移出防双挂；清理节点或团队中残留的“明早/明晚”过期相对时间词。',
       '6. 离线AI/中枢子系统防串位(ai_core，无AI流派跳过)：若功耗数字串入 network 或机房地址串入 persona，用 UPDATE_AI_CORE 归位。',
       '7. 正式核心聚集点四周【海·陆·空周边市镇测绘核查与补全】(UPSERT_NODE / UPDATE nodes，彻底排除临时公寓与过渡工坊！)：',
-      '   ① 若输入信号中存在【待补齐周边海陆空测绘的正式聚集点】(unmappedSettlements 非空)，必须严格依据该聚集点的真实世界经纬地理，输出 4~6 条 UPSERT_NODE，一次性补齐其四周【海/水路】(若有海洋/海峡/大湖/通航江河：最近滚装渡口小镇、邻近港口市、海峡对岸重镇；纯内陆无水系则不造海路)、【陆路/铁道】(最近陆岸门户镇、高速/省道农牧建材走廊、货运铁路站、邻近中心都会圈) 与【空域/航程】(最近支线/国际机场、水上飞机起降湾、30~60分钟直升机航程重镇) 的真实市镇节点！vector 必须严格写作 "@聚集点简称｜[海路/陆路/铁道/空域] 真实方位·距离·机动耗时"（如 "@某某岛｜[海路/陆岸门户] 西北3.8公里·快艇7分钟/驳船18分钟"）；',
-      '   ② 若正式聚集点已有周边市镇节点，核查其真实地理方位距离、"@聚集点｜[海路/陆路/空域]" 标签及最新通航/采购/清剿/前哨状态，有缺漏或地理错误时用 UPDATE 修正；',
+      '   ① 若输入信号中存在【待补齐周边海陆空测绘的正式聚集点】(unmappedSettlements 非空)，必须严格依据该聚集点的真实世界经纬地理，输出 4~6 条 UPSERT_NODE，一次性补齐其四周【海/水路】(若有海洋/海峡/大湖/通航江河：最近滚装渡口小镇、邻近港口市、海峡对岸重镇；纯内陆无水系则不造海路)、【陆路/铁道】(最近陆岸门户镇、高速/省道农牧建材走廊、货运铁路站、邻近中心都会圈) 与【空域/航程】(最近支线/国际机场、水上飞机起降湾、30~60分钟直升机航程重镇) 的真实市镇节点！vector 必须严格写作 "@聚集点简称·[海路/陆路/铁道/空域] 真实方位·距离·机动耗时"（如 "@某某岛·[海路/陆岸门户] 西北3.8公里·快艇7分钟/驳船18分钟"，@简称与[维度]间用圆点·勿用竖线）；',
+      '   ② 若正式聚集点已有周边市镇节点，核查其真实地理方位距离、"@聚集点·[海路/陆路/空域]" 标签及最新通航/采购/清剿/前哨状态，有缺漏或地理错误时用 UPDATE 修正；',
       '   ③ 铁律：严禁为临时租住公寓、市内过渡工坊、短租中转仓或尚未签约锁定的远域候选地测绘周边市镇圈！',
       '8. 严守保守底线：不同独立型号（如消音版 vs 标准版、1号机 vs 2号机、不同据点）严禁合并；账本与正式聚集点周边海陆空测绘均已完整准确时必须返回 status:"clean" 与 ops:[]。',
       `9. 系统特别标注框补齐(missing_sys_banner)：仅当输入「missingSysBanner=true」时，从本轮正文/面板提取准确的日期/跨度、各品质分布与完整所得清单，输出单行 "<div class=\"apoc-sys\"><b>【系统通告】</b>...｜${storageTailHint}</div>"（块内禁换行）；纯凡人无系统存档或已有 apoc-sys 框或本轮未发生系统结算时，必须填 null。`,
@@ -3751,8 +3797,8 @@
       '    {"op":"PROMOTE_WIP","id":"Sxx","new_site_name":"可选归属据点名","new_detail":"落成实景描述"},',
       '    {"op":"RECLASS_TO_MIL","id":"ECxx","deduct_only":false,"new_name":"军用型号","count":"数量","category":"类别","loadout":"改装参数","location":"归属"},',
       '    {"op":"REMOVE","table":"equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","id":"ID","reason":"原因"},',
-      '    {"op":"UPDATE","table":"npcs|equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","id":"ID","fields":{"location":"...","count":"...","tier":"...","pct":88,"liveNote":"...","vector":"@聚集点｜[海路] ..."}},',
-      '    {"op":"UPSERT_NODE","name":"真实周边市镇/渡口/机场名","vector":"@聚集点简称｜[海路/陆路/铁道/空域] 真实方位·距离·机动耗时","threat":"常住人口规模与治安/灾后感染密度评估","assets":"码头/跑道/高速铁路/建材商超/医院重工等核心设施与下一步战略价值","status":"当前通航/采购/待搜刮/前哨/封锁状态"},',
+      '    {"op":"UPDATE","table":"npcs|equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","id":"ID","fields":{"location":"...","count":"...","tier":"...","pct":88,"liveNote":"...","vector":"@聚集点·[海路] ..."}},',
+      '    {"op":"UPSERT_NODE","name":"真实周边市镇/渡口/机场名","vector":"@聚集点简称·[海路/陆路/铁道/空域] 真实方位·距离·机动耗时","threat":"常住人口规模与治安/灾后感染密度评估","assets":"码头/跑道/高速铁路/建材商超/医院重工等核心设施与下一步战略价值","status":"当前通航/采购/待搜刮/前哨/封锁状态"},',
       '    {"op":"UPDATE_PLAYER_LEDGER","fields":{"combatTier":"...","netWorth":"...","keyReserves":"...","todayCheckedIn":true}},',
       '    {"op":"UPDATE_AI_CORE","fields":{"hardware":"...","network":"...","persona":"...","task":"..."}}',
       '  ]',
@@ -4258,6 +4304,7 @@
 
     // 2C. Expose companion Main Residence WIP card whenever an active Phase-1 umbrella WIP bundled a main house without a standalone 主楼 entry
     for (const [sName, tr] of Object.entries(db._mainHouseTracker || {})) {
+      if (tr.retired) continue;
       const siteWips = Object.values(db.sites).filter(w => w.stage === 'wip' && w.siteName === sName);
       const umbrella = siteWips.find(w => /(?:一期|总包|整体基建|主体基建|全岛基建|全区基建|全境基建|园区基建|地堡基建|掩体基建|堡垒基建)/.test(w.zoneName));
       if (!umbrella) continue;
@@ -4706,13 +4753,14 @@
       }
       const items = coreNpcs.map(n => {
         const cleanRole = String(n.role || '').split(/[（(]/)[0].trim().slice(0, 14).replace(/[、，,/]+$/, '');
+        const orgTag = /外聘|律所|律师事务所|会计师|经纪行|中介/.test(`${n.org || ''} ${n.role || ''}`) ? '外部顾问' : (/受雇|直属|驻岛|常驻|运营公司|麾下/.test(n.org || '') ? '直属骨干' : '');
         const cleanPer = n.personality ? String(n.personality).split(/[、，,；;]/).slice(0, 2).join('/').slice(0, 10) : '';
         const cleanLoc = n.location ? '@' + n.location.split(/[（(]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 14) : '';
         const cleanScore = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '');
-        const meta = [n.genderAge, n.heritage, n.tier, cleanRole, cleanPer, cleanLoc, cleanScore].filter(Boolean).join('·');
+        const meta = [orgTag, n.genderAge, n.heritage, n.tier, cleanRole, cleanPer, cleanLoc, cleanScore].filter(Boolean).join('·');
         return `${n.id ? '[' + n.id + ']' : ''}${n.name}(${meta || '在册'})`;
       });
-      out.push(`• 在场及据点活跃名册(${coreNpcs.length}人)：${items.join('；')}`);
+      out.push(`• 在册人物与职权分流名册(${coreNpcs.length}人·严格按圈层对口调用：外部顾问仅管本行契约与法规红线禁跨界包办工程/招人/陪站，内部据点与直属骨干由主角直接下令交办)：${items.join('；')}`);
       if (dormantNpcs.length) {
         out.push(`• 灾前远方旧识/暂未通联备查(${dormantNpcs.length}人)：` + dormantNpcs.map(n => `${n.name}[${String(n.role || '旧识').split(/[（(]/)[0].slice(0, 12)}]`).join('、'));
       }
@@ -4785,7 +4833,7 @@
           }).join('；');
           out.push(`• 核心聚集点「${a.label}」(${stageTag})四周海陆空市镇棋盘(${linked.length}处·更新请带[#ID])：${formattedRing}`);
         } else {
-          out.push(`• 📍 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：当前尚未入库四周邻近市镇！请于本轮 apoc-delta 依据真实世界地理一次性输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}｜[海路/陆路/铁道/空域] 方位·距离·耗时"），测绘补齐其四周海/水路(如有水系)、陆/铁道与空域航程内的邻近门户小镇、中心港市、支线/国际机场与战略风险/补给节点（严禁测绘过渡工坊周边）`);
+          out.push(`• 📍 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：当前尚未入库四周邻近市镇！请于本轮 apoc-delta 依据真实世界地理一次性输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 方位·距离·耗时"），测绘补齐其四周海/水路(如有水系)、陆/铁道与空域航程内的邻近门户小镇、中心港市、支线/国际机场与战略风险/补给节点（严禁测绘过渡工坊周边）`);
         }
       }
       if (radar.secondaryNodes.length) {
@@ -5925,12 +5973,25 @@
       if (sc > 0) candidates.push({ code, sc });
     };
 
+    const pendingRecruitWips = detectPendingRecruitmentWips(db);
+    const hasRecruitOrTimeWake = pendingRecruitWips.length > 0 && (
+      Boolean(previewSkip) ||
+      /(?:猎头|招募|招聘|挖角|雇佣|聘请|终面|面试|签约|入职|报到|到岗|团队|主管|总监|班底)/.test(activeIntent)
+    );
+
     if (allowPreOutbreak) {
       if (!isHighCapital || /(?:房东|退租|宿舍|物业查|小额贷|信用卡|超市囤货|便利店|快递包裹)/.test(activeIntent)) {
         scorePair('A1', /(?:房东|物业|租房|公寓|宿舍|信用卡|网贷|抵押|超市|囤货|采买|辞职|请假|快递|学籍|签到听课)/, !isHighCapital ? 8 : 0);
       }
-      scorePair('A2', /(?:资本|金融|做空|期货|期权|美股|波动率|比特币|以太坊|矿场|律所|律师|税筹|离岸|私行|信托|买岛|购岛|过户|尾款|定金|报建|分包|招标|尽调|置地|收购)/, isHighCapital ? 8 : 0);
-      scorePair('A3', /(?:猎头|招募|挖角|雇佣|聘请|人选|背调|保密协议|NBA|NDA|护照|双籍|签证|移民|居留|终审)/, 0);
+      // Once a macro settlement is established, A2 only activates when activeIntent itself touches finance/M&A/tax/legal (cuts off previous turn's lawyer scene inertia!)
+      const a2Re = /(?:资本|金融|做空|期货|期权|美股|波动率|比特币|以太坊|矿场|律所|律师|税筹|离岸|私行|信托|买岛|购岛|过户|尾款|定金|尽调|置地|收购|海关|管制|实体设立)/;
+      if (!hasMacroSettlement || a2Re.test(activeIntent)) {
+        scorePair('A2', a2Re, 0);
+      }
+      scorePair('A3', /(?:猎头|招募|挖角|雇佣|聘请|人选|背调|保密协议|NDA|终面|签约入职|护照|双籍|签证|移民|居留|终审)/, hasRecruitOrTimeWake ? 18 : 0);
+      if (hasRecruitOrTimeWake && Boolean(previewSkip)) routeSet.add('A3');
+    } else if (hasRecruitOrTimeWake) {
+      routeSet.add('G3');
     }
 
     if (isCriticalWindow) {
@@ -5984,7 +6045,7 @@
     // Fallback baseline if pure conversational turn matched 0 domain modules
     if (candidates.length === 0 && !nsfwActive) {
       if (isCriticalWindow) routeSet.add('D1');
-      else if (allowPreOutbreak) routeSet.add(isHighCapital ? 'A2' : 'A1');
+      else if (allowPreOutbreak) routeSet.add(hasMacroSettlement ? 'B3' : (isHighCapital ? 'A2' : 'A1'));
       else routeSet.add(hasPolityScale ? 'G3' : 'F1');
     }
 

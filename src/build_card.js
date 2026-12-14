@@ -74,7 +74,7 @@ const entriesSpec = buildEntriesSpec(css);
 const cardOut = JSON.parse(JSON.stringify(baseCard));
 cardOut.first_mes = opener;
 cardOut.data.first_mes = opener;
-cardOut.data.character_version = 'Formal-V1.1-EngineV2.3';
+cardOut.data.character_version = 'Formal-V1.2-EngineV2.3.1';
 cardOut.data.character_book = {
   name: '末日大世界·纯丧尸沙盒世界书',
   entries: entriesSpec.map(toCharacterBookEntry)
@@ -95,14 +95,14 @@ cardOut.data.extensions.tavern_helper = {
 };
 
 const guideTxt = [
-  '《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.1 · Engine V2.3）',
-  '====================================================================',
+  '《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.2 · Engine V2.3.1）',
+  '======================================================================',
   '',
-  '一、核心升级亮点（V1.1 / Engine V2.3）：',
-  '1. 4D 状态×意图确定性世界书路由 ＋ 26 个通用原子微模块（scan_depth=1，Depth 2 隐式缓存 100% 锁定，剔除 80%+ 跨时代/未选卡片误触杂音）。',
-  '2. 八表终身唯一 [#ID] 创建即锁定 ＋ 九维后台 AI 书记员复检（每 30 轮自动核算或点击 [BASE] 内「AI全库复检」按钮手动深度核查，支持一键撤回）。',
-  '3. 正式核心聚集点联动 · 四周【海·陆·空周边市镇态势盘】：签约锁定或建成长期聚集点（自动排除临时公寓与市内过渡工坊）后，与本地数据库及 AI 复检双向联动，按海水路、陆铁道、空航程三维直观展示周边市镇、渡口、机场与威胁补给态势。',
-  '4. 离线强 AI 中枢「零外部社交接口」物理静默锁、被动法规裁决与高维代差裁剪、未选行动卡两轮退场去回音室。',
+  '一、核心升级亮点（V1.2 / Engine V2.3.1）：',
+  '1. 三维人际圈层权责隔离与跨期招募按期到岗闭环：严格区分外部按单顾问（仅管本行契约与重大法规死线，零越界包办内部工程选址/招人/跨城陪站）与内部直属执行层（雇主/首领直接下令对口交办）；跨期满寻访/检疫周期的在途招募自动签约建档入 NPC 与 TEAM_CIV/MIL，根治执行层空心化与单一顾问霸榜。',
+  '2. 4D 状态×意图确定性世界书路由 ＋ 26 个通用原子微模块（scan_depth=1，Depth 2 隐式缓存 100% 锁定，移除高资产 A2 常驻偏置并支持在途招募 WIP 跨期自动唤醒 A3/G3）。',
+  '3. 八表终身唯一 [#ID] 创建即锁定 ＋ 九维后台 AI 书记员复检（含 NODE 全角竖线分列自愈、WIP 百分比与财务兜底词精准剥离、REMOVE 子项零残影）。',
+  '4. 正式核心聚集点联动 · 四周【海·陆·空周边市镇态势盘】与离线强 AI 中枢「零外部社交接口」物理静默锁。',
   '',
   '二、快速导入与酒馆推荐设置：',
   '1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则），并在扩展中开启 TavernHelper 脚本运行权限。',
@@ -113,4 +113,4 @@ const guideTxt = [
 fs.writeFileSync(OUT_CARD_PATH, JSON.stringify(cardOut, null, 2), 'utf8');
 fs.writeFileSync(OUT_CSS_PATH, css, 'utf8');
 fs.writeFileSync(OUT_GUIDE_PATH, guideTxt, 'utf8');
-console.log('[BUILD OK] Built V1.1 / Engine V2.3 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');
+console.log('[BUILD OK] Built V1.2 / Engine V2.3.1 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');

@@ -8,10 +8,10 @@ const suites = [
   'test_scroll_resize_sim.js'
 ];
 
-console.log('=== Running Apocalypse World V1.1 (Engine V2.3) Test Suites ===\n');
+console.log('=== Running Apocalypse World V1.2 (Engine V2.3.1) Test Suites ===\n');
 for (const file of suites) {
   console.log('>>> [' + file + ']');
   execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit' });
   console.log('');
 }
-console.log('=== ALL V1.1 / ENGINE V2.3 SUITES PASSED 100% ===');
+console.log('=== ALL V1.2 / ENGINE V2.3.1 SUITES PASSED 100% ===');

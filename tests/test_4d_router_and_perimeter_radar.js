@@ -80,4 +80,63 @@ const routeNormal = engine.compute4DWorldbookRouteSeed(dbStep2, {
 assert.ok(!routeNormal.codes.includes('A4') && !routeNormal.codes.includes('I'), 'Unselected cards must never false-trigger A4 or I');
 assert.ok(routeNormal.codes.includes('A2') && routeNormal.codes.includes('H3'));
 
-console.log('[OK] 4D Router, immutable #ID, zero-social-interface AI lock & 9D Settlement Sea/Land/Air Radar verified 100%');
+// 4. V2.3.1 Fixes:
+// (a) Pure owned-settlement expansion must route cleanly to B3 WITHOUT permanent A2 lawyer bias
+// (b) Pending recruitment WIP auto-wakes A3 & injects due onboarding lock on multi-week time-skip
+// (c) Historical full-width pipe "@聚集点｜[海路]" inside UPSERT | NODE self-heals without column shift
+// (d) Sub-100% WIP mentioning "100%兜底" stays stage='wip'
+// (e) REMOVE | SITE | ...主楼 retires _mainHouseTracker without ghost re-creation
+chat.push({
+  is_user: false,
+  mes: `<div class="apoc-bar">◆ 2018.02.15 星期四 14:00 · D-549 ｜ ▸ 近岸翡翠岛南岸码头 ｜ ✦ 战力 C+ ｜ ▪ 净资产2.0亿美元</div>
+<details class="apoc-delta"><summary>本轮档案库同步增量</summary>
+\`\`\`Delta
+UPSERT | SITE | 近岸翡翠岛::全岛现有基础资产 | 已落成实景 | 650英亩永久保有权正式过户落定，含原码头与林间木屋
+UPSERT | SITE | 近岸翡翠岛::十线一期全岛基建总包 | 在建进度 | 22%｜含悬崖主楼与机库基坑推进，剩余尾款已由2.0亿现金100%兜底，预计2019年春完工
+UPSERT | SITE | 进行中工程与行动队列::翡翠岛八大专业运营与防务团队全球猎头招募 | 在建进度 | 70%｜猎头短名单背调推进中
+UPSERT | NODE | 邻近白石渡口镇 | @翡翠岛｜[海路/陆岸门户] 正东5公里·快艇9分钟 | 8000人海滨镇 | 滚装栈桥与五金站 | 活跃建材跳板
+\`\`\`
+</details>`
+});
+const dbStep3 = engine.rebuildDbFromChat(chat);
+const phase1Wip = Object.values(dbStep3.sites).find(s => s.zoneName.includes('十线一期全岛基建总包'));
+assert.ok(phase1Wip && phase1Wip.stage === 'wip' && phase1Wip.pct === 22, 'Sub-100% WIP containing "100%兜底" must never false-promote to built');
+const healedNode = dbStep3.nodes['邻近白石渡口镇'];
+assert.ok(healedNode && healedNode.vector.includes('[海路/陆岸门户]') && healedNode.threat === '8000人海滨镇' && healedNode.status === '活跃建材跳板', 'Full-width pipe inside NODE vector must self-heal without column shift');
+
+// Pure island construction turn -> B3 active, A2 NOT permanently forced
+const routePureBuild = engine.compute4DWorldbookRouteSeed(dbStep3, {
+  userQuery: '直接向驻岛工程总控下令：在码头东侧新增全岛运维抢修中心与中央仓储园区',
+  prevAiMes: chat[chat.length - 1].mes
+});
+assert.ok(routePureBuild.codes.includes('B3') && !routePureBuild.codes.includes('A2'), 'Pure owned-settlement construction must route to B3 without permanent A2 lawyer bias');
+
+// Multi-week time-skip with pending recruitment WIP -> auto-wakes A3 & emits recruitment onboarding lock
+const routeSkipWithRecruit = engine.compute4DWorldbookRouteSeed(dbStep3, {
+  userQuery: '推进日程至 2018 年 3 月 25 日，督察全岛一期主体进度',
+  prevAiMes: chat[chat.length - 1].mes
+});
+assert.ok(routeSkipWithRecruit.codes.includes('A3'), 'Multi-week time-skip with pending recruitment WIP must auto-wake A3');
+const skipPrompt = engine.retrieveAndAssemblePrompt(dbStep3, {
+  userQuery: '推进日程至 2018 年 3 月 25 日，督察全岛一期主体进度',
+  prevAiMes: chat[chat.length - 1].mes
+});
+assert.ok(skipPrompt.includes('在途招募到期自动签约入库锁'), 'Time-skip preview must remind AI to finalize overdue recruitment WIP into NPC & TEAM tables');
+
+// Explicitly REMOVE companion 主楼 -> must not respawn ghost 主楼
+const companionHouse = Object.values(dbStep3.sites).find(s => /主楼/.test(s.zoneName));
+assert.ok(companionHouse, 'Companion main house exists before explicit REMOVE');
+chat.push({
+  is_user: false,
+  mes: `<div class="apoc-bar">◆ 2018.02.20 星期二 10:00 · D-544 ｜ ▸ 近岸翡翠岛 ｜ ✦ 战力 C+ ｜ ▪ 净资产2.0亿美元</div>
+<details class="apoc-delta"><summary>本轮档案库同步增量</summary>
+\`\`\`Delta
+REMOVE | SITE | [${companionHouse.id}]${companionHouse.siteName}::${companionHouse.zoneName} | ALL | 冗余子项归并入一期全岛总包统一追踪
+\`\`\`
+</details>`
+});
+const dbStep4 = engine.rebuildDbFromChat(chat);
+const ghostHouse = Object.values(dbStep4.sites).find(s => /主楼/.test(s.zoneName));
+assert.strictEqual(ghostHouse, undefined, 'Explicitly REMOVEd companion main house must never respawn as a ghost record');
+
+console.log('[OK] V2.3.1 4D Router A2-debias, A3 WIP auto-wake, NODE pipe self-heal, sub-100% WIP guard & REMOVE ghost prevention verified 100%');

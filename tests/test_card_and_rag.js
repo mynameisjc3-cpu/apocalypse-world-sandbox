@@ -9,7 +9,7 @@ const cssPath = path.join(__dirname, '..', 'release', 'fold8-unified-theme-正�
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
 const css = fs.readFileSync(cssPath, 'utf8');
 
-if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V1\.1-EngineV2\.3)$/.test(card.data.character_version)) {
+if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V\d+\.\d+-EngineV\d+\.\d+(?:\.\d+)?)$/.test(card.data.character_version)) {
   throw new Error('Bad card spec/version: ' + card.data.character_version);
 }
 
@@ -57,7 +57,8 @@ assert.strictEqual(embeddedScripts.length, 1, 'Expected 1 embedded TavernHelper 
 const embeddedEngineCode = embeddedScripts[0].content;
 
 const forbiddenSaveBiasWords = [
-  '贾维斯', '冷杉岩岛', '海狸湾', '极光币', '极光通', '极光点数', '五军', '弓道社'
+  '贾维斯', '冷杉岩岛', '海狸湾', '极光币', '极光通', '极光点数', '五军', '弓道社',
+  '艾琳·莫里森', '马库斯·万斯', '北星资本', '詹姆斯岛', '多尔西-惠特尼'
 ];
 for (const b of [
   { name: 'description', text: card.data.description },
