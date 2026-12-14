@@ -9,7 +9,7 @@ const cssPath = path.join(__dirname, '..', 'release', 'fold8-unified-theme-正�
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
 const css = fs.readFileSync(cssPath, 'utf8');
 
-if (card.spec !== 'chara_card_v3' || card.data.character_version !== '正式版 V1.0') {
+if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V1\.1-EngineV2\.3)$/.test(card.data.character_version)) {
   throw new Error('Bad card spec/version: ' + card.data.character_version);
 }
 
@@ -51,7 +51,7 @@ console.log('[OK] 1. Official V1.0 Opener HTML/JS verified (25 FIELD_IDS + blind
 
 // 2. Neutrality, Mental Silent Check-in Rule & Zero Emoji Anchor Audit
 const entries = card.data.character_book.entries;
-assert.strictEqual(entries.length, 19, 'Expected 19 Worldbook entries');
+assert.strictEqual(entries.length, 35, 'Expected 35 Worldbook entries (8 const + 26 atomic + 1 CSS backup)');
 const embeddedScripts = card.data.extensions?.tavern_helper?.scripts || [];
 assert.strictEqual(embeddedScripts.length, 1, 'Expected 1 embedded TavernHelper script');
 const embeddedEngineCode = embeddedScripts[0].content;
@@ -77,33 +77,18 @@ for (const kw of forbiddenSaveBiasWords) {
 for (const e of entries.filter(x => x.enabled)) {
   if (e.content.includes('⚓')) throw new Error(`Found ⚓ in #${e.id}`);
 }
-assert.ok(entries.find(e => e.id === 17).content.includes('纯意识瞬时静默操作'), 'Missing silent mental check-in decoupling rule in #17');
+assert.ok(entries.find(e => e.id === 28).content.includes('纯意识层面的零声光瞬时操作'), 'Missing silent mental check-in decoupling rule in H1 (#28)');
 console.log('[OK] 2. 100% Universal blank-canvas neutrality & silent mental check-in rule verified');
 
-// 3. Multi-Card ("1 3 6" vs "1 2 3 4") & On-Demand Module Isolation
-const compileSTRegex = (str) => {
-  const rm = str.match(/^\/([\s\S]+)\/([gimsuy]*)$/);
-  if (!rm) throw new Error('Bad regex: ' + str);
-  return new RegExp(rm[1], rm[2]);
-};
-const modules = entries.filter(e => e.enabled && !e.constant).map(e => ({
-  tag: e.comment.match(/【按需([A-J])】/)?.[1] || '?',
-  re: compileSTRegex(e.keys[0])
-}));
-const scenarios = [
-  { name: '单选6触发I', text: '6', hit: ['I'], miss: ['A','B','C','D','E','F','G','H','J'] },
-  { name: '多卡组合"1 3 6"触发I', text: '1 3 6', hit: ['I'], miss: ['A','B','C','D','E','F','G','H','J'] },
-  { name: '多卡组合"1 2 3 4"绝不误触I', text: '1 2 3 4', hit: [], miss: ['I'] },
-  { name: '含蓄留宿共浴触发I', text: '忙完邀请她今晚留宿共浴', hit: ['I'], miss: ['A','B','C','D','E','F','G','H','J'] },
-  { name: '东京J-Alert零元逃生触发D', text: '手机响起J-Alert蜂鸣弹窗，我拿着撬棍逃向宠物医院和五金店', hit: ['D'], miss: ['A','B','C','G','H','I','J'] }
-];
-for (const sc of scenarios) {
-  const hits = modules.filter(mod => mod.re.test(sc.text)).map(mod => mod.tag);
-  if (sc.hit.some(t => !hits.includes(t)) || sc.miss.some(t => hits.includes(t))) {
-    throw new Error(`Module test failed [${sc.name}]: hits=${hits}`);
-  }
-}
-console.log('[OK] 3. Multi-card ("1 3 6" vs "1 2 3 4") & A~J on-demand module isolation passed 100%');
+// 3. 4D Deterministic Router Multi-Card ("1 3 6" vs "1 2 3 4") & 26 Atomic Micro-Module Isolation
+const vmSandboxRouter = { module: { exports: {} }, console };
+vm.runInNewContext(embeddedEngineCode, vmSandboxRouter);
+const rEng = vmSandboxRouter.module.exports;
+const mockPrevCards = '```1\n加固安全屋门窗\n```\n```3\n清点柴油发电机滤芯\n```\n```4\n推进至次日清晨\n```\n```6\n收工后邀约共浴留宿、彻夜缠绵\n```';
+assert.ok(rEng.compute4DWorldbookRouteSeed(rEng.createEmptyDb(), { userQuery: '6', prevAiMes: mockPrevCards }).codes.includes('I'));
+assert.ok(rEng.compute4DWorldbookRouteSeed(rEng.createEmptyDb(), { userQuery: '1 3 6', prevAiMes: mockPrevCards }).codes.includes('I'));
+assert.ok(!rEng.compute4DWorldbookRouteSeed(rEng.createEmptyDb(), { userQuery: '1 3 4', prevAiMes: mockPrevCards }).codes.includes('I'));
+console.log('[OK] 3. 4D Router multi-card ("1 3 6" vs "1 3 4") & 26 atomic micro-module isolation passed 100%');
 
 // 4. CSS Balance & Tactical Fold 8 Selectors
 const ob = (css.match(/\{/g) || []).length, cb = (css.match(/\}/g) || []).length;

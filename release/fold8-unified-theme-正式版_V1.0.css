@@ -268,7 +268,7 @@ body,
   border-top: 3px solid var(--u-accent) !important;
   border-radius: 5px !important;
   margin: 13px 0 !important;
-  padding: 11px 14px 10px !important;
+  padding: 18px 14px 11px !important;
   color: #f0e8d8 !important;
   font-size: 0.93em !important;
   font-weight: 600 !important;
@@ -2091,4 +2091,140 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
 }
 #sheld #chat :is(#show_more_messages, .typing_indicator) {
   overflow-anchor: none !important;
+}
+
+/* V2.0 双层复检状态条与唯一 #ID 徽章 */
+#sheld #chat .mes_text .apoc-audit-bar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px 10px !important;
+  padding: 7px 11px !important;
+  margin: 0 0 9px !important;
+  border-radius: 5px !important;
+  background: rgba(30, 41, 59, 0.72) !important;
+  border: 1px solid rgba(100, 136, 180, 0.32) !important;
+  font-family: var(--u-sans) !important;
+  font-size: 0.80em !important;
+  line-height: 1.45 !important;
+}
+#sheld #chat .mes_text .apoc-audit-bar.apoc-audit-running {
+  border-color: rgba(230, 180, 92, 0.55) !important;
+  background: linear-gradient(90deg, rgba(230, 180, 92, 0.14) 0%, rgba(30, 41, 59, 0.78) 80%) !important;
+}
+#sheld #chat .mes_text .apoc-audit-bar.apoc-audit-patched,
+#sheld #chat .mes_text .apoc-audit-bar.apoc-audit-ok {
+  border-color: rgba(74, 182, 138, 0.44) !important;
+  background: linear-gradient(90deg, rgba(56, 161, 118, 0.13) 0%, rgba(30, 41, 59, 0.78) 80%) !important;
+}
+#sheld #chat .mes_text .apoc-audit-badge {
+  font-weight: 800 !important;
+  color: #f3d285 !important;
+  white-space: nowrap !important;
+}
+#sheld #chat .mes_text .apoc-audit-ok .apoc-audit-badge,
+#sheld #chat .mes_text .apoc-audit-patched .apoc-audit-badge {
+  color: #7ee2b8 !important;
+}
+#sheld #chat .mes_text .apoc-audit-msg {
+  flex: 1 1 180px !important;
+  color: #cbd5e1 !important;
+}
+#sheld #chat .mes_text .apoc-audit-actions {
+  display: inline-flex !important;
+  gap: 6px !important;
+  align-items: center !important;
+}
+#sheld #chat .mes_text .apoc-audit-btn {
+  background: rgba(51, 68, 95, 0.85) !important;
+  color: #e2e8f0 !important;
+  border: 1px solid rgba(148, 163, 184, 0.35) !important;
+  border-radius: 4px !important;
+  padding: 2px 8px !important;
+  font-size: 0.94em !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+#sheld #chat .mes_text .apoc-audit-btn:disabled {
+  opacity: 0.55 !important;
+  cursor: default !important;
+}
+#sheld #chat .mes_text .apoc-v-idchip {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace !important;
+  background: rgba(15, 23, 42, 0.65) !important;
+  color: #93c5fd !important;
+  border: 1px solid rgba(147, 197, 253, 0.28) !important;
+  font-size: 0.74em !important;
+}
+
+/* V2.3 Strategic Settlement-Linked Sea / Land / Air Regional Radar */
+#sheld #chat .mes_text .apoc-b-pillbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin: 4px 0 8px !important;
+  align-items: center !important;
+}
+#sheld #chat .mes_text .apoc-b-pill {
+  background: rgba(24, 33, 48, 0.78) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 5px !important;
+  padding: 3px 9px !important;
+  font-family: var(--u-sans) !important;
+  font-size: 0.78em !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  cursor: pointer !important;
+  transition: all 0.15s ease !important;
+}
+#sheld #chat .mes_text .apoc-b-pill.active {
+  background: rgba(212, 169, 89, 0.20) !important;
+  color: #f6d88e !important;
+  border-color: rgba(230, 184, 98, 0.62) !important;
+  font-weight: 800 !important;
+}
+#sheld #chat .mes_text .apoc-b-vecrow {
+  margin-top: 2px !important;
+  margin-bottom: 3px !important;
+  gap: 5px !important;
+}
+#sheld #chat .mes_text .apoc-b-vectxt {
+  font-size: 0.80em !important;
+  color: #94a3b8 !important;
+  font-family: var(--u-sans) !important;
+}
+#sheld #chat .mes_text .apoc-b-radar-empty {
+  padding: 9px 11px !important;
+  border-radius: 5px !important;
+  background: rgba(30, 41, 59, 0.56) !important;
+  border: 1px dashed rgba(212, 169, 89, 0.42) !important;
+  color: #e2e8f0 !important;
+  font-size: 0.82em !important;
+  line-height: 1.5 !important;
+}
+#sheld #chat .mes_text .apoc-b-radar-hint {
+  margin-top: 4px !important;
+  color: #94a3b8 !important;
+  font-size: 0.94em !important;
+}
+#sheld #chat .mes_text details.apoc-b-subfold {
+  margin-top: 8px !important;
+  padding: 5px 9px !important;
+  border-radius: 5px !important;
+  background: rgba(15, 23, 42, 0.42) !important;
+  border: 1px solid rgba(100, 116, 139, 0.24) !important;
+}
+#sheld #chat .mes_text details.apoc-b-subfold > summary {
+  cursor: pointer !important;
+  font-family: var(--u-sans) !important;
+  font-size: 0.78em !important;
+  font-weight: 600 !important;
+  color: #94a3b8 !important;
+  list-style: disclosure-closed inside !important;
+}
+#sheld #chat .mes_text details.apoc-b-subfold[open] > summary {
+  list-style: disclosure-open inside !important;
+  color: #cbd5e1 !important;
 }

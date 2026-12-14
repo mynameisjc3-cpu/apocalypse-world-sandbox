@@ -1,7 +1,7 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.0.0",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（正式版 V1.0）——任意城市与身份自由开局，自带千轮不吃书的世界记忆账本、周边战略地图与移动端护眼防跳屏主题",
+  "version": "1.1.0",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（V1.1 · Engine V2.3）——4D世界书路由(26原子微模块)、终身#ID九维账本复检与聚集点海陆空周边市镇态势盘",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",

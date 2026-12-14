@@ -108,8 +108,8 @@ assert.strictEqual(dbTianshu.ai_core.online, true);
 assert.strictEqual(dbTianshu.ai_core.name, '天枢');
 assert.ok(dbTianshu.ai_core.persona.includes('东方女性战术副脑'));
 const promptTianshu = engine.retrieveAndAssemblePrompt(dbTianshu, { userQuery: '设计新装甲车' });
-assert.ok(promptTianshu.includes('<summary>天枢 · 日常巡检与方案矫正</summary>'));
-assert.ok(engine.buildBaseOverviewHtmlCore(dbTianshu, {}).includes('天枢 · 巡检与方案矫正中枢'));
+assert.ok(promptTianshu.includes('<summary>天枢 · 遥测巡检与量化执行</summary>'));
+assert.ok(engine.buildBaseOverviewHtmlCore(dbTianshu, {}).includes('天枢 · 遥测巡检与量化中枢'));
 
 const starkCustomEquipChat = [
   { is_user: false, mes: 'opener' },
