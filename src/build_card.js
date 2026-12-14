@@ -74,7 +74,7 @@ const entriesSpec = buildEntriesSpec(css);
 const cardOut = JSON.parse(JSON.stringify(baseCard));
 cardOut.first_mes = opener;
 cardOut.data.first_mes = opener;
-cardOut.data.character_version = 'Formal-V1.2.2-EngineV2.3.3';
+cardOut.data.character_version = 'Formal-V1.2.3-EngineV2.3.4';
 cardOut.data.character_book = {
   name: '末日大世界·纯丧尸沙盒世界书',
   entries: entriesSpec.map(toCharacterBookEntry)
@@ -95,10 +95,10 @@ cardOut.data.extensions.tavern_helper = {
 };
 
 const guideTxt = [
-  '《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.2.1 · Engine V2.3.2）',
+  '《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.2.3 · Engine V2.3.4）',
   '========================================================================',
   '',
-  '一、核心升级亮点（V1.2.1 / Engine V2.3.2）：',
+  '一、核心升级亮点（V1.2.3 / Engine V2.3.4）：',
   '1. 明暗双轨保密与跨国军备灰黑线＋随身空间无痕闭环：涉敏军购、灰黑市交易或配合未解密底牌的行动在未点名派下属经手时 100% 属主角单线保密暗棋（严禁夺舍主角向不知情下属或顾问开口商量泄密）；自动联动境外防务灰线/PMSC与随身空间零海关无痕收容（纯凡人档走海外保税库/隔离暗运），杜绝白线教条劝退。',
   '2. 三维人际圈层权责隔离与跨期招募按期到岗闭环：外部按单顾问止步本行契约，内部直属执行层由雇主直接下令对口交办；跨期满寻访/检疫周期的在途招募自动签约建档入 NPC 与 TEAM_CIV/MIL。',
   '3. 4D 状态×意图确定性世界书路由 ＋ 26 个通用原子微模块（scan_depth=1，Depth 2 隐式缓存 100% 锁定）＋ 终身唯一 [#ID] 九维复检与聚集点海陆空态势盘。',
@@ -112,4 +112,4 @@ const guideTxt = [
 fs.writeFileSync(OUT_CARD_PATH, JSON.stringify(cardOut, null, 2), 'utf8');
 fs.writeFileSync(OUT_CSS_PATH, css, 'utf8');
 fs.writeFileSync(OUT_GUIDE_PATH, guideTxt, 'utf8');
-console.log('[BUILD OK] Built V1.2.2 / Engine V2.3.3 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');
+console.log('[BUILD OK] Built V1.2.3 / Engine V2.3.4 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');

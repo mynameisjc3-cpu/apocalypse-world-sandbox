@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.3';
+  const DB_VERSION = '2.3.4';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -50,7 +50,7 @@
     { tag: 'dom_comm', re: /(?:通信|卫星|雷达站|SAR|VSAT|电台|对讲机|短波|中波|光纤|局域网|内网|专网|集群通信|服务器|超算|广播)/i }
   ];
 
-  const NSFW_INTENT_RE = /(?:^\s*(?:选|选择|执行)?\s*(?:[1-4][\s,，、/+]+)*[56](?:[\s,，、/+]+[1-6])*(?=[\s.。、,，!！:：（）()\[【]|$)|\[执行行动[56]\]|亲吻|热吻|吻住|拥吻|舌吻|深吻|吻上|抚摸|爱抚|揉捏|揉胸|摸胸|摸奶|揉奶|吃奶|吸奶|褪衣|脱衣|解开衣扣|解扣|撕开丝袜|黑丝.*(?:撕|摸|揉)|侍寝|侍奉|口交|口活|深喉|口爆|吞精|颜射|乳交|足交|腿交|素股|指奸|扣穴|抠穴|同床|同眠|留宿|过夜|陪睡|睡她|共度良宵|抱上床|推倒|做爱|性爱|交欢|欢爱|打炮|操弄(?!金属|磁|电磁|元素|机械|火焰|重力)|(?:操|肏|干)(?:她|你|哭|翻|进|死|爽|烂)|抽插|后入|骑乘|坐莲|内射|射精|潮吹|双飞|共侍|亲热|情欲|挑逗|勾引|缠绵|娇喘|浪叫|淫语|淫水|肉棒|鸡巴|小穴|骚穴|嫩穴|阴蒂|乳头|奶子|亲密互动|亲密接触|春宵|宠幸|调情|亲密戏|NSFW|上床|温存|床笫|共浴|同浴|鸳鸯浴|(?:泡澡|洗澡|泡温泉|温泉).*(?:喊|叫|邀|陪|同|共|一起|揽|摸|吻)|(?:喊|叫|邀|带).*(?:一起泡|泡澡|泡温泉|共浴|同浴)|夜宵.*(?:私密|微醺|拉近)|小酌.*(?:私密|微醺|拉近))/i;
+  const NSFW_INTENT_RE = /(?:^\s*(?:选|选择|执行)?\s*(?:[1-4][\s,，、/+]+)*[56](?:[\s,，、/+]+[1-9])*(?=[\s.。、,，!！:：（）()\[【]|$)|\[执行行动[56]\]|亲吻|热吻|吻住|拥吻|舌吻|深吻|吻上|抚摸|爱抚|揉捏|揉胸|摸胸|摸奶|揉奶|吃奶|吸奶|褪衣|脱衣|解开衣扣|解扣|撕开丝袜|黑丝.*(?:撕|摸|揉)|侍寝|侍奉|口交|口活|深喉|口爆|吞精|颜射|乳交|足交|腿交|素股|指奸|扣穴|抠穴|同床|同眠|(?:邀|留(?![在守驻意])|陪(?![同伴].*(?:验|视察|巡))|与)[\u4e00-\u9fa5·]{1,8}(?:同室|同房|同床|共宿)*(?:留宿|过夜)|(?:留宿|过夜)[^，。；\n]{0,10}(?:缠绵|温存|同床|共枕|侍寝|共浴|亲热|微醺)|陪睡|睡她|共度良宵|抱上床|推倒|做爱|性爱|交欢|欢爱|打炮|操弄(?!金属|磁|电磁|元素|机械|火焰|重力)|(?:操|肏|干)(?:她|你|哭|翻|进|死|爽|烂)|抽插|后入|骑乘|坐莲|内射|射精|潮吹|双飞|共侍|亲热|情欲|挑逗|勾引|缠绵|娇喘|浪叫|淫语|淫水|肉棒|鸡巴|小穴|骚穴|嫩穴|阴蒂|乳头|奶子|亲密互动|亲密接触|春宵|宠幸|调情|亲密戏|NSFW|上床|温存|床笫|共浴|同浴|鸳鸯浴|(?:泡澡|洗澡|泡温泉|温泉).*(?:喊|叫|邀|陪|同|共|一起|揽|摸|吻)|(?:喊|叫|邀|带).*(?:一起泡|泡澡|泡温泉|共浴|同浴)|夜宵.*(?:私密|微醺|拉近)|小酌.*(?:私密|微醺|拉近))/i;
   const ANATOMY_SPLIT_RE = /(?:(?:\b\d{2}[A-H]\b|罩杯|胸乳|乳房|奶子|乳晕|乳头|乳首|芳草|阴唇|外阴|私处|小穴|骚穴|嫩穴|花核|阴蒂|蜜穴|甬道|白虎|毛发修剪)[^。；|｜\n]*)/gi;
 
   const NSFW_PART_SCHEMA = [
@@ -1197,6 +1197,7 @@
         commander: cleanLeaderStr(mergeField(prev.commander, record.commander)),
         strength: mergeField(prev.strength, record.strength),
         deployment: mergeField(prev.deployment, record.deployment),
+        duty: mergeField(prev.duty, record.duty),
         gear: mergeField(prev.gear, record.gear),
         readiness: mergeField(prev.readiness, record.readiness),
         updatedFloor: record.updatedFloor,
@@ -2023,7 +2024,7 @@
               nameHitK = findSimilarKey(db[mapName], rawK, isEq) || '';
             }
           }
-          const key = nameHitK || idHitK || rawK;
+          let key = nameHitK || idHitK || rawK;
           // Auto-retire matching transit/incorporation WIP site entries when a unit completes arrival/reorganization!
           const reasonBlob = `${rawK} ${joinTailParts(parts, 4)}`;
           const unitNumM = reasonBlob.match(/(第?\d+(?:步兵师|装甲师|师|旅|团|营))/);
@@ -2152,14 +2153,26 @@
               delete db.teams_civ[oldTk];
             }
           }
+          let civDuty = parts[7] || '';
+          let civState = joinTailParts(parts, 8) || '在岗';
+          if (parts.length >= 10) {
+            const lastCol = String(parts[parts.length - 1] || '').trim();
+            if (lastCol && (lastCol.length <= 20 || /^(?:在岗|全员在岗|常态在岗|执勤|待命|休整|筹建|筹备|集训|运行|稳态运行|满编|半编|隔离|外派|在途|轮休|整编|不变)/.test(lastCol))) {
+              const extraKit = parts.slice(8, -1).map(s => s.trim()).filter(s => s && !isUnchangedToken(s)).join('；');
+              if (extraKit) {
+                civDuty = (civDuty && !isUnchangedToken(civDuty)) ? `${civDuty}（配属：${extraKit}）` : `配属：${extraKit}`;
+              }
+              civState = lastCol;
+            }
+          }
           upsertTeam(db.teams_civ, idTok2.cleanText || oldTk || parts[2], {
             id: prevId || undefined,
             category: parts[3] || '民事组织',
             leader: parts[4],
             count: parts[5],
             location: parts[6],
-            duty: parts[7],
-            state: joinTailParts(parts, 8) || '在岗',
+            duty: civDuty,
+            state: civState,
             updatedFloor: floor,
             updatedDate: db._lastFloorDate
           }, false, db);
@@ -2173,14 +2186,26 @@
               delete db.teams_mil[oldTk];
             }
           }
+          let milDuty = '';
+          let milGear = parts[7] || '';
+          let milReadiness = joinTailParts(parts, 8) || '战备';
+          if (parts.length >= 10) {
+            const lastCol = String(parts[parts.length - 1] || '').trim();
+            if (lastCol && (lastCol.length <= 20 || /^(?:战备|在岗战备|在岗|全员战备|常态执勤|执勤|待命|休整|筹建|筹备|集训|实训|巡逻|驻防|满编|半编|隔离|外派|在途|机动|整编|不变)/.test(lastCol))) {
+              milDuty = parts[7] || '';
+              milGear = parts.slice(8, -1).map(s => s.trim()).filter(Boolean).join('；');
+              milReadiness = lastCol;
+            }
+          }
           upsertTeam(db.teams_mil, idTok2.cleanText || oldTk || parts[2], {
             id: prevId || undefined,
             branch: parts[3] || '防卫武装',
             commander: parts[4],
             strength: parts[5],
             deployment: parts[6],
-            gear: parts[7],
-            readiness: joinTailParts(parts, 8) || '战备',
+            duty: milDuty,
+            gear: milGear,
+            readiness: milReadiness,
             updatedFloor: floor,
             updatedDate: db._lastFloorDate
           }, true, db);
@@ -2209,12 +2234,14 @@
             const key = (idKey && !idTok2.cleanText) ? idKey : (findExactEquipKey(db.equips_civ, model) || model);
             const prev = (idKey && db.equips_civ[idKey]) ? db.equips_civ[idKey] : (db.equips_civ[key] || {});
             if (idKey && idKey !== key) delete db.equips_civ[idKey];
+            const nextCivSpec = mergeField(prev.spec, parts[5]);
+            const rawCivCat = mergeField(prev.category, parts[3] || '');
             db.equips_civ[key] = {
               id: prev.id || idTok2.id || undefined,
               model: key,
-              category: mergeField(prev.category, parts[3] || '民用设施设备'),
+              category: normalizeCivEquipCategory(rawCivCat, `${key} ${nextCivSpec}`),
               count: mergeField(prev.count, parts[4] || '1'),
-              spec: mergeField(prev.spec, parts[5]),
+              spec: nextCivSpec,
               location: mergeField(prev.location, joinTailParts(parts, 6)),
               updatedFloor: floor,
               updatedDate: db._lastFloorDate || prev.updatedDate || ''
@@ -2228,12 +2255,14 @@
           const key = (idKey && !idTok2.cleanText) ? idKey : (findExactEquipKey(db.equips_mil, model) || model);
           const prev = (idKey && db.equips_mil[idKey]) ? db.equips_mil[idKey] : (db.equips_mil[key] || {});
           if (idKey && idKey !== key) delete db.equips_mil[idKey];
+          const nextMilLoadout = mergeField(prev.loadout, parts[5]);
+          const rawMilCat = mergeField(prev.category, parts[3] || '');
           db.equips_mil[key] = {
             id: prev.id || idTok2.id || undefined,
             model: key,
-            category: mergeField(prev.category, parts[3] || '军用武装平台'),
+            category: normalizeMilEquipCategory(rawMilCat, `${key} ${nextMilLoadout}`),
             count: mergeField(prev.count, parts[4] || '1'),
-            loadout: mergeField(prev.loadout, parts[5]),
+            loadout: nextMilLoadout,
             location: mergeField(prev.location, joinTailParts(parts, 6)),
             originCiv: prev.originCiv || '',
             updatedFloor: floor,
@@ -2372,11 +2401,34 @@
   }
 
   function classifyMilEquipCategory(key) {
-    if (/战机|战斗机|飞机|客机|公务机|直升机|旋翼机|无人机|航空|火箭巢|舱门机枪|\b(?:H\d{3}M?|AW\d{3}|PC-\d+|DA\d+|C20[68]\w*|UH-\d+|CH-\d+)\b/i.test(key)) return '战术与军改航空器';
+    if (/战机|战斗机|飞机|客机|公务机|直升机|旋翼机|无人机|航空|翼下|武器挂架|任务挂架|机腹挂架|武器吊舱|机炮吊舱|火箭吊舱|侦察吊舱|光电吊舱|火箭巢|舱门机枪|\b(?:AT-\d{3}\w*|DHC-\d+\w*|Bell\s*-?\d+\w*|H\d{3}M?|AW\d{3}|PC-\d+|DA\d+|C20[68]\w*|UH-\d+|CH-\d+)\b/i.test(key)) return '战术与军改航空器';
     if (/舰|船|艇|轮渡|潜艇|水翼/.test(key) && !/舰炮|遥控.*站|导弹架|声呐/.test(key)) return '武装与军用舰艇';
     if (/列车|火车|机车|车厢|装甲车|战车|步兵战车|运兵车|破障车|悍马|军卡|战术卡车|油弹车|突击车|特种车|防弹车|播音车|战甲|外骨骼|\b(?:HEMTT|FMTV|HMMWV|M11\d+|M10[78]\d|M97[78])\b/i.test(key)) return '陆铁装甲与特种战车';
     if (/轨道炮|近防炮|高炮|无后坐力炮|火炮|舰炮|机炮站|遥控.*站|炮塔|导弹|防空|火箭筒|榴弹|重机枪|通用机枪|迫击炮|雷达|防潜|声呐|电磁压制/.test(key)) return '重火器与防空雷达';
     return '单兵军火与战术装备';
+  }
+
+  function normalizeCivEquipCategory(rawCat, modelAndSpec) {
+    const c = String(rawCat || '').trim();
+    if (!c || c === '民用设施设备') return classifyCivEquipCategory(modelAndSpec || '');
+    if (/^(?:工业母机|母机产线|能源电力)/.test(c)) return '工业母机与能源产线';
+    if (/^(?:科研医疗|医疗民生)/.test(c)) return '科研医疗与民生设施';
+    if (/^(?:民用交通|交通工程|工程载具)/.test(c)) return '民用交通与工程载具';
+    return c;
+  }
+
+  function normalizeMilEquipCategory(rawCat, modelAndLoadout) {
+    const c = String(rawCat || '').trim();
+    const inferred = classifyMilEquipCategory(modelAndLoadout || '');
+    if (!c || c === '军用武装平台') return inferred;
+    if (/^单兵军火/.test(c)) {
+      return inferred !== '单兵军火与战术装备' ? inferred : '单兵军火与战术装备';
+    }
+    if (/^(?:战术航空|航空武装|军改航空)/.test(c)) return '战术与军改航空器';
+    if (/^(?:军用舰艇|武装舰艇)/.test(c)) return '武装与军用舰艇';
+    if (/^(?:陆铁装甲|特种战车|装甲载具)/.test(c)) return '陆铁装甲与特种战车';
+    if (/^(?:重火器|防空雷达)/.test(c)) return '重火器与防空雷达';
+    return c;
   }
 
   function registerEquipItem(db, rawModel, countStr, specStr, locStr, forceMil, floor) {
@@ -4436,6 +4488,41 @@
         }
       }
     }
+    // 5. Self-heal any shifted 10-column TEAM_CIV / TEAM_MIL records & normalize EQUIP categories
+    for (const tc of Object.values(db.teams_civ || {})) {
+      if (tc.state && tc.state.includes('｜')) {
+        const segs = tc.state.split('｜').map(s => s.trim()).filter(Boolean);
+        const tailState = segs[segs.length - 1];
+        if (segs.length >= 2 && tailState.length <= 20) {
+          const kitStr = segs.slice(0, -1).join('；');
+          if (kitStr && !String(tc.duty || '').includes(kitStr)) {
+            tc.duty = tc.duty ? `${tc.duty}（配属：${kitStr}）` : `配属：${kitStr}`;
+          }
+          tc.state = tailState;
+        }
+      }
+    }
+    for (const tm of Object.values(db.teams_mil || {})) {
+      if (tm.readiness && tm.readiness.includes('｜')) {
+        const segs = tm.readiness.split('｜').map(s => s.trim()).filter(Boolean);
+        const tailReady = segs[segs.length - 1];
+        if (segs.length >= 2 && tailReady.length <= 20) {
+          const actualGear = segs.slice(0, -1).join('；');
+          if (!tm.duty && tm.gear && tm.gear !== actualGear) {
+            tm.duty = tm.gear;
+          }
+          tm.gear = actualGear;
+          tm.readiness = tailReady;
+        }
+      }
+    }
+    for (const ec of Object.values(db.equips_civ || {})) {
+      ec.category = normalizeCivEquipCategory(ec.category, `${ec.model || ''} ${ec.spec || ''}`);
+    }
+    for (const em of Object.values(db.equips_mil || {})) {
+      em.category = normalizeMilEquipCategory(em.category, `${em.model || ''} ${em.loadout || ''}`);
+    }
+
     if (db.ai_core) {
       db.ai_core = sanitizeAiCoreRecord({}, db.ai_core);
     } else if (db._hasStarkTech) {
@@ -4596,10 +4683,10 @@
   // =========================================================================
   // Multi-Card Action Expansion ("1 3 4" / "2, 6") + L1/L2 Hybrid Retrieval
   // =========================================================================
-  function parseActionCardSelection(userText, prevAiMes) {
+  function parseActionCardSelection(userText, prevAiMes, db = null) {
     const t = String(userText || '').trim();
     if (!t || !prevAiMes) return { resolvedQuery: t, expandedCardsOnly: '', selectedNums: [] };
-    const headCheck = t.match(/^(?:选|选择|执行)?\s*([1-6])(?=$|[\s,，、/+]|[（(\[【.。!！:：])/);
+    const headCheck = t.match(/^(?:选|选择|执行)?\s*([1-9])(?=$|[\s,，、/+]|[（(\[【.。!！:：])/);
     if (!headCheck) return { resolvedQuery: t, expandedCardsOnly: '', selectedNums: [] };
 
     let idx = 0;
@@ -4612,7 +4699,7 @@
       const rest = t.slice(idx);
       const sepM = rest.match(/^[\s,，、/+]+/);
       if (sepM) { idx += sepM[0].length; continue; }
-      const numM = rest.match(/^([1-6])(?=$|[\s,，、/+]|[（(\[【.。!！:：])/);
+      const numM = rest.match(/^([1-9])(?=$|[\s,，、/+]|[（(\[【.。!！:：])/);
       if (numM) {
         if (!nums.includes(numM[1])) nums.push(numM[1]);
         idx += numM[1].length;
@@ -4643,10 +4730,21 @@
     const extraParts = [...inlineNotes, tailRest].filter(Boolean).join(' ').trim();
 
     const picked56 = nums.filter(n => (n === '5' || n === '6') && cardTextsByNum[n]);
-    const isSoloCard = (txt) =>
-      /(?:独享|独自|孤身|只身|单人|独自一人|无人打扰|卸去舟车倦意|寻访新(?:的)?(?:社交|幸存者|同伴)?契机)/.test(txt) &&
-      !/(?:与[\u4e00-\u9fa5·]{1,10}(?:独处|共浴|同浴|对酌|微醺|留宿|过夜|缠绵|温存)|留[\u4e00-\u9fa5·]{1,8}在|邀[\u4e00-\u9fa5·]{1,8}(?:共|同|留)|拥入怀|热吻|亲吻|侍奉|抚摸|调情)/.test(txt);
-    const soloDegraded56 = picked56.length > 0 && picked56.every(n => isSoloCard(cardTextsByNum[n])) && !detectNsfwIntent(extraParts);
+    const INTERPERSONAL_INTIMATE_CUE_RE = /(?:共浴|同浴|鸳鸯浴|同床|同眠|侍寝|侍奉|拥入怀|揽入怀|热吻|亲吻|拥吻|舌吻|深吻|爱抚|抚摸|揉捏|褪衣|解扣|缠绵|温存|春宵|欢爱|交欢|做爱|性爱|调情|挑逗|亲密互动|亲密接触|(?:邀|留(?![在守驻意])|陪|喊|叫)[\u4e00-\u9fa5·]{1,8}(?:共浴|同浴|对酌|小酌|微醺|留宿|过夜|缠绵|温存|共度|泡澡|泡温泉)|(?:与|和)[\u4e00-\u9fa5·]{1,6}(?![里中下间后声风浪海夜])(?:独处(?!放松)|共浴|同浴|对酌|留宿|过夜|缠绵|温存)|(?:夜宵|小酌).*(?:私密|微醺|拉近))/;
+    const SOLO_OR_SCOUT_CUE_RE = /(?:独享|独自|独处|孤身|只身|单人|独自一人|送自己|自己去|无人打扰|卸去舟车倦意|彻底放松|放松一晚|换换脑子|寻访新(?:的)?(?:社交|幸存者|同伴)?契机|结识[^，。；\n]{0,14}新(?:面孔|朋友|人脉|同伴))/;
+    const knownNpcNames = db && db.npcs
+      ? Object.values(db.npcs).filter(n => !n.archived && n.name && n.name.length >= 2).map(n => n.name)
+      : [];
+    const isSoloCard = (txt) => {
+      if (INTERPERSONAL_INTIMATE_CUE_RE.test(txt)) return false;
+      const mentionsKnownNpc = knownNpcNames.some(nm => txt.includes(nm));
+      if (mentionsKnownNpc) return false;
+      return SOLO_OR_SCOUT_CUE_RE.test(txt) || !detectNsfwIntent(txt);
+    };
+    const otherCardsNsfw = nums
+      .filter(n => n !== '5' && n !== '6' && cardTextsByNum[n])
+      .some(n => detectNsfwIntent(cardTextsByNum[n]));
+    const soloDegraded56 = picked56.length > 0 && picked56.every(n => isSoloCard(cardTextsByNum[n])) && !detectNsfwIntent(extraParts) && !otherCardsNsfw;
 
     return {
       resolvedQuery: `${expandedCardsOnly}${extraParts ? ' 玩家补充要求：' + extraParts : ''}`.trim(),
@@ -4753,7 +4851,10 @@
       }
       const items = coreNpcs.map(n => {
         const cleanRole = String(n.role || '').split(/[（(]/)[0].trim().slice(0, 14).replace(/[、，,/]+$/, '');
-        const orgTag = /外聘|律所|律师事务所|会计师|经纪行|中介/.test(`${n.org || ''} ${n.role || ''}`) ? '外部顾问' : (/受雇|直属|驻岛|常驻|运营公司|麾下/.test(n.org || '') ? '直属骨干' : '');
+        const orgRoleScore = `${n.org || ''} ${n.role || ''} ${n.score || ''}`;
+        const orgTag = /外聘|律所|律师事务所|外部法律|会计师事务所|经纪行|中介|猎头公司/.test(orgRoleScore)
+          ? '外部顾问'
+          : (/受雇|直属|驻岛|常驻|驻地|驻营|驻堡|运营公司|麾下/.test(orgRoleScore) ? '直属骨干' : '');
         const cleanPer = n.personality ? String(n.personality).split(/[、，,；;]/).slice(0, 2).join('/').slice(0, 10) : '';
         const cleanLoc = n.location ? '@' + n.location.split(/[（(]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 14) : '';
         const cleanScore = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '');
@@ -4877,7 +4978,7 @@
     if (isDbEmpty(db)) return buildStarkAiPromptSection(db).trim();
     const prevAiMes = opts.prevAiMes || '';
     const recentContext = opts.recentContext || prevAiMes.slice(0, 2500);
-    const parsedSel = parseActionCardSelection(opts.userQuery || '', prevAiMes);
+    const parsedSel = parseActionCardSelection(opts.userQuery || '', prevAiMes, db);
     const resolvedQuery = parsedSel.resolvedQuery;
     const nsfwOpen = parsedSel.soloDegraded56 ? false : detectNsfwIntent(resolvedQuery);
     const qDomains = getDomainTags(resolvedQuery + '\n' + recentContext.slice(-800));
@@ -4910,7 +5011,7 @@
       return line;
     };
     const fmtTeamCiv = (t) => `  - [民事团队] ${t.name}（${t.category}）｜负责人:${t.leader || '-'}｜编制:${t.count || '-'}｜驻地:${t.location || '-'}｜职能:${t.duty || '-'}｜状态:${t.state || '在岗'}`;
-    const fmtTeamMil = (t) => `  - [武装团队] ${t.name}（${t.branch}）｜主官:${t.commander || '-'}｜兵力:${t.strength || '-'}｜驻防/任务:${t.deployment || '-'}｜配属重装:${t.gear || '-'}｜状态:${t.readiness || '战备'}`;
+    const fmtTeamMil = (t) => `  - [武装团队] ${t.name}（${t.branch}）｜主官:${t.commander || '-'}｜兵力:${t.strength || '-'}｜驻防/任务:${t.deployment || '-'}${t.duty ? '｜防务职责:' + t.duty : ''}｜配属重装:${t.gear || '-'}｜状态:${t.readiness || '战备'}`;
     const fmtEqCiv = (e) => `  - [民用设备] ${e.model} × ${e.count}（${e.category}）｜规格:${e.spec || '标准在役'}｜位置:${e.location || '-'}`;
     const fmtEqMil = (e) => `  - [军用设备] ${e.model} × ${e.count}（${e.category}${e.originCiv ? '·原民改军' : ''}）｜挂载/参数:${e.loadout || '制式列装'}｜部署:${e.location || '-'}`;
     const fmtSite = (s) => `  - [${s.stage === 'wip' ? '在建/在途队列(禁作已落成实景)' : '已落成空间实景'}] ${s.siteName} · ${s.zoneName}：${s.detail}`;
@@ -4931,13 +5032,17 @@
 
     const teamMilList = Object.values(db.teams_mil).map(t => ({
       item: t,
-      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.gear}`, [t.name, t.commander], resolvedQuery, recentContext, qDomains)
+      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, [t.name, t.commander], resolvedQuery, recentContext, qDomains)
     }));
 
+    const extractCanonicalLeaderNames = (raw) => String(raw || '')
+      .split(/[/／与及和、,，]/)
+      .map(s => canonicalNpcName(s))
+      .filter(Boolean);
     const topTeamLeaders = new Set([
-      ...teamCivList.filter(x => x.score >= 12).map(x => x.item.leader),
-      ...teamMilList.filter(x => x.score >= 12).map(x => x.item.commander)
-    ].filter(Boolean));
+      ...teamCivList.filter(x => x.score >= 12).flatMap(x => extractCanonicalLeaderNames(x.item.leader)),
+      ...teamMilList.filter(x => x.score >= 12).flatMap(x => extractCanonicalLeaderNames(x.item.commander))
+    ]);
     for (const entry of npcList) {
       if (topTeamLeaders.has(entry.item.name)) entry.score += 20;
     }
@@ -5670,6 +5775,7 @@
             <span class="apoc-v-chip apoc-v-chip-blue">${escHtml(t.readiness || '战备')}</span>
           </div>
           <div class="apoc-v-meta">主官：${escHtml(t.commander || '-')} ｜ 驻防/任务：${escHtml(t.deployment || '-')}</div>
+          ${t.duty ? `<div class="apoc-v-row">防务职责：${escHtml(t.duty)}</div>` : ''}
           ${t.gear ? `<div class="apoc-v-row">配属重装：${escHtml(t.gear)}</div>` : ''}
         </div>`).join('') : '<div class="apoc-v-empty">暂无匹配武装团队</div>';
     } else if (resolvedTab === 'equips_civ') {
@@ -5857,16 +5963,16 @@
   // - Eliminates scan_depth=3 false triggers from CoT, panels, & unselected Action Cards
   // - Hard Gates: Era × Paradigm/Scale × Active-Intent × Clean-Domain
   // =========================================================================
-  const ACTIVE_GUN_PERMIT_INTENT_RE = /(?:买枪|购枪|持枪|枪店|枪械|枪支|步枪|卡宾枪|手枪|霰弹枪|狙击枪|冲锋枪|左轮|实弹靶场|靶场.*(?:练|射|打)|FFL|狩猎执照|狩猎证|狩猎安全|枪证|持枪证|军火|军用设备|军用装备|军备|军品|军购|防务装备|制式武器|重武器|弹药采购|灰线|暗线.*(?:军|武|采购)|黑市买枪|武器采购|PMSC)/i;
+  const ACTIVE_GUN_PERMIT_INTENT_RE = /(?:买枪|购枪|持枪|枪店|枪械|枪支|步枪|卡宾枪|手枪|霰弹枪|狙击枪|冲锋枪|左轮|机枪|重机枪|高炮|迫击炮|火炮|火箭筒|防空导弹|便携防空|单兵防空|装甲车|步战车|步兵火力|轻重.*火力|重火力|军规弹药|百万发.*弹|弹药.*(?:采购|货源|采买|锁定|囤)|实弹靶场|靶场.*(?:练|射|打)|FFL|狩猎执照|狩猎证|狩猎安全|枪证|持枪证|军火|军火商|防务经纪|私营防务|私营安保|防务承包|军用设备|军用装备|军备|军品|军购|防务装备|制式武器|重武器|弹药采购|灰线|灰市.*(?:军|武|防务|弹)|暗线.*(?:资金|采购|拿货|交割|军|武)|黑市.*(?:买枪|枪|军|武|弹)|武器采购|验货仓|保税军械|PMSC)/i;
 
   function purifySceneFor4DRouter(prevAiMes) {
     if (!prevAiMes) return '';
     let s = String(prevAiMes);
-    // Strip CoT, Delta, Vault/Base UI roots, Undercurrent boilerplate, and ALL 6 unselected Action Cards!
+    // Strip CoT, Delta, Vault/Base UI roots, Undercurrent boilerplate, and ALL unselected Action Cards!
     s = s
       .replace(/<details\b[^>]*apoc-(?:cot|delta|vault-root|base-overview-root)[^>]*>[\s\S]*?<\/details>/gi, '')
       .replace(/<div\b[^>]*apoc-(?:undercurrent|act)[^>]*>[\s\S]*?<\/div>/gi, '')
-      .replace(/```[1-6][\s\S]*?```/g, '')
+      .replace(/```[1-9][\s\S]*?```/g, '')
       .replace(/```Delta[\s\S]*?```/gi, '');
     const barM = (s.match(/<div\b[^>]*apoc-bar[^>]*>([\s\S]*?)<\/div>/i) || [])[1] || '';
     const coordM = (s.match(/\*\*当前坐标\*\*[：:]\s*([^\n]+)/) || [])[1] || '';
@@ -5877,7 +5983,7 @@
   function compute4DWorldbookRouteSeed(db, opts = {}) {
     const rawUser = String(opts.userQuery || '').trim();
     const prevAi = String(opts.prevAiMes || '');
-    const parsed = opts.parsedAction || parseActionCardSelection(rawUser, prevAi);
+    const parsed = opts.parsedAction || parseActionCardSelection(rawUser, prevAi, db);
     const activeIntent = String(parsed.resolvedQuery || rawUser).trim();
     const cleanScene = purifySceneFor4DRouter(prevAi);
     const isTurn1 = !db || isDbEmpty(db);
@@ -6009,7 +6115,7 @@
       scorePair('B1', /(?:公寓|安全屋|防盗门|封窗|浴缸蓄水|静音发电|一氧化碳|楼道封堵|独栋加固|室内避难)/, diffD0 >= 0 && diffD0 <= 10 ? 6 : 0);
     }
     scorePair('B2', /(?:庄园|山谷|农庄|小型掩体|地堡|冻土|保温|地源热泵|水井|双水源|化粪池|排污|暖通|主楼.*层|副楼)/, 0);
-    scorePair('B3', /(?:全岛|海岛|780英亩|要塞|多区|核心区|防务港|干船坞|重型跑道|机库|小镇.*管网|轻工业区|重工业|防爆隔离|四线.*动工|总基建)/, hasMacroSettlement ? 5 : 0);
+    scorePair('B3', /(?:全岛|海岛|\d{2,5}\s*(?:英亩|公顷|平方公里)|要塞|多区|核心区|防务港|干船坞|重型跑道|机库|小镇.*管网|轻工业区|重工业|防爆隔离|(?:多线|分标段|全线|\d+线|十[二]?线).*动工|总基建)/, hasMacroSettlement ? 5 : 0);
 
     // C1 / C2 / C3 Mobility & Logistics
     scorePair('C1', /(?:越野车|重卡|皮卡|房车|装甲车|SUV|车队|高速|公路|加油站|抽油|死车|清障|防滑链|爆胎|油耗)/, 0);
@@ -6024,7 +6130,10 @@
     if (allowPostWasteland) {
       scorePair('F1', /(?:丧尸|感染体|行尸|尸潮|疾行体|胀尸|酸蚀体|畸行体|暴君|核电站|化工厂|毒气|辐射|柴油菌|腐败|冻僵)/, diffD0 >= 0 ? 6 : 0);
     }
-    scorePair('F2', /(?:交火|枪战|清剿|清场|突击|狙击|CQB|消音|亚音速|弹药基数|合成营|防卫营|特遣|火力掩护|迫击炮|近防炮|防空|巡逻防线)/, 0);
+    const f2Re = /(?:交火|枪战|清剿|清场|突击|狙击|CQB|消音|亚音速|弹药基数|合成营|防卫营|特遣|火力掩护|迫击炮|近防炮|防空|巡逻防线)/;
+    if (allowOutbreakUrban || f2Re.test(activeIntent)) {
+      scorePair('F2', f2Re, 0);
+    }
 
     // G1 / G2 / G3 Factions, Barter & Polity Governance
     if (diffD0 >= 3) {
@@ -6651,7 +6760,7 @@
   function extractDraftCardTokens(rawVal) {
     const t = String(rawVal || '').trim();
     if (!t) return { isCardDraft: true, nums: [], noteSuffix: '' };
-    if (!/^(?:选|选择|执行)?\s*[1-6](?=$|[\s,，、/+]|[（(\[【])/.test(t)) {
+    if (!/^(?:选|选择|执行)?\s*[1-9](?=$|[\s,，、/+]|[（(\[【])/.test(t)) {
       return { isCardDraft: false, nums: [], noteSuffix: t };
     }
     let idx = 0;
@@ -6663,7 +6772,7 @@
       const rest = t.slice(idx);
       const sepM = rest.match(/^[\s,，、/+]+/);
       if (sepM) { idx += sepM[0].length; continue; }
-      const numM = rest.match(/^([1-6])(?=$|[\s,，、/+]|[（(\[【])/);
+      const numM = rest.match(/^([1-9])(?=$|[\s,，、/+]|[（(\[【])/);
       if (numM) {
         if (!nums.includes(numM[1])) nums.push(numM[1]);
         idx += 1;
@@ -6682,11 +6791,30 @@
     return { isCardDraft: true, nums, noteSuffix: notes.join(' ').trim() };
   }
 
+  function getStoryAiMesEls() {
+    const strict = Array.from(doc.querySelectorAll('#chat .mes:not([is_user="true"]):not([is_system="true"]):not(.smallSysMes)'));
+    return strict.length ? strict : Array.from(doc.querySelectorAll('#chat .mes:not([is_user="true"])'));
+  }
+
+  function getStoryAiMesTextEls() {
+    return getStoryAiMesEls().map(m => m.querySelector('.mes_text')).filter(Boolean);
+  }
+
+  function getLatestActionCardMesEl() {
+    const list = getStoryAiMesEls();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].querySelector && list[i].querySelector('.apoc-act, .custom-apoc-act')) {
+        return list[i];
+      }
+    }
+    return list.length ? list[list.length - 1] : null;
+  }
+
   function resolveActionCardNumber(preEl, actContainer) {
     if (!preEl) return '';
     const codeEl = preEl.querySelector ? preEl.querySelector('code') : null;
     const cls = `${preEl.className || ''} ${codeEl?.className || ''}`;
-    const langM = cls.match(/(?:^|\s|(?:custom-)?language-)([1-6])(?:\b|\s|$)/);
+    const langM = cls.match(/(?:^|\s|(?:custom-)?language-)([1-9])(?:\b|\s|$)/);
     if (langM) return langM[1];
     const container = actContainer || (preEl.closest ? preEl.closest('.apoc-act, .custom-apoc-act') : null);
     if (!container || !container.querySelectorAll) return '';
@@ -6695,26 +6823,40 @@
     return idx >= 0 ? String(idx + 1) : '';
   }
 
+  let isProgrammaticTaSync = false;
   function setSendTextareaValueClean(ta, nextVal) {
     if (!ta) return;
-    const proto = host.HTMLTextAreaElement && host.HTMLTextAreaElement.prototype;
-    const nativeSetter = proto && Object.getOwnPropertyDescriptor(proto, 'value')
-      ? Object.getOwnPropertyDescriptor(proto, 'value').set
-      : null;
-    if (typeof nativeSetter === 'function') nativeSetter.call(ta, nextVal);
-    else ta.value = nextVal;
-    ta.dispatchEvent(new host.Event('input', { bubbles: true }));
-    ta.dispatchEvent(new host.Event('change', { bubbles: true }));
+    const win = (ta.ownerDocument && ta.ownerDocument.defaultView) || host;
+    const proto = win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype;
+    const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+    const nativeSetter = desc && typeof desc.set === 'function' ? desc.set : null;
+    isProgrammaticTaSync = true;
+    try {
+      if (nativeSetter) nativeSetter.call(ta, nextVal);
+      else ta.value = nextVal;
+      if (typeof win.$ === 'function') {
+        try { win.$(ta).val(nextVal); } catch (_) {}
+      }
+      const EvCtor = win.Event || host.Event || Event;
+      ta.dispatchEvent(new EvCtor('input', { bubbles: true }));
+      ta.dispatchEvent(new EvCtor('change', { bubbles: true }));
+    } finally {
+      isProgrammaticTaSync = false;
+    }
   }
 
   function refreshActionCardHighlights() {
     const ta = doc.querySelector('#send_textarea');
     const parsed = extractDraftCardTokens(ta ? ta.value : '');
     const activeSet = new Set(parsed.isCardDraft ? parsed.nums : []);
-    const allAiMes = doc.querySelectorAll('#chat .mes:not([is_user="true"]) .mes_text');
-    if (!allAiMes.length) return;
-    const latestEl = allAiMes[allAiMes.length - 1];
-    latestEl.querySelectorAll('.apoc-act pre, .custom-apoc-act pre').forEach((pre, idx) => {
+    const latestActMes = getLatestActionCardMesEl();
+    doc.querySelectorAll('#chat .mes .apoc-act pre.apoc-act-selected, #chat .mes .custom-apoc-act pre.apoc-act-selected').forEach(pre => {
+      if (!latestActMes || !latestActMes.contains(pre)) {
+        pre.classList.remove('apoc-act-selected');
+      }
+    });
+    if (!latestActMes) return;
+    latestActMes.querySelectorAll('.apoc-act pre, .custom-apoc-act pre').forEach((pre, idx) => {
       const actContainer = pre.closest ? pre.closest('.apoc-act, .custom-apoc-act') : null;
       const num = resolveActionCardNumber(pre, actContainer) || String(idx + 1);
       const want = activeSet.has(num);
@@ -6724,34 +6866,38 @@
     });
   }
 
-  // Document-level capture-phase event delegation:
-  // 100% immune to TavernHelper optimize_hljs lazy IntersectionObserver <pre> replacement, swipe re-renders,
-  // child .code-copy stopPropagation, and Android WebView lingering global getSelection() ghosts!
-  function onDelegatedActionCardClick(ev) {
-    if (disposed) return;
-    let target = ev && ev.target;
+  function resolveTappedActionPre(rawTarget) {
+    let target = rawTarget;
     if (target && target.nodeType === 3) target = target.parentElement;
-    if (!target || typeof target.closest !== 'function') return;
-    const pre = target.closest('.apoc-act pre, .custom-apoc-act pre');
-    if (!pre) return;
+    if (!target || typeof target.closest !== 'function') return null;
+    if (target.closest('.code-copy')) return null;
+    return target.closest('.apoc-act pre, .custom-apoc-act pre');
+  }
+
+  function activateActionCardPre(ev, pre) {
+    if (disposed || !pre) return false;
+    if (ev && ev.__apocActHandled) return false;
     const actContainer = pre.closest('.apoc-act, .custom-apoc-act');
     const mesEl = pre.closest('#chat .mes:not([is_user="true"])');
-    if (!actContainer || !mesEl) return;
+    if (!actContainer || !mesEl) return false;
 
-    const allAiMesEls = doc.querySelectorAll('#chat .mes:not([is_user="true"])');
-    if (allAiMesEls.length && allAiMesEls[allAiMesEls.length - 1] !== mesEl) return;
+    const latestActMes = getLatestActionCardMesEl();
+    if (latestActMes && latestActMes !== mesEl) return false;
 
     const ctx = st.getContext();
-    if (!isApocCharacter(ctx)) return;
+    if (!isApocCharacter(ctx)) return false;
 
     const num = resolveActionCardNumber(pre, actContainer);
-    if (!num) return;
+    if (!num) return false;
 
-    if (typeof ev.preventDefault === 'function') ev.preventDefault();
-    if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    if (ev) {
+      ev.__apocActHandled = true;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+    }
 
     const ta = doc.querySelector('#send_textarea');
-    if (!ta) return;
+    if (!ta) return false;
 
     onTextareaPreInteract();
     const curRaw = String(ta.value || '');
@@ -6767,14 +6913,76 @@
       else list.push(num);
       list.sort((a, b) => Number(a) - Number(b));
       nextVal = [list.join(' '), parsed.noteSuffix].filter(Boolean).join(' ');
-    } else if (/^(?:（[^）]*）|\([^)]*\))$/.test(curTrim)) {
-      nextVal = `${num} ${curTrim}`;
     } else {
-      nextVal = num;
+      // Losslessly prepend action card number before any pre-existing free-form or parenthetical user note!
+      nextVal = `${num} ${curTrim}`;
     }
 
     setSendTextareaValueClean(ta, nextVal);
     refreshActionCardHighlights();
+    host.clearTimeout(inputTimer);
+    inputTimer = host.setTimeout(() => syncDatabaseAndPrompt(false), 180);
+    return true;
+  }
+
+  // Document-level capture-phase click + mobile clean-tap delegation:
+  // 100% immune to TavernHelper macro/hljs <pre> DOM replacement, trailing system .mes nodes,
+  // lingering global text selection ghosts, and Fold 8 slight finger micro-jitter!
+  let actTouchCandidate = null;
+  let lastTouchActivateTs = 0;
+  let lastTouchActivatedPre = null;
+
+  function onDelegatedActionTouchStart(ev) {
+    if (disposed || !ev || !ev.touches || ev.touches.length !== 1) {
+      actTouchCandidate = null;
+      return;
+    }
+    const pre = resolveTappedActionPre(ev.target);
+    if (!pre) {
+      actTouchCandidate = null;
+      return;
+    }
+    const t0 = ev.touches[0];
+    actTouchCandidate = { pre, x: t0.clientX, y: t0.clientY, ts: Date.now() };
+  }
+
+  function onDelegatedActionTouchMove(ev) {
+    if (!actTouchCandidate || !ev || !ev.touches || ev.touches.length !== 1) {
+      actTouchCandidate = null;
+      return;
+    }
+    const t = ev.touches[0];
+    if (Math.abs(t.clientX - actTouchCandidate.x) > 14 || Math.abs(t.clientY - actTouchCandidate.y) > 14) {
+      actTouchCandidate = null;
+    }
+  }
+
+  function onDelegatedActionTouchEnd(ev) {
+    if (disposed || !actTouchCandidate) return;
+    const cand = actTouchCandidate;
+    actTouchCandidate = null;
+    if (Date.now() - cand.ts > 550) return;
+    const t = (ev && ev.changedTouches && ev.changedTouches[0]) || null;
+    if (t && (Math.abs(t.clientX - cand.x) > 14 || Math.abs(t.clientY - cand.y) > 14)) return;
+    const endPre = resolveTappedActionPre(ev ? ev.target : null) || cand.pre;
+    if (endPre !== cand.pre) return;
+    if (activateActionCardPre(ev, cand.pre)) {
+      lastTouchActivateTs = Date.now();
+      lastTouchActivatedPre = cand.pre;
+    }
+  }
+
+  function onDelegatedActionCardClick(ev) {
+    if (disposed) return;
+    const pre = resolveTappedActionPre(ev ? ev.target : null);
+    if (!pre) return;
+    if (pre === lastTouchActivatedPre && (Date.now() - lastTouchActivateTs < 450)) {
+      lastTouchActivatedPre = null;
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+      if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+      return;
+    }
+    activateActionCardPre(ev, pre);
   }
 
   function normalizePanelOrder(mesTextEl) {
@@ -6937,12 +7145,17 @@
 
   function renderFrontendUi(isInteractiveToggle = false) {
     if (disposed) return;
+    ensureChatDomBound();
     if (isGenerating && !isInteractiveToggle) return;
     const ctx = st.getContext();
     if (!isApocCharacter(ctx)) return;
-    syncDatabaseAndPrompt(false);
+    try {
+      syncDatabaseAndPrompt(false);
+    } catch (err) {
+      console.error('[ApocEngine] syncDatabaseAndPrompt error isolated:', err);
+    }
 
-    const allAiMes = doc.querySelectorAll('#chat .mes:not([is_user="true"]) .mes_text');
+    const allAiMes = getStoryAiMesTextEls();
     if (!allAiMes.length) return;
 
     const chatEl = getChatScrollEl();
@@ -7070,29 +7283,42 @@
     boundEvents.push([evSent, onMessageSent]);
   }
 
+  const FALLBACK_ST_EVENTS = {
+    USER_MESSAGE_RENDERED: 'user_message_rendered',
+    CHARACTER_MESSAGE_RENDERED: 'character_message_rendered',
+    GENERATION_ENDED: 'generation_ended',
+    GENERATION_STOPPED: 'generation_stopped',
+    MESSAGE_SWIPED: 'message_swiped',
+    MESSAGE_EDITED: 'message_edited',
+    MESSAGE_DELETED: 'message_deleted',
+    CHAT_CHANGED: 'chat_id_changed',
+    MESSAGE_UPDATED: 'message_updated',
+    MORE_MESSAGES_LOADED: 'more_messages_loaded',
+    APP_READY: 'app_ready'
+  };
+
+  function bindStEvent(evName, handler) {
+    if (!evName || !initCtx.eventSource?.on) return;
+    initCtx.eventSource.on(evName, handler);
+    boundEvents.push([evName, handler]);
+  }
+
   // Stabilize scroll immediately AFTER TavernHelper better_message_to_load removes top .mes elements!
   const onNewMsgDomRendered = () => {
     if (disposed) return;
+    ensureChatDomBound();
     if (followBottomActive) snapChatToBottom();
     if (!isGenerating) scheduleRender(false);
   };
   for (const name of ['USER_MESSAGE_RENDERED', 'CHARACTER_MESSAGE_RENDERED']) {
-    const ev = evTypes[name];
-    if (ev && initCtx.eventSource?.on) {
-      initCtx.eventSource.on(ev, onNewMsgDomRendered);
-      boundEvents.push([ev, onNewMsgDomRendered]);
-    }
+    bindStEvent(evTypes[name] || FALLBACK_ST_EVENTS[name], onNewMsgDomRendered);
   }
 
   const onStreamToken = () => {
     if (disposed || !isGenerating || !followBottomActive) return;
     scheduleStreamFollowSnap();
   };
-  if (initCtx.eventSource?.on) {
-    const evStream = evTypes.STREAM_TOKEN_RECEIVED || 'stream_token_received';
-    initCtx.eventSource.on(evStream, onStreamToken);
-    boundEvents.push([evStream, onStreamToken]);
-  }
+  bindStEvent(evTypes.STREAM_TOKEN_RECEIVED || 'stream_token_received', onStreamToken);
 
   const onGenStopped = () => {
     if (isAuditorInFlight) return;
@@ -7141,14 +7367,8 @@
       }
     }
   };
-  if (evTypes.GENERATION_ENDED && initCtx.eventSource?.on) {
-    initCtx.eventSource.on(evTypes.GENERATION_ENDED, onGenEndedNormal);
-    boundEvents.push([evTypes.GENERATION_ENDED, onGenEndedNormal]);
-  }
-  if (evTypes.GENERATION_STOPPED && initCtx.eventSource?.on) {
-    initCtx.eventSource.on(evTypes.GENERATION_STOPPED, onGenStopped);
-    boundEvents.push([evTypes.GENERATION_STOPPED, onGenStopped]);
-  }
+  bindStEvent(evTypes.GENERATION_ENDED || FALLBACK_ST_EVENTS.GENERATION_ENDED, onGenEndedNormal);
+  bindStEvent(evTypes.GENERATION_STOPPED || FALLBACK_ST_EVENTS.GENERATION_STOPPED, onGenStopped);
 
   const promptReadyEv = evTypes.CHAT_COMPLETION_PROMPT_READY || 'chat_completion_prompt_ready';
   const onPromptReady = (eventData) => {
@@ -7157,31 +7377,29 @@
     if (!isApocCharacter(ctx)) return;
     applySteppedCacheWindowToApiChat(eventData.chat);
   };
-  if (initCtx.eventSource?.on) {
-    initCtx.eventSource.on(promptReadyEv, onPromptReady);
-    boundEvents.push([promptReadyEv, onPromptReady]);
-  }
+  bindStEvent(promptReadyEv, onPromptReady);
 
   const onForceRescanRender = () => {
     isGenerating = false;
+    ensureChatDomBound();
     scheduleRender(true);
   };
   for (const name of ['MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'CHAT_CHANGED']) {
-    const ev = evTypes[name];
-    if (!ev || !initCtx.eventSource?.on) continue;
-    initCtx.eventSource.on(ev, onForceRescanRender);
-    boundEvents.push([ev, onForceRescanRender]);
+    bindStEvent(evTypes[name] || FALLBACK_ST_EVENTS[name], onForceRescanRender);
   }
+  bindStEvent('chatLoaded', onForceRescanRender);
 
   const onSoftRender = () => {
+    ensureChatDomBound();
     if (!isGenerating) scheduleRender(false);
   };
   for (const name of ['MESSAGE_UPDATED', 'MORE_MESSAGES_LOADED']) {
-    const ev = evTypes[name];
-    if (!ev || !initCtx.eventSource?.on) continue;
-    initCtx.eventSource.on(ev, onSoftRender);
-    boundEvents.push([ev, onSoftRender]);
+    bindStEvent(evTypes[name] || FALLBACK_ST_EVENTS[name], onSoftRender);
   }
+
+  let boundChatScrollNode = null;
+  let chatResizeObs = null;
+  let chatChildMutObs = null;
 
   const onChatWheel = (ev) => {
     if (ev && ev.deltaY < -2) cancelFollowBottom();
@@ -7197,121 +7415,153 @@
     }
   };
   const onChatScroll = () => {
-    if (disposed || isProgrammaticScroll || !chatScrollNode) return;
+    if (disposed || isProgrammaticScroll || !boundChatScrollNode) return;
     // Only record user's true bottom gap when #chat dimensions are steady (NOT mid-keyboard/textarea resize!)
     if (
-      chatScrollNode.clientHeight === trackedClientH &&
-      chatScrollNode.offsetHeight === trackedOffsetH &&
-      chatScrollNode.clientWidth === trackedClientW
+      boundChatScrollNode.clientHeight === trackedClientH &&
+      boundChatScrollNode.offsetHeight === trackedOffsetH &&
+      boundChatScrollNode.clientWidth === trackedClientW
     ) {
-      savedBottomGap = Math.max(0, chatScrollNode.scrollHeight - chatScrollNode.clientHeight - chatScrollNode.scrollTop);
-      trackedScrollH = chatScrollNode.scrollHeight;
+      savedBottomGap = Math.max(0, boundChatScrollNode.scrollHeight - boundChatScrollNode.clientHeight - boundChatScrollNode.scrollTop);
+      trackedScrollH = boundChatScrollNode.scrollHeight;
       if (isGenerating && !followBottomActive && savedBottomGap <= 18) {
         followBottomActive = true;
       }
     }
   };
 
-  const chatScrollNode = getChatScrollEl();
-  let chatResizeObs = null;
-  if (chatScrollNode) {
-    snapshotChatScrollMetrics(chatScrollNode);
-    chatScrollNode.addEventListener('wheel', onChatWheel, { passive: true });
-    chatScrollNode.addEventListener('touchstart', onChatTouchStart, { passive: true });
-    chatScrollNode.addEventListener('touchmove', onChatTouchMove, { passive: true });
-    chatScrollNode.addEventListener('scroll', onChatScroll, { passive: true });
+  function detachChatDomListeners() {
+    if (chatResizeObs) {
+      try { chatResizeObs.disconnect(); } catch (_) {}
+      chatResizeObs = null;
+    }
+    if (chatChildMutObs) {
+      try { chatChildMutObs.disconnect(); } catch (_) {}
+      chatChildMutObs = null;
+    }
+    if (boundChatScrollNode) {
+      try {
+        boundChatScrollNode.removeEventListener('wheel', onChatWheel);
+        boundChatScrollNode.removeEventListener('touchstart', onChatTouchStart);
+        boundChatScrollNode.removeEventListener('touchmove', onChatTouchMove);
+        boundChatScrollNode.removeEventListener('scroll', onChatScroll);
+      } catch (_) {}
+      boundChatScrollNode = null;
+    }
+  }
+
+  function ensureChatDomBound() {
+    if (disposed) return;
+    const node = getChatScrollEl();
+    if (!node || node === boundChatScrollNode) return;
+    detachChatDomListeners();
+    boundChatScrollNode = node;
+    snapshotChatScrollMetrics(node);
+    node.addEventListener('wheel', onChatWheel, { passive: true });
+    node.addEventListener('touchstart', onChatTouchStart, { passive: true });
+    node.addEventListener('touchmove', onChatTouchMove, { passive: true });
+    node.addEventListener('scroll', onChatScroll, { passive: true });
+
+    if (typeof host.MutationObserver === 'function') {
+      // Watches ONLY direct #chat .mes child additions/removals (0 overhead during streaming text updates inside .mes_text!)
+      // Guarantees cold-boot redisplayChat() & printMessages() ALWAYS mount [BASE]/[VAULT] & highlights immediately.
+      chatChildMutObs = new host.MutationObserver(() => {
+        if (disposed || isGenerating) return;
+        scheduleRender(false);
+      });
+      chatChildMutObs.observe(node, { childList: true });
+    }
 
     if (typeof host.ResizeObserver === 'function') {
       // Neutralizes SillyTavern RossAscends-mods.js chatBlockResizeObserver's broken `scrollTop -= deltaHeight`
       // both synchronously and in post-observer microtask (still pre-paint!) regardless of observer registration order.
-      const bindChatResizeObserver = () => {
-        if (disposed || !chatScrollNode) return;
-        if (chatResizeObs) {
-          try { chatResizeObs.disconnect(); } catch (_) {}
+      chatResizeObs = new host.ResizeObserver(() => {
+        if (disposed || !boundChatScrollNode) return;
+        const newW = boundChatScrollNode.clientWidth;
+        const newH = boundChatScrollNode.clientHeight;
+        const newOffH = boundChatScrollNode.offsetHeight;
+        const newScrollH = boundChatScrollNode.scrollHeight;
+
+        const heightChanged = (newH !== trackedClientH) || (newOffH !== trackedOffsetH);
+        const widthChanged = (newW !== trackedClientW) && trackedClientW > 0;
+        const maxTop = Math.max(0, newScrollH - newH);
+
+        let enforceTop = null;
+        if (followBottomActive) {
+          enforceTop = maxTop;
+          savedBottomGap = 0;
+        } else if (heightChanged && !widthChanged && Math.abs(newScrollH - trackedScrollH) < 36) {
+          const targetGap = savedBottomGap <= 28 ? 0 : savedBottomGap;
+          enforceTop = Math.max(0, Math.min(maxTop, maxTop - targetGap));
+        } else if (savedBottomGap <= 28) {
+          enforceTop = maxTop;
+          savedBottomGap = 0;
+        } else {
+          savedBottomGap = Math.max(0, newScrollH - newH - boundChatScrollNode.scrollTop);
         }
-        chatResizeObs = new host.ResizeObserver(() => {
-          if (disposed || !chatScrollNode) return;
-          const newW = chatScrollNode.clientWidth;
-          const newH = chatScrollNode.clientHeight;
-          const newOffH = chatScrollNode.offsetHeight;
-          const newScrollH = chatScrollNode.scrollHeight;
 
-          const heightChanged = (newH !== trackedClientH) || (newOffH !== trackedOffsetH);
-          const widthChanged = (newW !== trackedClientW) && trackedClientW > 0;
-          const maxTop = Math.max(0, newScrollH - newH);
+        trackedClientW = newW;
+        trackedClientH = newH;
+        trackedOffsetH = newOffH;
+        trackedScrollH = newScrollH;
 
-          let enforceTop = null;
-          if (followBottomActive) {
-            enforceTop = maxTop;
-            savedBottomGap = 0;
-          } else if (heightChanged && !widthChanged && Math.abs(newScrollH - trackedScrollH) < 36) {
-            const targetGap = savedBottomGap <= 28 ? 0 : savedBottomGap;
-            enforceTop = Math.max(0, Math.min(maxTop, maxTop - targetGap));
-          } else if (savedBottomGap <= 28) {
-            enforceTop = maxTop;
-            savedBottomGap = 0;
-          } else {
-            savedBottomGap = Math.max(0, newScrollH - newH - chatScrollNode.scrollTop);
-          }
-
-          trackedClientW = newW;
-          trackedClientH = newH;
-          trackedOffsetH = newOffH;
-          trackedScrollH = newScrollH;
-
-          if (enforceTop !== null) {
-            const applyEnforce = () => {
-              if (disposed || !chatScrollNode) return;
-              const liveMax = Math.max(0, chatScrollNode.scrollHeight - chatScrollNode.clientHeight);
-              const clamped = followBottomActive ? liveMax : Math.max(0, Math.min(liveMax, enforceTop));
-              if (Math.abs(chatScrollNode.scrollTop - clamped) > 1) {
-                isProgrammaticScroll = true;
-                chatScrollNode.scrollTop = clamped;
-                isProgrammaticScroll = false;
-              }
-            };
-            applyEnforce();
-            if (typeof queueMicrotask === 'function') {
-              queueMicrotask(applyEnforce);
+        if (enforceTop !== null) {
+          const applyEnforce = () => {
+            if (disposed || !boundChatScrollNode) return;
+            const liveMax = Math.max(0, boundChatScrollNode.scrollHeight - boundChatScrollNode.clientHeight);
+            const clamped = followBottomActive ? liveMax : Math.max(0, Math.min(liveMax, enforceTop));
+            if (Math.abs(boundChatScrollNode.scrollTop - clamped) > 1) {
+              isProgrammaticScroll = true;
+              boundChatScrollNode.scrollTop = clamped;
+              isProgrammaticScroll = false;
             }
+          };
+          applyEnforce();
+          if (typeof queueMicrotask === 'function') {
+            queueMicrotask(applyEnforce);
           }
-        });
-        chatResizeObs.observe(chatScrollNode);
-      };
-
-      bindChatResizeObserver();
-      if (initCtx.eventSource?.on) {
-        const evReady = evTypes.APP_READY || 'app_ready';
-        initCtx.eventSource.on(evReady, bindChatResizeObserver);
-        boundEvents.push([evReady, bindChatResizeObserver]);
-      }
+        }
+      });
+      chatResizeObs.observe(node);
     }
   }
 
+  ensureChatDomBound();
+  bindStEvent(evTypes.APP_READY || FALLBACK_ST_EVENTS.APP_READY, () => {
+    ensureChatDomBound();
+    scheduleRender(false);
+  });
+
   let inputTimer = null;
   const onTextareaPreInteract = () => {
-    if (!chatScrollNode || followBottomActive) return;
+    if (!boundChatScrollNode || followBottomActive) return;
     if (
-      chatScrollNode.clientHeight === trackedClientH &&
-      chatScrollNode.offsetHeight === trackedOffsetH
+      boundChatScrollNode.clientHeight === trackedClientH &&
+      boundChatScrollNode.offsetHeight === trackedOffsetH
     ) {
-      savedBottomGap = Math.max(0, chatScrollNode.scrollHeight - chatScrollNode.clientHeight - chatScrollNode.scrollTop);
-      trackedScrollH = chatScrollNode.scrollHeight;
+      savedBottomGap = Math.max(0, boundChatScrollNode.scrollHeight - boundChatScrollNode.clientHeight - boundChatScrollNode.scrollTop);
+      trackedScrollH = boundChatScrollNode.scrollHeight;
     }
   };
   const onTextareaInput = () => {
+    if (isProgrammaticTaSync) return;
     refreshActionCardHighlights();
     host.clearTimeout(inputTimer);
     inputTimer = host.setTimeout(() => syncDatabaseAndPrompt(false), 220);
   };
+  const isSendTextareaEv = (ev) => Boolean(ev && ev.target && ev.target.id === 'send_textarea');
+  const onDocFocusIn = (ev) => { if (isSendTextareaEv(ev)) onTextareaPreInteract(); };
+  const onDocBeforeInput = (ev) => { if (isSendTextareaEv(ev)) onTextareaPreInteract(); };
+  const onDocInput = (ev) => { if (isSendTextareaEv(ev)) onTextareaInput(); };
+
   if (typeof doc.addEventListener === 'function') {
+    doc.addEventListener('touchstart', onDelegatedActionTouchStart, { capture: true, passive: true });
+    doc.addEventListener('touchmove', onDelegatedActionTouchMove, { capture: true, passive: true });
+    doc.addEventListener('touchend', onDelegatedActionTouchEnd, true);
     doc.addEventListener('click', onDelegatedActionCardClick, true);
-  }
-  const sendTa = doc.querySelector('#send_textarea');
-  if (sendTa) {
-    sendTa.addEventListener('focusin', onTextareaPreInteract, { passive: true });
-    sendTa.addEventListener('beforeinput', onTextareaPreInteract, { passive: true });
-    sendTa.addEventListener('input', onTextareaInput);
+    doc.addEventListener('focusin', onDocFocusIn, true);
+    doc.addEventListener('beforeinput', onDocBeforeInput, true);
+    doc.addEventListener('input', onDocInput, true);
   }
 
   function dispose() {
@@ -7321,26 +7571,24 @@
     cancelFollowBottom();
     host.clearTimeout(renderTimer);
     host.clearTimeout(inputTimer);
-    if (chatResizeObs) {
-      try { chatResizeObs.disconnect(); } catch (_) {}
-      chatResizeObs = null;
-    }
+    detachChatDomListeners();
     if (typeof doc.removeEventListener === 'function') {
+      doc.removeEventListener('touchstart', onDelegatedActionTouchStart, true);
+      doc.removeEventListener('touchmove', onDelegatedActionTouchMove, true);
+      doc.removeEventListener('touchend', onDelegatedActionTouchEnd, true);
       doc.removeEventListener('click', onDelegatedActionCardClick, true);
-    }
-    if (sendTa) {
-      sendTa.removeEventListener('focusin', onTextareaPreInteract);
-      sendTa.removeEventListener('beforeinput', onTextareaPreInteract);
-      sendTa.removeEventListener('input', onTextareaInput);
-    }
-    if (chatScrollNode) {
-      chatScrollNode.removeEventListener('wheel', onChatWheel);
-      chatScrollNode.removeEventListener('touchstart', onChatTouchStart);
-      chatScrollNode.removeEventListener('touchmove', onChatTouchMove);
-      chatScrollNode.removeEventListener('scroll', onChatScroll);
+      doc.removeEventListener('focusin', onDocFocusIn, true);
+      doc.removeEventListener('beforeinput', onDocBeforeInput, true);
+      doc.removeEventListener('input', onDocInput, true);
     }
     for (const [ev, fn] of boundEvents) {
-      try { initCtx.eventSource.removeListener(ev, fn); } catch (_) {}
+      try {
+        if (typeof initCtx.eventSource.removeListener === 'function') {
+          initCtx.eventSource.removeListener(ev, fn);
+        } else if (typeof initCtx.eventSource.off === 'function') {
+          initCtx.eventSource.off(ev, fn);
+        }
+      } catch (_) {}
     }
     doc.querySelectorAll('#chat .apoc-vault-root, #chat .apoc-base-overview-root').forEach(n => n.remove());
     clearAllExtensionPrompts(st.getContext());
@@ -7356,5 +7604,6 @@
     undoAudit: () => undoLastAuditPatch()
   };
   window.addEventListener('pagehide', dispose, { once: true });
+  window.addEventListener('unload', dispose, { once: true });
   scheduleRender();
 })();

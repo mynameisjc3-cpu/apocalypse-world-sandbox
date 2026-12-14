@@ -869,7 +869,7 @@ const SYSTEMS = [
   { id: 'techtree', rank: 'SS', tier: 't-ss', name: '全能科研科技树', tag: '科研加速·解药军工', desc: '将现实实验室、专业学者与样本数据接入科技树，直观量化并大幅加速 P-0 疫苗血清、特种合金、离网新能源、弹药复产与生态育种的技术突破。' },
   { id: 'rebate', rank: 'SS', tier: 't-ss', name: '战略消费与囤货返利系统', tag: '资本裂变·物资返还', desc: '灾前大宗合规囤货、基建投资或灾后建立贸易网络时触发阶段性资金/同品物资返利，大幅加速帝国级堡垒与战略储备成型（高阶返利有周期上限）。' },
   { id: 'merc_sys', rank: 'SS', tier: 't-ss', name: '忠诚精英雇佣系统', tag: '人才召唤·绝对可靠', desc: '消耗积分/高额真实薪资与粮宿配额，定向召募具备专业背景与绝对忠诚度的特战安保、军医、电力工程师或农艺专家（每名人员均须真实衣食住行供养）。' },
-  { id: 'ai_core', rank: 'SS', tier: 't-ss', name: '离线战术 AI 中枢', tag: '随身超算·量化执行', desc: '寄宿于终端或意识层的独立离线智能副脑，断网后依旧满速运转，100%服从玩家战略意图承担量化排程测算、能源账本监控、无人机协同与多线情报汇总（仅在撞上硬物理或法规死路时提示路线修改方案）。' },
+  { id: 'ai_core', rank: 'SS', tier: 't-ss', name: '离线战术 AI 中枢', tag: '随身超算·量化执行', desc: '寄宿于终端或意识层的独立离线智能副脑，断网后依旧满速运转，100%服从玩家战略意图承担量化排程测算、能源账本监控、无人机协同与多线情报汇总（对涉敏灰黑线与未解密底牌严格单线保密并主动规划闭环路径，仅在撞上真物理/底账死路且无灰黑线或能力绕行方案时客观提示风险供玩家裁决）。' },
   { id: 'hunter', rank: 'S', tier: 't-s', name: '猎杀提取进化系统', tag: '以战养战·段位跃升', desc: '击败高危感染体与敌对强者可提取进化精华与实战点，持续夯实自身体魄、抗性与战力段位（E → UR 清晰量化成长曲线）。' },
   { id: 'lord', rank: 'S', tier: 't-s', name: '庇护所领主统筹系统', tag: '势力经营·领地光环', desc: '绑定主据点后激活领地面板，随人口、粮储与防线等级解锁实用光环（增产、抗寒、医疗效率提升，以及内鬼、异心与潜伏感染风向预警）。' },
   { id: 'proficiency', rank: 'A', tier: 't-a', name: '技能熟练度面板', tag: '天道酬勤·绝不退步', desc: '将格斗、射击、外科、机械、驾驶、外语等一切技能量化为熟练度进度条，一分训练一分收获，彻底消除瓶颈与长期生疏退化。' },
@@ -1293,10 +1293,33 @@ function updatePreview(skipSave) {
 
 function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; clearTimeout(window._t); window._t = setTimeout(() => t.textContent = '', 3500); }
 function selectPreview() { const el = document.getElementById('preview'); el.focus(); el.select(); try { el.setSelectionRange(0, 99999); } catch(e) {} showToast('🔍 已全选，可直接复制'); }
+function tryFillParentSendTextarea(text) {
+  try {
+    const hostWin = (window.parent && window.parent !== window) ? window.parent : null;
+    const ta = hostWin && hostWin.document ? hostWin.document.querySelector('#send_textarea') : null;
+    if (!ta) return false;
+    const proto = hostWin.HTMLTextAreaElement && hostWin.HTMLTextAreaElement.prototype;
+    const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value') ? Object.getOwnPropertyDescriptor(proto, 'value').set : null;
+    if (typeof setter === 'function') setter.call(ta, text);
+    else ta.value = text;
+    if (typeof hostWin.$ === 'function') { try { hostWin.$(ta).val(text); } catch (_) {} }
+    ta.dispatchEvent(new hostWin.Event('input', { bubbles: true }));
+    ta.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 function copyDossier() {
   const text = document.getElementById('preview').value;
+  const filled = tryFillParentSendTextarea(text);
   if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => showToast('✅ 生存档案已复制！粘贴到酒馆底部输入框发送即可开局')).catch(() => fallbackCopy());
+    navigator.clipboard.writeText(text).then(() => showToast(filled ? '✅ 生存档案已直填酒馆输入框并同步复制，直接点击发送即可开局！' : '✅ 生存档案已复制！粘贴到酒馆底部输入框发送即可开局')).catch(() => {
+      if (filled) showToast('✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
+      else fallbackCopy();
+    });
+  } else if (filled) {
+    showToast('✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
   } else fallbackCopy();
 }
 function fallbackCopy() {

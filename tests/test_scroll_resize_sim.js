@@ -74,8 +74,8 @@ function runSim(rossRegistersAfterEngine) {
       getElementById(id) { return id === 'chat' ? chatEl : null; },
       querySelector(sel) { return sel === '#send_textarea' ? sendTa : null; },
       querySelectorAll(sel) {
-        if (sel === '#chat .mes:not([is_user="true"])' && mockLatestAiMes) return [mockLatestAiMes];
-        if (sel === '#chat .mes:not([is_user="true"]) .mes_text' && mockLatestMesText) return [mockLatestMesText];
+        if (sel.includes('#chat .mes:not([is_user="true"])') && !sel.includes('.mes_text') && !sel.includes('.apoc-act') && mockLatestAiMes) return [mockLatestAiMes];
+        if (sel.includes('.mes_text') && mockLatestMesText) return [mockLatestMesText];
         return [];
       },
       createElement() { return { querySelectorAll: () => [] }; }
@@ -225,10 +225,18 @@ function runSim(rossRegistersAfterEngine) {
       return preNode;
     });
     actContainer.querySelectorAll = (s) => (s === 'pre' ? pres : []);
-    mockLatestAiMes = mesEl;
     mockLatestMesText = {
-      querySelectorAll: (s) => (s.includes('pre') ? pres : [])
+      querySelectorAll: (s) => (s.includes('pre') ? pres : []),
+      querySelector: (s) => (s.includes('apoc-act') ? actContainer : null)
     };
+    mesEl.contains = (node) => pres.includes(node);
+    mesEl.querySelector = (s) => {
+      if (s === '.mes_text') return mockLatestMesText;
+      if (s.includes('apoc-act')) return actContainer;
+      return null;
+    };
+    mesEl.querySelectorAll = (s) => (s.includes('pre') ? pres : []);
+    mockLatestAiMes = mesEl;
     return pres;
   }
 
