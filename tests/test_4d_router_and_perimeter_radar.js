@@ -139,4 +139,29 @@ const dbStep4 = engine.rebuildDbFromChat(chat);
 const ghostHouse = Object.values(dbStep4.sites).find(s => /主楼/.test(s.zoneName));
 assert.strictEqual(ghostHouse, undefined, 'Explicitly REMOVEd companion main house must never respawn as a ghost record');
 
-console.log('[OK] V2.3.1 4D Router A2-debias, A3 WIP auto-wake, NODE pipe self-heal, sub-100% WIP guard & REMOVE ghost prevention verified 100%');
+// 5. V2.3.2 Grey-Line Military Equipment Procurement Routing & Spatial Storage Zero-Customs Synergy (Zero leak to mortal saves)
+const routeCovertArms = engine.compute4DWorldbookRouteSeed(dbStep4, {
+  userQuery: '拿到海外护照后准备前往境外采购一批军用设备与防务装备',
+  prevAiMes: chat[chat.length - 1].mes
+});
+assert.ok(routeCovertArms.codes.includes('A4') && routeCovertArms.codes.includes('H4') && routeCovertArms.codes.includes('H3'), 'Covert military equipment intent on spatial+AI save must wake A4 + H4 + H3');
+const covertPrompt = engine.retrieveAndAssemblePrompt(dbStep4, {
+  userQuery: '拿到海外护照后准备前往境外采购一批军用设备与防务装备',
+  prevAiMes: chat[chat.length - 1].mes
+});
+assert.ok(covertPrompt.includes('单线最高机密暗棋') && covertPrompt.includes('绕开跨洋集装箱海运与目的国海关扫描死结'), 'AI protocol must enforce covert solo secrecy and zero-customs spatial extraction');
+
+// Mortal non-space save check: A4 wakes on grey-line arms intent, ZERO spatial-storage leakage!
+const mortalChat = [
+  { is_user: false, mes: 'opener' },
+  { is_user: true, mes: '【世界观与时间轴载入】开局时间锚点：2018年5月1日｜纯凡人无外挂系统无超凡能力' },
+  { is_user: false, mes: '<div class="apoc-bar">◆ 2018.05.01 星期二 10:00 · D-474 ｜ ▸ 港口仓库 ｜ ✦ 战力 E ｜ ▪ 现金50万美元</div>' }
+];
+const dbMortal = engine.rebuildDbFromChat(mortalChat);
+const routeMortalArms = engine.compute4DWorldbookRouteSeed(dbMortal, {
+  userQuery: '准备走灰线渠道采购一批防务军备',
+  prevAiMes: mortalChat[2].mes
+});
+assert.ok(routeMortalArms.codes.includes('A4') && !routeMortalArms.codes.includes('H4') && !routeMortalArms.codes.includes('H3'), 'Mortal grey-line arms turn must wake A4 with zero supernatural H-module leakage');
+
+console.log('[OK] V2.3.2 4D Router A2-debias, A3 WIP auto-wake, A4+H4 covert arms spatial synergy & DB self-heals verified 100%');

@@ -9,7 +9,7 @@ const cssPath = path.join(__dirname, '..', 'release', 'fold8-unified-theme-正�
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
 const css = fs.readFileSync(cssPath, 'utf8');
 
-if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V\d+\.\d+-EngineV\d+\.\d+(?:\.\d+)?)$/.test(card.data.character_version)) {
+if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V\d+\.\d+(?:\.\d+)?-EngineV\d+\.\d+(?:\.\d+)?)$/.test(card.data.character_version)) {
   throw new Error('Bad card spec/version: ' + card.data.character_version);
 }
 
