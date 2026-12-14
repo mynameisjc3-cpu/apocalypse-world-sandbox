@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.2';
+  const DB_VERSION = '2.3.3';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -6682,6 +6682,31 @@
     return { isCardDraft: true, nums, noteSuffix: notes.join(' ').trim() };
   }
 
+  function resolveActionCardNumber(preEl, actContainer) {
+    if (!preEl) return '';
+    const codeEl = preEl.querySelector ? preEl.querySelector('code') : null;
+    const cls = `${preEl.className || ''} ${codeEl?.className || ''}`;
+    const langM = cls.match(/(?:^|\s|(?:custom-)?language-)([1-6])(?:\b|\s|$)/);
+    if (langM) return langM[1];
+    const container = actContainer || (preEl.closest ? preEl.closest('.apoc-act, .custom-apoc-act') : null);
+    if (!container || !container.querySelectorAll) return '';
+    const pres = Array.from(container.querySelectorAll('pre'));
+    const idx = pres.indexOf(preEl);
+    return idx >= 0 ? String(idx + 1) : '';
+  }
+
+  function setSendTextareaValueClean(ta, nextVal) {
+    if (!ta) return;
+    const proto = host.HTMLTextAreaElement && host.HTMLTextAreaElement.prototype;
+    const nativeSetter = proto && Object.getOwnPropertyDescriptor(proto, 'value')
+      ? Object.getOwnPropertyDescriptor(proto, 'value').set
+      : null;
+    if (typeof nativeSetter === 'function') nativeSetter.call(ta, nextVal);
+    else ta.value = nextVal;
+    ta.dispatchEvent(new host.Event('input', { bubbles: true }));
+    ta.dispatchEvent(new host.Event('change', { bubbles: true }));
+  }
+
   function refreshActionCardHighlights() {
     const ta = doc.querySelector('#send_textarea');
     const parsed = extractDraftCardTokens(ta ? ta.value : '');
@@ -6690,7 +6715,8 @@
     if (!allAiMes.length) return;
     const latestEl = allAiMes[allAiMes.length - 1];
     latestEl.querySelectorAll('.apoc-act pre, .custom-apoc-act pre').forEach((pre, idx) => {
-      const num = String(idx + 1);
+      const actContainer = pre.closest ? pre.closest('.apoc-act, .custom-apoc-act') : null;
+      const num = resolveActionCardNumber(pre, actContainer) || String(idx + 1);
       const want = activeSet.has(num);
       if (pre.classList.contains('apoc-act-selected') !== want) {
         pre.classList.toggle('apoc-act-selected', want);
@@ -6698,36 +6724,57 @@
     });
   }
 
-  function bindActionCardTapToFill(mesTextEl) {
-    const cards = mesTextEl.querySelectorAll('.apoc-act pre, .custom-apoc-act pre');
-    cards.forEach((pre, idx) => {
-      if (pre.dataset.apocTapBound === '1') return;
-      pre.dataset.apocTapBound = '1';
-      const num = String(idx + 1);
-      pre.addEventListener('click', () => {
-        const sel = host.getSelection ? String(host.getSelection()) : '';
-        if (sel && sel.length > 0) return;
-        const ta = doc.querySelector('#send_textarea');
-        if (!ta) return;
-        const parsed = extractDraftCardTokens(ta.value);
-        if (!String(ta.value || '').trim()) {
-          ta.value = num;
-        } else if (parsed.isCardDraft) {
-          const list = [...parsed.nums];
-          const pos = list.indexOf(num);
-          if (pos >= 0) list.splice(pos, 1);
-          else list.push(num);
-          list.sort((a, b) => Number(a) - Number(b));
-          ta.value = [list.join(' '), parsed.noteSuffix].filter(Boolean).join(' ');
-        } else if (/^(?:（[^）]*）|\([^)]*\))$/.test(String(ta.value || '').trim())) {
-          ta.value = `${num} ${String(ta.value || '').trim()}`;
-        } else {
-          ta.value = num;
-        }
-        ta.dispatchEvent(new host.Event('input', { bubbles: true }));
-        refreshActionCardHighlights();
-      });
-    });
+  // Document-level capture-phase event delegation:
+  // 100% immune to TavernHelper optimize_hljs lazy IntersectionObserver <pre> replacement, swipe re-renders,
+  // child .code-copy stopPropagation, and Android WebView lingering global getSelection() ghosts!
+  function onDelegatedActionCardClick(ev) {
+    if (disposed) return;
+    let target = ev && ev.target;
+    if (target && target.nodeType === 3) target = target.parentElement;
+    if (!target || typeof target.closest !== 'function') return;
+    const pre = target.closest('.apoc-act pre, .custom-apoc-act pre');
+    if (!pre) return;
+    const actContainer = pre.closest('.apoc-act, .custom-apoc-act');
+    const mesEl = pre.closest('#chat .mes:not([is_user="true"])');
+    if (!actContainer || !mesEl) return;
+
+    const allAiMesEls = doc.querySelectorAll('#chat .mes:not([is_user="true"])');
+    if (allAiMesEls.length && allAiMesEls[allAiMesEls.length - 1] !== mesEl) return;
+
+    const ctx = st.getContext();
+    if (!isApocCharacter(ctx)) return;
+
+    const num = resolveActionCardNumber(pre, actContainer);
+    if (!num) return;
+
+    if (typeof ev.preventDefault === 'function') ev.preventDefault();
+    if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+
+    const ta = doc.querySelector('#send_textarea');
+    if (!ta) return;
+
+    onTextareaPreInteract();
+    const curRaw = String(ta.value || '');
+    const curTrim = curRaw.trim();
+    const parsed = extractDraftCardTokens(curRaw);
+    let nextVal = num;
+    if (!curTrim) {
+      nextVal = num;
+    } else if (parsed.isCardDraft) {
+      const list = [...parsed.nums];
+      const pos = list.indexOf(num);
+      if (pos >= 0) list.splice(pos, 1);
+      else list.push(num);
+      list.sort((a, b) => Number(a) - Number(b));
+      nextVal = [list.join(' '), parsed.noteSuffix].filter(Boolean).join(' ');
+    } else if (/^(?:（[^）]*）|\([^)]*\))$/.test(curTrim)) {
+      nextVal = `${num} ${curTrim}`;
+    } else {
+      nextVal = num;
+    }
+
+    setSendTextareaValueClean(ta, nextVal);
+    refreshActionCardHighlights();
   }
 
   function normalizePanelOrder(mesTextEl) {
@@ -6910,7 +6957,6 @@
       }
       if (i >= allAiMes.length - 2) {
         normalizePanelOrder(el);
-        bindActionCardTapToFill(el);
       }
     });
 
@@ -7116,7 +7162,10 @@
     boundEvents.push([promptReadyEv, onPromptReady]);
   }
 
-  const onForceRescanRender = () => scheduleRender(true);
+  const onForceRescanRender = () => {
+    isGenerating = false;
+    scheduleRender(true);
+  };
   for (const name of ['MESSAGE_SWIPED', 'MESSAGE_EDITED', 'MESSAGE_DELETED', 'CHAT_CHANGED']) {
     const ev = evTypes[name];
     if (!ev || !initCtx.eventSource?.on) continue;
@@ -7255,6 +7304,9 @@
     host.clearTimeout(inputTimer);
     inputTimer = host.setTimeout(() => syncDatabaseAndPrompt(false), 220);
   };
+  if (typeof doc.addEventListener === 'function') {
+    doc.addEventListener('click', onDelegatedActionCardClick, true);
+  }
   const sendTa = doc.querySelector('#send_textarea');
   if (sendTa) {
     sendTa.addEventListener('focusin', onTextareaPreInteract, { passive: true });
@@ -7272,6 +7324,9 @@
     if (chatResizeObs) {
       try { chatResizeObs.disconnect(); } catch (_) {}
       chatResizeObs = null;
+    }
+    if (typeof doc.removeEventListener === 'function') {
+      doc.removeEventListener('click', onDelegatedActionCardClick, true);
     }
     if (sendTa) {
       sendTa.removeEventListener('focusin', onTextareaPreInteract);

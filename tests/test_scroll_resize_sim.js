@@ -63,11 +63,21 @@ function runSim(rossRegistersAfterEngine) {
 
   const microtasks = [];
   const rafs = [];
+  const docListeners = {};
+  let mockLatestAiMes = null;
+  let mockLatestMesText = null;
   const hostWin = {
+    getSelection: () => 'lingering stale selection elsewhere on page!',
     document: {
+      addEventListener(ev, fn) { (docListeners[ev] = docListeners[ev] || []).push(fn); },
+      removeEventListener() {},
       getElementById(id) { return id === 'chat' ? chatEl : null; },
       querySelector(sel) { return sel === '#send_textarea' ? sendTa : null; },
-      querySelectorAll() { return []; },
+      querySelectorAll(sel) {
+        if (sel === '#chat .mes:not([is_user="true"])' && mockLatestAiMes) return [mockLatestAiMes];
+        if (sel === '#chat .mes:not([is_user="true"]) .mes_text' && mockLatestMesText) return [mockLatestMesText];
+        return [];
+      },
       createElement() { return { querySelectorAll: () => [] }; }
     },
     ResizeObserver: class {
@@ -182,8 +192,64 @@ function runSim(rossRegistersAfterEngine) {
   (eventMap.stream_token_received || []).forEach(fn => fn());
   while (rafs.length) rafs.shift()();
   assert.strictEqual(chatEl.scrollTop, 98000, 'Manual upward touch swipe must yield immediately!');
+
+  // TEST 5: Action Card Tap-to-Fill after optimize_hljs replaces <pre> DOM nodes & with lingering getSelection()!
+  function buildMockActionCards() {
+    const mesEl = {};
+    const actContainer = {};
+    const pres = [1, 2, 3, 4, 5, 6].map((n) => {
+      const classes = new Set();
+      const codeNode = { className: `hljs custom-language-${n}` };
+      const preNode = {
+        className: '',
+        classList: {
+          contains: (c) => classes.has(c),
+          toggle: (c, force) => {
+            const next = force !== undefined ? Boolean(force) : !classes.has(c);
+            if (next) classes.add(c); else classes.delete(c);
+          }
+        },
+        querySelector: (s) => (s === 'code' ? codeNode : null),
+        closest: (s) => {
+          if (s.includes('pre')) return preNode;
+          if (s.includes('apoc-act')) return actContainer;
+          if (s.includes('.mes')) return mesEl;
+          return null;
+        }
+      };
+      const innerSpan = {
+        nodeType: 1,
+        closest: (s) => preNode.closest(s)
+      };
+      preNode._innerSpan = innerSpan;
+      return preNode;
+    });
+    actContainer.querySelectorAll = (s) => (s === 'pre' ? pres : []);
+    mockLatestAiMes = mesEl;
+    mockLatestMesText = {
+      querySelectorAll: (s) => (s.includes('pre') ? pres : [])
+    };
+    return pres;
+  }
+
+  buildMockActionCards();
+  // Simulate optimize_hljs completely destroying and replacing all <pre> nodes lazily on scroll!
+  const replacedPres = buildMockActionCards();
+  sendTa.value = '';
+  const fireDocClick = (targetNode) => {
+    for (const fn of (docListeners.click || [])) {
+      fn({ target: targetNode, preventDefault() {}, stopPropagation() {} });
+    }
+  };
+  fireDocClick(replacedPres[0]._innerSpan);
+  assert.strictEqual(sendTa.value, '1', 'Clicking Card 1 after <pre> replacement & with lingering selection must fill "1"!');
+  assert.strictEqual(replacedPres[0].classList.contains('apoc-act-selected'), true, 'Card 1 must highlight!');
+  fireDocClick(replacedPres[3]._innerSpan);
+  assert.strictEqual(sendTa.value, '1 4', 'Clicking Card 4 must multi-select "1 4"!');
+  fireDocClick(replacedPres[0]._innerSpan);
+  assert.strictEqual(sendTa.value, '4', 'Tapping Card 1 again must toggle it off leaving "4"!');
 }
 
 runSim(false);
 runSim(true);
-console.log('[OK] All 4 scroll-resize & keyboard/Pinyin/send/streaming simulation scenarios PASSED 100% in BOTH observer registration orders!');
+console.log('[OK] All 5 scroll-resize, keyboard/Pinyin & capture-delegated Action Card click scenarios PASSED 100%!');

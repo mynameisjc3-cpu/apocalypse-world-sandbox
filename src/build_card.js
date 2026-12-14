@@ -74,7 +74,7 @@ const entriesSpec = buildEntriesSpec(css);
 const cardOut = JSON.parse(JSON.stringify(baseCard));
 cardOut.first_mes = opener;
 cardOut.data.first_mes = opener;
-cardOut.data.character_version = 'Formal-V1.2.1-EngineV2.3.2';
+cardOut.data.character_version = 'Formal-V1.2.2-EngineV2.3.3';
 cardOut.data.character_book = {
   name: '末日大世界·纯丧尸沙盒世界书',
   entries: entriesSpec.map(toCharacterBookEntry)
@@ -112,4 +112,4 @@ const guideTxt = [
 fs.writeFileSync(OUT_CARD_PATH, JSON.stringify(cardOut, null, 2), 'utf8');
 fs.writeFileSync(OUT_CSS_PATH, css, 'utf8');
 fs.writeFileSync(OUT_GUIDE_PATH, guideTxt, 'utf8');
-console.log('[BUILD OK] Built V1.2.1 / Engine V2.3.2 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');
+console.log('[BUILD OK] Built V1.2.2 / Engine V2.3.3 release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');
