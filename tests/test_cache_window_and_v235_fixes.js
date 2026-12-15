@@ -12,8 +12,8 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.strictEqual(eng.DB_VERSION, '2.3.5', 'Expected Engine V2.3.5');
-assert.strictEqual(card.data.character_version, 'Formal-V1.2.4-EngineV2.3.5');
+assert.ok(/^2\.3\.[5-9]$/.test(eng.DB_VERSION), 'Expected Engine V2.3.5+');
+assert.ok(/^Formal-V1\.2\.[4-9]-EngineV2\.3\.[5-9]$/.test(card.data.character_version), 'Expected Formal-V1.2.4+');
 
 // 1. Test 13-col & 14-col NPC Delta where genderAge and heritage were split across two pipe columns
 {

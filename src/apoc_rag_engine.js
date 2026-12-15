@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.5';
+  const DB_VERSION = '2.3.6';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -258,6 +258,27 @@
       _postOutbreakFloor: -1,
       chronicle: []   // [{ id, date, place, summary, floor }]
     };
+  }
+
+  const FLOOR_ZERO_OPENER_RE = /(?:<div\s+class="apoc-(?:opener|wizard)|生存档案建立向导|const\s+FIELD_IDS\s*=)/i;
+  const HAS_BOTTOM_FLOOR_STRUCTURE_RE = /(?:<div\b[^>]*class="[^"]*\b(?:custom-)?apoc-(?:bar|act|undercurrent)\b|<details\b[^>]*class="[^"]*\b(?:custom-)?apoc-(?:self|npcs|aicore|jarvis|world|site|news|delta|base|status)\b|```(?:Delta|apoc-delta|Self|Bonds|NPCs|[1-6])\b|(?:^|\n)\s*(?:#{1,4}\s*|\*\*|▶\s*)(?:星记忆回廊|周边态势|当前据点|核心关系|个人状态))/i;
+  const HAS_CLOSING_ACTION_CARDS_RE = /(?:<div\b[^>]*class="[^"]*\b(?:custom-)?apoc-act\b|```[1-6]\b)/i;
+
+  function isMidProseTruncatedAiFloor(mesText) {
+    const t = String(mesText || '').trim();
+    if (!t || FLOOR_ZERO_OPENER_RE.test(t)) return false;
+    if (t.length < 40 && !/<details\b[^>]*apoc-cot/i.test(t) && !/[\u4e00-\u9fa5]{10}/.test(t)) return false;
+    return !HAS_BOTTOM_FLOOR_STRUCTURE_RE.test(t);
+  }
+
+  function isIncompleteTruncatedAiFloor(mesText) {
+    const t = String(mesText || '').trim();
+    if (!t || FLOOR_ZERO_OPENER_RE.test(t)) return false;
+    if (isMidProseTruncatedAiFloor(t)) return true;
+    if (/<details\b[^>]*class="[^"]*\b(?:custom-)?apoc-cot\b/i.test(t) && !HAS_CLOSING_ACTION_CARDS_RE.test(t)) {
+      return true;
+    }
+    return false;
   }
 
   function extractFloorTimelineMeta(mesText) {
@@ -3886,7 +3907,7 @@
     let count = 0;
     for (let i = 1; i < chatArr.length; i++) {
       const m = chatArr[i];
-      if (m && !m.is_user && String(m.mes || '').trim().length > 0) count++;
+      if (m && !m.is_user && String(m.mes || '').trim().length > 0 && !isIncompleteTruncatedAiFloor(m.mes)) count++;
     }
     return count;
   }
@@ -4763,6 +4784,9 @@
         }
         continue;
       }
+      if (i > 0 && isMidProseTruncatedAiFloor(msg.mes || '')) {
+        continue;
+      }
       scanLegacyFloor(rawDb, msg.mes || '', i);
       extractPlayerLedgerFromFloor(rawDb, msg.mes || '', i);
       rawDb.lastFloor = i;
@@ -5120,9 +5144,9 @@
         if (ns.anatomy) pLines.push(`      · 补充生理特征：${ns.anatomy}`);
         pLines.push(`      · 亲密进展与名分锁：${ns.stage || '依当前关系推进(未亲口确立名分禁封伴侣)'}`);
         if (ns.traits) pLines.push(`      · 敏感带与体位癖好：${ns.traits}`);
-        line += `\n    [私密各部位精细档案·本轮露骨特写门禁已解锁·必须直白写透性器官交合、体液声响与射精/内射溢出细节，严禁擦边概括或快进到次日清晨！]\n${pLines.join('\n')}`;
+        line += `\n    [私密各部位精细档案·本轮露骨特写门禁已解锁·须贴合其性格文化底色以多维触感与失控微动作直白写透交合、体液水泽与射精细节，严禁高频刷屏“酸/涨/麻/烫”四字套话、生理部位禁用“少女”二字，严禁拉灯概括或快进到次日清晨！]\n${pLines.join('\n')}`;
       } else if (nsfwOpen && /^女/.test(n.genderAge || '')) {
-        line += `\n    [首次/待补全私密微距指令：若本轮实际与该角色发生亲密互动，须严格贴合其现场衣着、关系进展与性格文化底色，直白具象写透 7 大部位感官细节并在 apoc-delta 用 9 槽 NSFW | NPC 完整建库，严禁拉灯概括或擅自快进到次日清晨！]`;
+        line += `\n    [首次/待补全私密微距指令：若本轮实际与该角色发生亲密互动，须严格贴合其现场衣着、关系进展与性格文化底色，用材质冷热微差、骨肉弹性与呼吸微动作直白写透 7 大部位细节（禁高频刷屏“酸/涨/麻/烫”套话、生理部位禁用“少女”字眼、初次禁堆叠痛哭撕裂词簇），并在 apoc-delta 用 9 槽 NSFW | NPC 完整建库，严禁拉灯概括或擅自快进到次日清晨！]`;
       }
       return line;
     };
@@ -5246,9 +5270,9 @@
     if (parsedSel.soloDegraded56) {
       nsfwHiddenLinkage = '\n  ▸ 【5/6号卡独处休整/寻访态确认】：上一轮所选卡面为孤身静谧休整或寻访新契机（现场无亲密交互对象），本轮严禁强行跨地瞬移角色或凭空捏造陌生人凑床戏，须按写实正剧细腻呈现独处休整或自然见闻！';
     } else if (selNums.includes('6')) {
-      nsfwHiddenLinkage = '\n  ▸ 【6号卡“外敛内狂”联动已激活】：上一轮6号卡面虽做了简练含蓄处理，但玩家现已点选执行！本轮正文严禁延续卡面的含蓄拉灯，须依模块 I 直白具象写透完整深度亲密互动（2600~3800字）：严格贴合在场角色真实衣着场景、关系名分阶段及各自[人种文化×性格底色]的自然床笫反应与私语反差，禁止强套千人一面的刻板套话，且除非玩家明令睡到天亮，否则严禁擅自快进到次日清晨谈公务！';
+      nsfwHiddenLinkage = '\n  ▸ 【6号卡“外敛内狂”联动已激活】：上一轮6号卡面虽做了简练含蓄处理，但玩家现已点选执行！本轮正文严禁延续卡面的含蓄拉灯，须依模块 I 直白具象写透完整深度亲密互动（2600~3800字）：打破固定四步流水线与“酸/涨/麻/烫”四字套话复读，用衣料半褪阻滞、冷热肌理形变、指节脚趾失控微动作、九浅一深变速拉扯及贴合各自[人种文化×日常性格]的私语反差写透张力（生理部位禁用“少女”字眼），且除非玩家明令睡到天亮，否则严禁擅自快进到次日清晨谈公务！';
     } else if (selNums.includes('5')) {
-      nsfwHiddenLinkage = '\n  ▸ 【5号卡“外敛内狂”联动已激活】：上一轮5号卡面虽做了简练含蓄处理，但玩家现已点选执行！本轮正文须撕开含蓄留白，依模块 I 直白具象展开贴合当前关系与性格语态的近身暧昧试探、衣着半褪前戏与亲密侍奉（2400~3200字），严禁敷衍写成普通喝茶谈公事！';
+      nsfwHiddenLinkage = '\n  ▸ 【5号卡“外敛内狂”联动已激活】：上一轮5号卡面虽做了简练含蓄处理，但玩家现已点选执行！本轮正文须撕开含蓄留白，依模块 I 直白具象展开贴合当前场景衣着、关系与性格语态的近身暧昧拉扯、多维触感前戏与亲密侍奉（2400~3200字，禁高频复读“酸/涨/麻/烫”套话、生理部位禁用“少女”字眼），严禁敷衍写成普通喝茶谈公事！';
     }
     const timeSkipPreview = computeTimeSkipPreview(db, resolvedQuery);
     const actionHeaderBody = `${resolvedQuery}${nsfwHiddenLinkage}${timeSkipPreview}`;
@@ -6336,6 +6360,8 @@
       resolveUserQueryWithActionCard,
       detectNsfwIntent,
       extractFloorTimelineMeta,
+      isMidProseTruncatedAiFloor,
+      isIncompleteTruncatedAiFloor,
       computeTimeSkipPreview,
       sanitizeAiCoreRecord,
       isValidOwnedPhysicalSiteName,
@@ -6386,6 +6412,7 @@
   let lastRawCheckpoint = null;
   let lastScannedCount = 0;
   let lastAiFingerprint = '';
+  let lastIncrementalPrefixFp = '';
   let lastChatId = '';
   let activeTab = 'npcs';
   let searchFilter = '';
@@ -6557,34 +6584,36 @@
     const chat = isRollbackGen ? rawChat.slice(0, -1) : rawChat;
 
     const curChatId = String(ctx.chatId || '');
+    const hasTrailingTruncatedAi = chat.length > 1 && !chat[chat.length - 1]?.is_user && isMidProseTruncatedAiFloor(chat[chat.length - 1]?.mes || '');
+    const effectiveScanLen = hasTrailingTruncatedAi ? (chat.length - 1) : chat.length;
     const curAiFp = `${curChatId}::${isRollbackGen ? 'rb:' : ''}${computeAiOnlyFingerprint(chat)}`;
     const metaVerMismatch = Boolean(ctx.chatMetadata?.apoc_v31_db && ctx.chatMetadata.apoc_v31_db.version !== DB_VERSION);
 
     if (forceRebuild || metaVerMismatch || curAiFp !== lastAiFingerprint) {
-      // Incremental fast-path: if same chat, not rollback, and strictly appending new floor(s) with intact prefix AI fingerprint!
+      // Incremental fast-path: if same chat, not rollback, and strictly appending new completed floor(s) with intact prefix AI fingerprint!
       const canIncremental =
         !forceRebuild &&
         !metaVerMismatch &&
         !isRollbackGen &&
         lastRawCheckpoint &&
         curChatId === lastChatId &&
-        chat.length > lastScannedCount &&
-        `${curChatId}::${computeAiOnlyFingerprint(chat, lastScannedCount)}` === lastAiFingerprint;
+        effectiveScanLen > lastScannedCount &&
+        `${curChatId}::${computeAiOnlyFingerprint(chat, lastScannedCount)}` === lastIncrementalPrefixFp;
 
       // Prune any audit patches belonging to rolled-back or deleted floors beyond current chat tail
-      const maxValidFloor = chat.length - 1;
+      const maxValidFloor = effectiveScanLen - 1;
       const metaPatches = ctx.chatMetadata?.apoc_audit_patches;
       if (!isRollbackGen && metaPatches && typeof metaPatches === 'object') {
         for (const fk of Object.keys(metaPatches)) {
-          if (Number(fk) > maxValidFloor) delete metaPatches[fk];
+          if (Number(fk) > chat.length - 1) delete metaPatches[fk];
         }
       }
 
       if (canIncremental) {
-        scanRawDbRange(lastRawCheckpoint, chat, lastScannedCount);
+        scanRawDbRange(lastRawCheckpoint, chat.slice(0, effectiveScanLen), lastScannedCount);
         activeDb = finalizeDbAfterScan(cloneDbDeep(lastRawCheckpoint));
       } else {
-        const freshRaw = scanRawDbRange(createEmptyDb(), chat, 0);
+        const freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0);
         if (!isRollbackGen) {
           lastRawCheckpoint = freshRaw;
           activeDb = finalizeDbAfterScan(cloneDbDeep(freshRaw));
@@ -6612,7 +6641,8 @@
       }
 
       if (!isRollbackGen) {
-        lastScannedCount = chat.length;
+        lastScannedCount = effectiveScanLen;
+        lastIncrementalPrefixFp = `${curChatId}::${computeAiOnlyFingerprint(chat, effectiveScanLen)}`;
         lastChatId = curChatId;
       }
       lastAiFingerprint = curAiFp;
@@ -6626,29 +6656,46 @@
     }
 
     let latestUser = '';
+    let latestUserIdx = -1;
     let latestAi = '';
+    let latestAiIdx = -1;
+    let latestCompletedAi = '';
     const textarea = doc.querySelector('#send_textarea');
     const draftVal = (!isRollbackGen && textarea && textarea.value) ? textarea.value.trim() : '';
 
     for (let i = chat.length - 1; i >= 0; i--) {
-      if (!latestAi && !chat[i].is_user) latestAi = chat[i].mes || '';
-      if (!latestUser && chat[i].is_user) latestUser = chat[i].mes || '';
-      if (latestAi && latestUser) break;
+      if (!chat[i]) continue;
+      if (!chat[i].is_user) {
+        const mTxt = chat[i].mes || '';
+        if (latestAiIdx < 0) {
+          latestAi = mTxt;
+          latestAiIdx = i;
+        }
+        if (!latestCompletedAi && i > 0 && !isIncompleteTruncatedAiFloor(mTxt)) {
+          latestCompletedAi = mTxt;
+        }
+      } else if (latestUserIdx < 0) {
+        latestUser = chat[i].mes || '';
+        latestUserIdx = i;
+      }
+      if (latestAiIdx >= 0 && latestUserIdx >= 0 && latestCompletedAi) break;
     }
 
-    latestSiteMacroSnapshot = extractLiveSituationSnapshot(latestAi);
+    latestSiteMacroSnapshot = extractLiveSituationSnapshot(latestAi) || extractLiveSituationSnapshot(latestCompletedAi);
+    const trailingAiIsTruncatedReply = latestAiIdx > latestUserIdx && isIncompleteTruncatedAiFloor(latestAi);
+    const actionRefAi = (trailingAiIsTruncatedReply && !draftVal && latestCompletedAi) ? latestCompletedAi : latestAi;
     const recentSlice = chat.slice(-4).map(m => (m?.mes || '').slice(0, 1200)).join('\n');
     const effectiveUserQuery = draftVal || latestUser;
-    const parsedAction = parseActionCardSelection(effectiveUserQuery, latestAi);
+    const parsedAction = parseActionCardSelection(effectiveUserQuery, actionRefAi);
     const routeRes = compute4DWorldbookRouteSeed(activeDb, {
       userQuery: effectiveUserQuery,
-      prevAiMes: latestAi,
+      prevAiMes: actionRefAi,
       parsedAction
     });
 
     const assembled = retrieveAndAssemblePrompt(activeDb, {
       userQuery: effectiveUserQuery,
-      prevAiMes: latestAi,
+      prevAiMes: actionRefAi,
       recentContext: recentSlice
     });
 
@@ -6728,6 +6775,7 @@
     }
     if (targetFloor < 1) return;
     const latestMes = ctx.chat[targetFloor].mes || '';
+    if (isIncompleteTruncatedAiFloor(latestMes)) return;
     const turnKey = `${ctx.chatId}::${targetFloor}::${latestMes.length}`;
     if (mode === 'turn' && lastAuditedTurnKey === turnKey) return;
 
@@ -7148,6 +7196,7 @@
       'details.apoc-world, details.custom-apoc-world',
       'details.apoc-site, details.custom-apoc-site',
       'details.apoc-news, details.custom-apoc-news',
+      'div.apoc-trunc-warn',
       'details.apoc-base-overview-root, details.custom-apoc-base-overview-root',
       'details.apoc-vault-root, details.custom-apoc-vault-root',
       'details.apoc-delta, details.custom-apoc-delta'
@@ -7318,7 +7367,7 @@
 
     allAiMes.forEach((el, i) => {
       if (i < allAiMes.length - 1) {
-        const staleNodes = el.querySelectorAll('.apoc-vault-root, .apoc-base-overview-root');
+        const staleNodes = el.querySelectorAll('.apoc-vault-root, .apoc-base-overview-root, .apoc-trunc-warn');
         if (staleNodes.length) staleNodes.forEach(n => n.remove());
       }
       if (i >= allAiMes.length - 2) {
@@ -7329,6 +7378,32 @@
     if (!isDbEmpty(activeDb)) {
       const latestEl = allAiMes[allAiMes.length - 1];
       const anchor = latestEl.querySelector('.apoc-undercurrent, .custom-apoc-undercurrent, .apoc-act, .custom-apoc-act');
+
+      let latestChatAiMes = '';
+      if (Array.isArray(ctx.chat)) {
+        for (let ci = ctx.chat.length - 1; ci >= 1; ci--) {
+          if (ctx.chat[ci] && !ctx.chat[ci].is_user) {
+            latestChatAiMes = ctx.chat[ci].mes || '';
+            break;
+          }
+        }
+      }
+      const isTruncTail = !isGenerating && Boolean(latestChatAiMes) && isIncompleteTruncatedAiFloor(latestChatAiMes);
+      let truncWarn = latestEl.querySelector('.apoc-trunc-warn');
+      if (isTruncTail) {
+        if (!truncWarn) {
+          truncWarn = doc.createElement('div');
+          truncWarn.className = 'apoc-trunc-warn';
+          truncWarn.style.cssText = 'border:1px solid rgba(235,118,92,0.58);background:rgba(58,20,18,0.78);color:#ffe0d6;border-radius:8px;padding:9px 12px;margin:10px 0 8px;font-size:0.9em;line-height:1.55;';
+          if (anchor && anchor.parentElement === latestEl) latestEl.insertBefore(truncWarn, anchor);
+          else latestEl.appendChild(truncWarn);
+        }
+        const protDate = activeDb.currentDate ? `（本地八表台账与日历已自动锁定保护在上一轮完好锚点 ${activeDb.currentDate}）` : '（本地台账与日历已自动保护在上一轮完好状态）';
+        const warnText = `⚠️ 本轮流式回复在 ${latestChatAiMes.length.toLocaleString()} 字处中途截断，未生成底部状态面板与行动卡${protDate}。请点击本消息菜单「重新生成 / 右滑重 Roll」或「继续生成」。`;
+        if (truncWarn.textContent !== warnText) truncWarn.textContent = warnText;
+      } else if (truncWarn) {
+        truncWarn.remove();
+      }
 
       let baseDrawer = latestEl.querySelector('.apoc-base-overview-root');
       const wasBaseOpen = baseDrawer ? baseDrawer.open : false;
@@ -7490,7 +7565,9 @@
     }
     if (wasMainGen && !lastTurnWasStopped) {
       const ctxNow = st.getContext();
-      if (isApocCharacter(ctxNow) && Array.isArray(ctxNow.chat)) {
+      const lastChatMsg = Array.isArray(ctxNow?.chat) && ctxNow.chat.length > 1 ? ctxNow.chat[ctxNow.chat.length - 1] : null;
+      const endedTruncated = Boolean(lastChatMsg && !lastChatMsg.is_user && isIncompleteTruncatedAiFloor(lastChatMsg.mes || ''));
+      if (!endedTruncated && isApocCharacter(ctxNow) && Array.isArray(ctxNow.chat)) {
         const curRounds = countCompletedAiRounds(ctxNow.chat);
         const lastAudited = typeof ctxNow.chatMetadata?.apoc_last_audited_ai_round === 'number'
           ? Math.min(curRounds, ctxNow.chatMetadata.apoc_last_audited_ai_round)
@@ -7743,7 +7820,7 @@
         }
       } catch (_) {}
     }
-    doc.querySelectorAll('#chat .apoc-vault-root, #chat .apoc-base-overview-root').forEach(n => n.remove());
+    doc.querySelectorAll('#chat .apoc-vault-root, #chat .apoc-base-overview-root, #chat .apoc-trunc-warn').forEach(n => n.remove());
     clearAllExtensionPrompts(st.getContext());
     if (host[RUNTIME_KEY]?.dispose === dispose) delete host[RUNTIME_KEY];
   }
