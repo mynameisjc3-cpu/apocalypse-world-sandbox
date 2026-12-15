@@ -12,8 +12,8 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.strictEqual(eng.DB_VERSION, '2.3.4', 'Expected Engine V2.3.4');
-assert.strictEqual(card.data.character_version, 'Formal-V1.2.3-EngineV2.3.4');
+assert.ok(eng.DB_VERSION >= '2.3.4', 'Expected Engine V2.3.4+');
+assert.ok(/^Formal-V1\.2\.[3-9]-EngineV2\.3\.[4-9]$/.test(card.data.character_version), 'Expected Formal V1.2.3+ / Engine V2.3.4+');
 
 // 1. Prompt consistency check: zero legacy "法规死路时由下属明确反对" in base_card.json or Floor 0 opener!
 assert.ok(!card.description.includes('时代法规/底账死路时由下属明确反对'), 'Legacy subordinate objection clause remained in root description');

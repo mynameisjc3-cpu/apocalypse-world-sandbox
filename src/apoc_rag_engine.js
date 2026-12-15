@@ -8,7 +8,7 @@
  * - Non-Destructive NPC Profile Split: Locked genderAge + heritage (人种/族裔)
  *   + permanent personality/voice (性格与专属语态) + dynamic note (最新近况)
  * - Dual-Layer Non-Destructive SITE Storage (baseSpec permanent + liveNote dynamic)
- * - Block-Aligned 45~60 Round Stepped Implicit-Cache Window + Pinned Floor 1
+ * - Block-Aligned 45~75 Round Stepped Implicit-Cache Window (A-Tier) + Pinned Floor 1
  * - Multi-Action-Card Expansion ("1 3 4") & Tap-to-Toggle Multi-Select UI
  * - 0-Token Local [BASE] Panoramic Overview Panel + [VAULT] 8-Tab Search Atlas + GeckoView Scroll Guard
  * ============================================================================ */
@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.4';
+  const DB_VERSION = '2.3.5';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -452,7 +452,27 @@
   }
 
   function mergeField(oldVal, newVal) {
-    return isUnchangedToken(newVal) ? (oldVal || '') : String(newVal).replace(/⚓/g, '').trim();
+    if (isUnchangedToken(newVal)) return oldVal || '';
+    const rawNew = String(newVal ?? '').replace(/⚓/g, '').trim();
+    if (!rawNew) return oldVal || '';
+    const unchangedParenRe = /[（(［\[]\s*(?:不变|同上|维持不变|其余不变|明细不变|编制不变|人员不变)\s*[）)］\]]/g;
+    if (unchangedParenRe.test(rawNew)) {
+      const stripped = rawNew.replace(unchangedParenRe, '').trim();
+      if (!stripped) return oldVal || '';
+      if (oldVal) {
+        const oldStr = String(oldVal).trim();
+        const oldNum = parseCountNum(oldStr);
+        const newNum = parseCountNum(stripped);
+        if (
+          oldStr.startsWith(stripped) ||
+          (oldNum !== null && oldNum === newNum && oldStr.length > stripped.length && /^[\d,.\s]+[\u4e00-\u9fa5A-Za-z]{0,4}$/.test(stripped))
+        ) {
+          return oldStr;
+        }
+      }
+      return stripped;
+    }
+    return rawNew;
   }
 
   // =========================================================================
@@ -1726,12 +1746,19 @@
     const leadPct = s.match(/^\s*(\d{1,3})%/) || s.match(/[（(]\s*(\d{1,3})%/) || s.match(/(?:推进至|升至|进至|达|进度)\s*(\d{1,3})%/);
     const pct = leadPct ? Math.min(100, Math.max(0, Number(leadPct[1]))) : null;
 
+    const sNorm = s
+      .replace(/(20\d{2})\s*年\s*/g, '$1年')
+      .replace(/(\d{1,2})\s*月\s*/g, '$1月')
+      .replace(/(\d{1,2})\s*日/g, '$1日');
+
     let targetWindow = '';
-    const clearComboM = s.match(/(20\d{2}[.年/-]\d{1,2}[.月/-]\d{1,2}日?\s*(?:竣工|完工|封顶|交付)[^，,。；;)）|｜\n]{0,14}?(?:清场|交付))/);
-    const parenScheduleM = s.match(/[（(]([^）)]*预计\s*20\d{2}\s*年[^）)]{1,36}?(?:签发|获批|落地|下证|交付|竣工|完工|过户))[）)]/);
-    const redlineM = s.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争)\s*(20\d{2}\s*[.年/-]\s*\d{1,2}(?:[~～-]\d{1,2})?(?:[.月/-]\d{1,2}日?|月)?(?:[^，,。；;)）|｜\n]{0,14}?(?:竣工|完工|封顶|交付|投产|投运|清场|签发|获批|过户|红线))?)/);
-    const nearEtaM = s.match(/((?:拟|预计|锁)\s*(?:20\d{2}\s*年\s*\d{1,2}(?:[~～-]\d{1,2})?\s*月[上中下旬初底前]*|\d{1,2}[.月]\d{1,2}(?:[~～-]\d{1,2})?日?|\d+(?:[~～-]\d+)?\s*(?:周|天|日|个月)[内后]?|年底明初|明年\d{1,2}月[初底中]?)[^，,。；;)）|｜\n]{0,12}?(?:交付|竣工|完工|合装|验收|验机|验货|提货|投运|签发|过户)?)/);
+    const clearComboM = sNorm.match(/(20\d{2}[.年/-]\d{1,2}[.月/-]\d{1,2}日?\s*(?:竣工|完工|封顶|交付)[^，,。；;)）|｜\n]{0,14}?(?:清场|交付))/);
+    const fullCompletionM = sNorm.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争|拟于?)\s*(20\d{2}年(?:春末夏初|夏秋之交|秋冬季|冬春季|[春夏秋冬]季?|(?:上半|下半)年|\d{1,2}(?:[~～至-]\d{1,2})?月(?:[上中下]旬|[初底末前])*|[初底末前]+)(?:前)?[^，,。；;)）|｜\n]{0,10}?(?:全面竣工|全数收官|全部竣工|全面完工|同步落成|同步交付|全面投运|全部交付|分批(?:携家属)?登岛(?:落户)?|分批(?:上岛)?入库))/);
+    const parenScheduleM = sNorm.match(/[（(]([^）)]*预计20\d{2}年[^）)]{1,36}?(?:签发|获批|落地|下证|交付|竣工|完工|收官|过户|登岛|入库))[）)]/);
+    const redlineM = sNorm.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争)\s*(20\d{2}(?:年(?:春末夏初|秋冬季|冬春季|[春夏秋冬]季?|(?:上半|下半)年|[初底末]前?)|[.年/-]\d{1,2}(?:[~～至-]\d{1,2})?(?:[.月/-]\d{1,2}日?|月(?:[上中下]旬|[初底末前])*))(?:[^，,。；;)）|｜\n]{0,14}?(?:全面竣工|全数收官|竣工|完工|封顶|落成|交付|收官|投产|投运|合装|套壳集成|集成|驶抵[^，,。；;)）|｜\n]{0,6}|清场|签发|获批|过户|登岛|入库|红线))?)/);
+    const nearEtaM = sNorm.match(/((?:拟|预计|锁)\s*(?:20\d{2}年\d{1,2}(?:[~～至-]\d{1,2})?月[上中下旬初底末前]*|\d{1,2}[.月]\d{1,2}(?:[~～-]\d{1,2})?日?|\d{1,2}月[上中下旬初底末]+前?|\d+(?:[~～-]\d+)?\s*(?:周|天|日|个月)[内后]?|年底明初|明年\d{1,2}月[初底中]?)[^，,。；;)）|｜\n]{0,12}?(?:交付|竣工|完工|收官|合装|验收|验机|验货|提货|投运|签发|过户)?)/);
     if (clearComboM) targetWindow = clearComboM[1].trim();
+    else if (fullCompletionM) targetWindow = fullCompletionM[1].replace(/\s+/g, '').trim();
     else if (parenScheduleM) targetWindow = parenScheduleM[1].replace(/\s+/g, '').trim();
     else if (redlineM) targetWindow = redlineM[1].replace(/\s+/g, '').trim();
     else if (nearEtaM) targetWindow = nearEtaM[1].replace(/\s+/g, '').trim();
@@ -1813,7 +1840,22 @@
       }
       const wMeta = extractWipMeta(newText);
       const finalPct = wMeta.pct !== null ? wMeta.pct : (prevWip?.pct ?? null);
-      const finalTarget = wMeta.targetWindow || prevWip?.targetWindow || '';
+      let inheritedTarget = prevWip?.targetWindow || '';
+      if (!wMeta.targetWindow && inheritedTarget) {
+        if (/^20\d{2}年\d{1,2}$/.test(inheritedTarget)) {
+          inheritedTarget = '';
+        } else if (db.currentUtc !== null && db.currentUtc !== undefined && !/20\d{2}/.test(inheritedTarget)) {
+          const mdM = inheritedTarget.match(/(\d{1,2})[.月](\d{1,2})日?/);
+          if (mdM) {
+            const curYear = new Date(db.currentUtc).getUTCFullYear();
+            const candUtc = Date.UTC(curYear, Number(mdM[1]) - 1, Number(mdM[2]));
+            if (candUtc < db.currentUtc && !newText.includes(`${mdM[1]}月${mdM[2]}`)) {
+              inheritedTarget = '';
+            }
+          }
+        }
+      }
+      const finalTarget = wMeta.targetWindow || inheritedTarget;
       trackBundledMainHouse(db, siteName, zoneName, newText, floor, finalTarget);
 
       const key = `${siteName}::${zoneName}`;
@@ -2047,6 +2089,14 @@
               }
             }
           }
+          if (mapName === 'sites') {
+            const zRemoved = db.sites[key]?.zoneName || (rawK.includes('::') ? rawK.split('::')[1] : (idTok2.cleanText || rawK));
+            const sRemoved = db.sites[key]?.siteName || (rawK.includes('::') ? rawK.split('::')[0] : '');
+            if (zRemoved) {
+              if (!Array.isArray(db._removedWipTopics)) db._removedWipTopics = [];
+              db._removedWipTopics.push({ siteName: cleanKey(sRemoved), zoneName: cleanKey(zRemoved), floor });
+            }
+          }
           if (db[mapName][key]) {
             if (mapName === 'sites' && /主楼/.test(db.sites[key].zoneName || '') && db._mainHouseTracker?.[db.sites[key].siteName]) {
               db._mainHouseTracker[db.sites[key].siteName].retired = true;
@@ -2085,6 +2135,21 @@
         if (tblRaw === 'NPC' || tblRaw === '人物') {
           const idHitNpc = idTok2.id ? findKeyByEntityId(db.npcs, idTok2.id) : '';
           const resolvedNpcName = idHitNpc || idTok2.cleanText || parts[2];
+          // Auto-coalesce 13+/14+ column NPC rows where AI split "性别·年龄 | 人种/族裔" across parts[3] and parts[4]
+          if (
+            parts.length >= 12 &&
+            (isUnchangedToken(parts[3]) || /^(?:[男女]|[男女][·･•\s]*\d{1,3}岁?|\d{1,3}岁)$/.test(parts[3])) &&
+            parts[4] &&
+            parts[4].length <= 16 &&
+            (isValidPowerTierToken(parts[8]) || isUnchangedToken(parts[8])) &&
+            !isValidPowerTierToken(parts[7]) &&
+            (/(?:关系|信任|好感)\s*\d/.test(parts[7]) || /(?:裔|族|人|籍|混血|白人|黑人|拉丁|盎撒|斯拉夫|北欧|东欧|南欧|西欧|欧陆|中东|阿拉伯|犹太)$/.test(parts[4]))
+          ) {
+            const mergedGAH = isUnchangedToken(parts[3])
+              ? parts[4]
+              : (isUnchangedToken(parts[4]) ? parts[3] : `${parts[3]}·${parts[4]}`);
+            parts.splice(3, 2, mergedGAH);
+          }
           if (parts.length >= 13 && (/(?:语态|语感|腔调|口吻|说话|声线|口语)/.test(parts[11]) || (!isUnchangedToken(parts[11]) && parts[11].length <= 24 && parts[12].length >= 6))) {
             upsertNpc(db, {
               id: idTok2.id || undefined,
@@ -2260,7 +2325,7 @@
           db.equips_mil[key] = {
             id: prev.id || idTok2.id || undefined,
             model: key,
-            category: normalizeMilEquipCategory(rawMilCat, `${key} ${nextMilLoadout}`),
+            category: normalizeMilEquipCategory(rawMilCat, key, nextMilLoadout),
             count: mergeField(prev.count, parts[4] || '1'),
             loadout: nextMilLoadout,
             location: mergeField(prev.location, joinTailParts(parts, 6)),
@@ -2311,6 +2376,9 @@
           }
           const stRaw = String(parts[3] || '');
           const stage = /在建|待建|在途|施工|规划|待并编|起草|wip/i.test(stRaw) ? 'wip' : 'built';
+          if (stage === 'wip' && Array.isArray(db._removedWipTopics) && db._removedWipTopics.length) {
+            db._removedWipTopics = db._removedWipTopics.filter(r => !isSameWipTopic(r.zoneName, zoneName));
+          }
           const fullText = joinTailParts(parts, 4);
           upsertSiteRecord(db, siteName, zoneName, stage, fullText, floor, false, keptSiteId);
         } else if (tblRaw === 'NODE' || tblRaw === 'PERIMETER' || tblRaw === 'AREA' || tblRaw === '周边节点' || tblRaw === '外部节点' || tblRaw === '周边环境') {
@@ -2401,33 +2469,53 @@
   }
 
   function classifyMilEquipCategory(key) {
-    if (/战机|战斗机|飞机|客机|公务机|直升机|旋翼机|无人机|航空|翼下|武器挂架|任务挂架|机腹挂架|武器吊舱|机炮吊舱|火箭吊舱|侦察吊舱|光电吊舱|火箭巢|舱门机枪|\b(?:AT-\d{3}\w*|DHC-\d+\w*|Bell\s*-?\d+\w*|H\d{3}M?|AW\d{3}|PC-\d+|DA\d+|C20[68]\w*|UH-\d+|CH-\d+)\b/i.test(key)) return '战术与军改航空器';
-    if (/舰|船|艇|轮渡|潜艇|水翼/.test(key) && !/舰炮|遥控.*站|导弹架|声呐/.test(key)) return '武装与军用舰艇';
-    if (/列车|火车|机车|车厢|装甲车|战车|步兵战车|运兵车|破障车|悍马|军卡|战术卡车|油弹车|突击车|特种车|防弹车|播音车|战甲|外骨骼|\b(?:HEMTT|FMTV|HMMWV|M11\d+|M10[78]\d|M97[78])\b/i.test(key)) return '陆铁装甲与特种战车';
-    if (/轨道炮|近防炮|高炮|无后坐力炮|火炮|舰炮|机炮站|遥控.*站|炮塔|导弹|防空|火箭筒|榴弹|重机枪|通用机枪|迫击炮|雷达|防潜|声呐|电磁压制/.test(key)) return '重火器与防空雷达';
+    const s = String(key || '');
+    // Primary infantry weapons / small-arms / personal tactical kits take precedence over incidental sub-clause keywords
+    if (
+      /(?:步兵武器|轻重步兵|轻武器|单兵武器|单兵军火|战术装具|防弹插板|防弹衣|夜视仪|维护备件包|防爆.*轮胎)/.test(s) &&
+      !/(?:武装直升机|专用直升机|战斗机|攻击机|轰炸机|无人机原型|无人护卫机|护卫舰|巡逻艇|导弹艇|装甲车|步兵战车|机动战甲|飞行战甲|复合战甲|外骨骼)/.test(s)
+    ) {
+      return '单兵军火与战术装备';
+    }
+    if (/(?:双星|卫星|轨道载荷|星载.*雷达|弹药.*(?:机床|产线)|炮弹.*(?:设备线|产线)|装药.*设备线|机载弹药|航空.*弹药.*储备|重型曲射|迫击炮弹|防空导弹)/.test(s)) {
+      return '重火器与防空雷达';
+    }
+    if (/战机|战斗机|飞机|客机|公务机|直升机|旋翼机|无人机|航空|翼下|武器挂架|通用挂架|任务挂架|机腹挂架|武器吊舱|机炮吊舱|火箭吊舱|侦察吊舱|光电吊舱|火箭巢|舱门机枪|\b(?:AT-\d{3}\w*|AH-\d+\w*|MD\s*5\d{2}\w*|DHC-\d+\w*|Bell\s*-?\d+\w*|H\d{3}M?|AW\d{3}|PC-\d+|DA\d+|C20[68]\w*|UH-\d+|CH-\d+)\b/i.test(s)) return '战术与军改航空器';
+    if (/舰|船|艇|轮渡|潜艇|水翼/.test(s) && !/舰炮|遥控.*站|导弹架|声呐/.test(s)) return '武装与军用舰艇';
+    if (/列车|火车|机车|车厢|装甲车|战车|步兵战车|运兵车|破障车|悍马|军卡|战术卡车|油弹车|突击车|特种车|防弹车|播音车|战甲|外骨骼|能量偏转护盾|护盾原型|\b(?:HEMTT|FMTV|HMMWV|M11\d+|M10[78]\d|M97[78])\b/i.test(s)) return '陆铁装甲与特种战车';
+    if (/轨道炮|近防炮|高炮|无后坐力炮|火炮|舰炮|机炮站|遥控.*站|炮塔|导弹|防空|火箭筒|榴弹|重机枪|通用机枪|迫击炮|雷达|防潜|声呐|电磁压制/.test(s)) return '重火器与防空雷达';
     return '单兵军火与战术装备';
   }
 
   function normalizeCivEquipCategory(rawCat, modelAndSpec) {
     const c = String(rawCat || '').trim();
     if (!c || c === '民用设施设备') return classifyCivEquipCategory(modelAndSpec || '');
-    if (/^(?:工业母机|母机产线|能源电力)/.test(c)) return '工业母机与能源产线';
-    if (/^(?:科研医疗|医疗民生)/.test(c)) return '科研医疗与民生设施';
-    if (/^(?:民用交通|交通工程|工程载具)/.test(c)) return '民用交通与工程载具';
+    if (/^(?:工业母机|母机产线|能源电力|重工机床|能源产线|动力能源)/.test(c)) return '工业母机与能源产线';
+    if (/^(?:科研医疗|医疗民生|科研仪器|医疗设备|通信算力|民生保障)/.test(c)) return '科研医疗与民生设施';
+    if (/^(?:民用交通|民用载具|交通载具|交通工程|工程载具|工程机械|航空载具|航海载具|船舶载具|车辆载具|铁道载具)/.test(c)) return '民用交通与工程载具';
     return c;
   }
 
-  function normalizeMilEquipCategory(rawCat, modelAndLoadout) {
+  function normalizeMilEquipCategory(rawCat, modelOnly, loadoutStr = '') {
     const c = String(rawCat || '').trim();
-    const inferred = classifyMilEquipCategory(modelAndLoadout || '');
-    if (!c || c === '军用武装平台') return inferred;
+    const modelInferred = classifyMilEquipCategory(modelOnly || '');
+    const fullInferred = modelInferred !== '单兵军火与战术装备'
+      ? modelInferred
+      : (/(?:步兵武器|轻武器|单兵|步枪|卡宾枪|手枪|冲锋枪|霰弹枪|狙击|战术装具|防弹衣|防弹插板|夜视仪|备件包|轮胎)/.test(String(modelOnly || ''))
+          ? '单兵军火与战术装备'
+          : classifyMilEquipCategory(`${modelOnly || ''} ${loadoutStr || ''}`));
+    if (!c || c === '军用武装平台') return fullInferred;
     if (/^单兵军火/.test(c)) {
-      return inferred !== '单兵军火与战术装备' ? inferred : '单兵军火与战术装备';
+      return modelInferred !== '单兵军火与战术装备' ? modelInferred : '单兵军火与战术装备';
     }
-    if (/^(?:战术航空|航空武装|军改航空)/.test(c)) return '战术与军改航空器';
-    if (/^(?:军用舰艇|武装舰艇)/.test(c)) return '武装与军用舰艇';
-    if (/^(?:陆铁装甲|特种战车|装甲载具)/.test(c)) return '陆铁装甲与特种战车';
-    if (/^(?:重火器|防空雷达)/.test(c)) return '重火器与防空雷达';
+    if (/^(?:战术航空|战术与军改航空器|航空武装|军改航空)/.test(c)) {
+      return modelInferred === '单兵军火与战术装备' && /(?:步兵武器|轻重步兵|单兵)/.test(String(modelOnly || ''))
+        ? '单兵军火与战术装备'
+        : '战术与军改航空器';
+    }
+    if (/^(?:军用舰艇|武装舰艇|武装与军用舰艇|海事武装)/.test(c)) return '武装与军用舰艇';
+    if (/^(?:陆铁装甲|特种战车|装甲载具|陆铁装甲与特种战车|单兵战甲)/.test(c)) return '陆铁装甲与特种战车';
+    if (/^(?:重火器|重火防空|重火与防空|防空雷达|重火器与防空雷达|重型火器|重型军火|火炮防空|军工产线)/.test(c)) return '重火器与防空雷达';
     return c;
   }
 
@@ -2543,6 +2631,22 @@
       .replace(/[（(][^）)]*[）)]/g, '')
       .replace(/[与及和的之在、，,。：:；;|｜\s·\-/「」『』【】\[\]]/g, '')
       .toUpperCase();
+  }
+
+  function isMatchingRemovedWipTopic(rem, candTitle) {
+    if (!rem || !candTitle) return false;
+    const fullRem = [rem.siteName, rem.zoneName].filter(Boolean).join(' ');
+    if (isSameWipTopic(rem.zoneName, candTitle) || (fullRem && isSameWipTopic(fullRem, candTitle))) return true;
+    const tComp = compactMatchChars(candTitle);
+    const rComp = compactMatchChars(fullRem || rem.zoneName);
+    if (tComp.length < 4 || rComp.length < 4) return false;
+    let bg = 0;
+    const tot = Math.max(1, tComp.length - 1);
+    for (let i = 0; i < tComp.length - 1; i++) {
+      if (rComp.includes(tComp.slice(i, i + 2))) bg++;
+    }
+    const [sh, lg] = tComp.length <= rComp.length ? [tComp, rComp] : [rComp, tComp];
+    return bg >= 4 && (bg / tot) >= 0.48 && charBagContainment(sh, lg) >= 0.72;
   }
 
   function findMatchingWipKeyForPanelItem(db, itemTitle) {
@@ -2718,9 +2822,12 @@
         return;
       }
 
-      // Record unmatched live panel WIP candidates; only the latest floor's still-active items are materialized in finalizeDbAfterScan (zero historical ghosts!)
+      // Record unmatched live panel WIP candidates; skip topics explicitly REMOVE'd in apoc-delta on the same or recent floor!
       const cleanNewTitle = title.replace(/中$/, '').trim();
-      if (cleanNewTitle.length >= 4) {
+      const wasRecentlyRemoved = Array.isArray(db._removedWipTopics) && db._removedWipTopics.some(r =>
+        (floor - (r.floor || 0)) <= 2 && isMatchingRemovedWipTopic(r, cleanNewTitle)
+      );
+      if (cleanNewTitle.length >= 4 && !wasRecentlyRemoved) {
         latestUnmatchedPanelWips.push({ title: cleanNewTitle, pct, note });
       }
     }
@@ -3981,6 +4088,12 @@
         delete db.equips_civ[ck];
       }
     }
+    for (const ceq of Object.values(db.equips_civ)) {
+      ceq.category = normalizeCivEquipCategory(ceq.category, `${ceq.model || ''} ${ceq.spec || ''}`);
+    }
+    for (const meq of Object.values(db.equips_mil)) {
+      meq.category = normalizeMilEquipCategory(meq.category, meq.model || '', meq.loadout || '');
+    }
 
     // Sanitize _ownedSiteNames before computing ownedStems so macro region names never pollute node/team checks!
     if (Array.isArray(db._ownedSiteNames)) {
@@ -4196,6 +4309,9 @@
       const { floor: pFl, sameFloorWipBlob: pBlob, items: pItems } = db._latestSitePanelWips;
       for (const it of (pItems || [])) {
         if (findMatchingWipKeyForPanelItem(db, it.title)) continue;
+        if (Array.isArray(db._removedWipTopics) && db._removedWipTopics.some(r => (pFl - (r.floor || 0)) <= 2 && isMatchingRemovedWipTopic(r, it.title))) {
+          continue;
+        }
         const numsInNote = (String(it.note || '').match(/\d[\d,.]*\s*万/g) || []);
         if (pBlob && (
           (/三册|总包大单/.test(it.title) && /甲册|乙册|丙册/.test(pBlob)) ||
@@ -5871,11 +5987,20 @@
   }
 
   // =========================================================================
-  // Block-Aligned Stepped Cache Window (45~60 Rounds + Pinned Floor 1 Dossier)
+  // Block-Aligned Stepped Cache Window — A-Tier (45~75 Rounds + Pinned Floor 1 Dossier)
+  // - Calibrated for Gemini 4 Neon 1M flat pricing & 95% Implicit Cache discount ($0.15 vs $3.00/1M)
+  // - Pure static conversation char ceiling (excludes dynamic @Depth 0/1/2 injections) + Monotonic Ratchet
   // =========================================================================
   const STEP_BASE_MSGS = 90;          // 45 full rounds baseline verbatim prose
-  const STEP_JUMP_MSGS = 30;          // 15 full rounds per cache step (breathes 45 -> 60 rounds)
-  const STEP_SAFE_MAX_CHARS = 370000; // Hard safety ceiling (~235K tokens)
+  const STEP_JUMP_MSGS = 60;          // 30 full rounds per cache step (breathes 45 -> 75 rounds)
+  const STEP_SAFE_MAX_CHARS = 620000; // Pure static prefix+conv ceiling (~400K tokens, well within 1M flat window)
+  const STEP_PER_MSG_CAP_CHARS = 10000; // Prevents unstripped depth=1 panels from causing turn-to-turn char shrinkage
+
+  let steppedWindowRatchet = { anchorSig: '', convLen: 0, dropConvCount: 0 };
+
+  function resetSteppedWindowRatchet() {
+    steppedWindowRatchet = { anchorSig: '', convLen: 0, dropConvCount: 0 };
+  }
 
   function getApiMsgCharLen(m) {
     if (!m) return 0;
@@ -5893,6 +6018,7 @@
     const baseKeep = opts.baseKeepMsgs || STEP_BASE_MSGS;
     const stepJump = opts.stepJumpMsgs || STEP_JUMP_MSGS;
     const maxChars = opts.maxChars || STEP_SAFE_MAX_CHARS;
+    const useRatchet = opts.useRatchet !== false;
 
     let firstConvIdx = 0;
     while (firstConvIdx < apiChat.length && apiChat[firstConvIdx]?.role === 'system') {
@@ -5909,6 +6035,10 @@
       pinnedEnd = firstConvIdx + 1;
     }
 
+    const anchorMsg = apiChat[pinnedEnd - 1];
+    const anchorText = typeof anchorMsg?.content === 'string' ? anchorMsg.content.slice(0, 96) : '';
+    const anchorSig = `${pinnedEnd}:${anchorText.length}:${anchorText}`;
+
     const tail = apiChat.slice(pinnedEnd);
     const convIndices = [];
     for (let i = 0; i < tail.length; i++) {
@@ -5916,23 +6046,41 @@
       if (r === 'user' || r === 'assistant') convIndices.push(i);
     }
 
-    if (convIndices.length <= baseKeep + stepJump) {
-      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+    let dropConvCount = 0;
+    if (convIndices.length > baseKeep + stepJump) {
+      const excess = convIndices.length - baseKeep;
+      const steps = Math.floor((excess - 1) / stepJump);
+      dropConvCount = steps * stepJump;
     }
 
-    const excess = convIndices.length - baseKeep;
-    const steps = Math.floor((excess - 1) / stepJump);
-    let dropConvCount = steps * stepJump;
-
-    const calcSliceChars = (dc) => {
-      const cutIdx = convIndices[dc] ?? 0;
+    // Strictly sum ONLY static leading prompts + real user/assistant conversation messages (capped per msg)
+    // Excludes dynamic mid-chat role==='system' injections (@Depth 2 WB, @Depth 1 RAG, @Depth 0 checklist) so fluctuating RAG sizes never trigger oscillation!
+    const calcPureStaticChars = (dc) => {
       let sum = 0;
       for (let i = 0; i < pinnedEnd; i++) sum += getApiMsgCharLen(apiChat[i]);
-      for (let i = cutIdx; i < tail.length; i++) sum += getApiMsgCharLen(tail[i]);
+      for (let c = dc; c < convIndices.length; c++) {
+        sum += Math.min(getApiMsgCharLen(tail[convIndices[c]]), STEP_PER_MSG_CAP_CHARS);
+      }
       return sum;
     };
-    while (dropConvCount + stepJump < convIndices.length - 40 && calcSliceChars(dropConvCount) > maxChars) {
+    while (dropConvCount + stepJump < convIndices.length - 40 && calcPureStaticChars(dropConvCount) > maxChars) {
       dropConvCount += stepJump;
+    }
+
+    // Monotonic forward ratchet: never jump backward to an earlier cut point during forward gameplay or same-floor swipe/regen
+    if (useRatchet) {
+      if (steppedWindowRatchet.anchorSig === anchorSig && convIndices.length >= steppedWindowRatchet.convLen) {
+        if (steppedWindowRatchet.dropConvCount > dropConvCount && steppedWindowRatchet.dropConvCount < convIndices.length - 20) {
+          dropConvCount = steppedWindowRatchet.dropConvCount;
+        }
+      }
+    }
+
+    if (dropConvCount <= 0) {
+      if (useRatchet) {
+        steppedWindowRatchet = { anchorSig, convLen: convIndices.length, dropConvCount: 0 };
+      }
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
     }
 
     const pinnedLastRole = pinnedEnd > firstConvIdx ? apiChat[pinnedEnd - 1]?.role : null;
@@ -5943,6 +6091,10 @@
     const tailCutIdx = convIndices[dropConvCount];
     if (!tailCutIdx || tailCutIdx <= 0) {
       return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+    }
+
+    if (useRatchet) {
+      steppedWindowRatchet = { anchorSig, convLen: convIndices.length, dropConvCount };
     }
 
     const rebuilt = [
@@ -6195,6 +6347,7 @@
       compute4DWorldbookRouteSeed,
       extractLiveSituationSnapshot,
       applySteppedCacheWindowToApiChat,
+      resetSteppedWindowRatchet,
       ensureAllEntityIds,
       parseEntityIdToken,
       applyVerifiedAuditOps,
