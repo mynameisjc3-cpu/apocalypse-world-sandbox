@@ -8,13 +8,14 @@ const suites = [
   'test_scroll_resize_sim.js',
   'test_full_logic_audit_v234.js',
   'test_cache_window_and_v235_fixes.js',
-  'test_nsfw_v236_and_truncation_guard.js'
+  'test_nsfw_v236_and_truncation_guard.js',
+  'test_v237_vault_integrity_and_multi_anchor.js'
 ];
 
-console.log('=== Running Apocalypse World V1.2.5 (Engine V2.3.6) Test Suites ===\n');
+console.log('=== Running Apocalypse World V1.2.6 (Engine V2.3.7) Test Suites ===\n');
 for (const file of suites) {
   console.log('>>> [' + file + ']');
   execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit' });
   console.log('');
 }
-console.log('=== ALL V1.2.5 / ENGINE V2.3.6 SUITES PASSED 100% ===');
+console.log('=== ALL V1.2.6 / ENGINE V2.3.7 SUITES PASSED 100% ===');

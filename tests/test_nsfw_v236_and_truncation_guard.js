@@ -12,8 +12,8 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.strictEqual(eng.DB_VERSION, '2.3.6', 'Expected Engine V2.3.6');
-assert.strictEqual(card.data.character_version, 'Formal-V1.2.5-EngineV2.3.6');
+assert.ok(/^2\.3\.[6-9]$/.test(eng.DB_VERSION), 'Expected Engine V2.3.6+');
+assert.ok(/^Formal-V1\.2\.[5-9]-EngineV2\.3\.[6-9]$/.test(card.data.character_version), 'Expected Formal-V1.2.5+');
 
 // 1. Worldbook #32 Universal NSFW Overhaul & Streaming Anti-False-Positive Lock
 {

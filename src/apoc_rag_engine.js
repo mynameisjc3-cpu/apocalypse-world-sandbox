@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.6';
+  const DB_VERSION = '2.3.7';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -1465,9 +1465,10 @@
   // (100% Universal & Terrain-Adaptive; Strictly Excludes Transitional Workshops/Apartments)
   // =========================================================================
   const TRANSITIONAL_FOOTHOLD_NOUN_RE = /(?:公寓|套房|宿舍|酒店|宾馆|旅馆|出租屋|租住|单间|写字楼|办公室|律所|工坊|厂房|车间|周转仓|中转仓|租赁仓|临时仓|迷你仓|实验室|培训中心|车库|靶场|校区|大学|卖场|仓储中心)/;
-  const STRATEGIC_SETTLEMENT_NOUN_RE = /(?:岛|群岛|半岛|要塞|堡垒|地堡|掩体|避难所|庇护所|基地|方舟|城邦|主城|庄园|牧场|农场|农庄|山谷|谷地|港湾|军港|深水港|防区|营地|聚落|社区|镇区|山寨)/;
-  const NON_SETTLEMENT_WIP_TOPIC_RE = /(?:战甲|外骨骼|机甲|母机|反应堆|聚变堆|算力|服务器|护照|签证|居留|绿卡|国籍|双籍|飞机|客机|公务机|运输机|直升机|游艇|快艇|驳船|轮渡|卡车|越野车|装甲车|列车|机车|步枪|卡宾枪|手枪|弹药|基金|期货|期权|做空|猎头)/;
+  const STRATEGIC_SETTLEMENT_NOUN_RE = /(?:岛|群岛|半岛|要塞|堡垒|地堡|掩体|避难所|庇护所|基地|方舟|城邦|主城|庄园|牧场|农场|农庄|山谷|谷地|港湾|军港|深水[\u4e00-\u9fa5]{0,8}港|工业港|铁路港|海铁港|货运港|枢纽港|母港|海港|良港|船坞|空港|防区|营地|聚落|社区|镇区|山寨|绿洲)/;
+  const NON_SETTLEMENT_WIP_TOPIC_RE = /(?:战甲|外骨骼|机甲|母机|反应堆|聚变堆|算力|服务器|护照|签证|居留|绿卡|国籍|双籍|飞机|客机|公务机|运输机|直升机|游艇|快艇|驳船|轮渡|卡车|越野车|装甲车|列车|机车|步枪|卡宾枪|手枪|弹药|基金|期货|期权|做空|猎头|集体.*休假|带薪休假)/;
   const CANDIDATE_ONLY_NODE_RE = /(?:候选区$|随时可签约|待[^。；\n]{0,16}?(?:护照|签证|双籍|落地|资金|审批)[^。；\n]{0,10}?(?:收购|过户)|仅外围探明|早期备选)/;
+  const TRANS_OCEANIC_FAR_NODE_RE = /(?:跨太平洋|跨大西洋|跨洲|跨洋|[1-9]\d{3,}\s*(?:公里|千米|km|海里|nm)|直飞[^，。；\n]{0,14}?(?:1\d|[89])(?:\.\d+)?\s*小时|短期采买驻点)/i;
 
   function isTransitionalFootholdSite(siteName) {
     const s = String(siteName || '').trim();
@@ -1483,21 +1484,43 @@
       .replace(/(?:全款收购.*|产权交割.*|整体收购.*|收购与.*|全域规划.*|终极蓝图.*|一期.*|二期.*|主体基建.*|总包.*|破土动工.*|筹备.*|建设.*)$/g, '')
       .trim();
     if (s.includes('·')) s = s.split('·').pop().trim();
-    s = s.replace(/^(?:美国|加拿大|中国|日本|俄罗斯|英国|法国|德国|葡萄牙|希腊|冰岛|挪威|新西兰|澳大利亚)(?:[\u4e00-\u9fa5]{1,8}?(?:省|州|自治区|大区|县|郡))?(?=[\u4e00-\u9fa5]{2,12}(?:岛|群岛|半岛|湾|港|谷|山|堡|地堡|掩体|庄园|农场|牧场|基地|要塞|营地|聚落|城))/, '').trim();
+    s = s.replace(/^(?:美国|加拿大|中国|日本|俄罗斯|英国|法国|德国|葡萄牙|希腊|冰岛|挪威|新西兰|澳大利亚)(?:[\u4e00-\u9fa5A-Za-z]{1,8}?(?:省|州|自治区|大区|县|郡))?(?=[\u4e00-\u9fa5]{2,14}(?:岛|群岛|半岛|湾|港|谷|山|堡|地堡|掩体|庄园|农场|牧场|基地|要塞|营地|聚落|城))/, '').trim();
     return s;
+  }
+
+  function extractSettlementPlaceCore(rawLabel) {
+    const stem = extractCanonicalSettlementStem(rawLabel);
+    if (!stem) return '';
+    const stripped = stem
+      .replace(/(?:[一二三四五六七八九十\d]+号)?(?:深水|铁轨|铁路|海铁|军民两用|综合|独立|战略|重型|货运|工业|海洋|海事|国际|生态|核心|主)*(?:深水港|工业港|铁路港|海铁港|货运港|枢纽港|军港|母港|海港|良港|港湾|港口|码头|船坞|空港|港|群岛|半岛|海岛|岛|要塞|堡垒|地堡|掩体|避难所|庇护所|基地|方舟|城邦|主城|庄园|牧场|农场|农庄|山谷|谷地|防区|营地|聚落|社区|镇区|山寨|绿洲)$/, '')
+      .trim();
+    return stripped.length >= 2 ? stripped : stem;
   }
 
   function detectStrategicAnchorSettlements(db) {
     if (!db) return [];
     const byStem = new Map();
 
+    const findExistingStemKey = (stem, placeCore) => {
+      if (byStem.has(stem)) return stem;
+      if (placeCore && placeCore.length >= 2) {
+        for (const [k, v] of byStem.entries()) {
+          if (v.placeCore === placeCore) return k;
+        }
+      }
+      return '';
+    };
+
     const upsertAnchor = (info) => {
       if (!info || !info.stem || info.stem.length < 2) return;
-      const prev = byStem.get(info.stem);
+      const placeCore = info.placeCore || extractSettlementPlaceCore(info.stem);
+      const hitKey = findExistingStemKey(info.stem, placeCore);
+      const prev = hitKey ? byStem.get(hitKey) : null;
       if (!prev) {
         byStem.set(info.stem, {
           key: info.stem,
           stem: info.stem,
+          placeCore,
           label: info.label || info.stem,
           stage: info.stage || 'wip',
           pct: info.pct ?? null,
@@ -1570,12 +1593,17 @@
     for (const nd of Object.values(db.nodes || {})) {
       if (!nd || CANDIDATE_ONLY_NODE_RE.test(`${nd.name || ''} ${nd.status || ''}`)) continue;
       const nStem = extractCanonicalSettlementStem(nd.name);
+      const nCore = extractSettlementPlaceCore(nd.name);
       if (!nStem) continue;
-      if (byStem.has(nStem)) {
+      const hitStemKey = byStem.has(nStem)
+        ? nStem
+        : ([...byStem.entries()].find(([, v]) => nCore && nCore.length >= 2 && v.placeCore === nCore)?.[0] || '');
+      if (hitStemKey) {
         upsertAnchor({
-          stem: nStem,
-          label: byStem.get(nStem).label,
-          stage: byStem.get(nStem).stage,
+          stem: hitStemKey,
+          placeCore: byStem.get(hitStemKey).placeCore,
+          label: byStem.get(hitStemKey).label,
+          stage: byStem.get(hitStemKey).stage,
           updatedFloor: nd.updatedFloor || 0,
           geoHint: [nd.vector, (nd.assets || '').slice(0, 120)].filter(Boolean).join(' ｜ '),
           selfNode: nd
@@ -1587,6 +1615,7 @@
       ) {
         upsertAnchor({
           stem: nStem,
+          placeCore: nCore,
           label: cleanKey(nd.name),
           stage: 'wip',
           updatedFloor: nd.updatedFloor || 0,
@@ -1598,6 +1627,8 @@
 
     return [...byStem.values()].sort((a, b) => {
       if (a.stage !== b.stage) return a.stage === 'built' ? -1 : 1;
+      const zDiff = (b.zonesCount || 0) - (a.zonesCount || 0);
+      if (Math.abs(zDiff) >= 2) return zDiff;
       return (b.updatedFloor || 0) - (a.updatedFloor || 0);
     });
   }
@@ -1688,41 +1719,60 @@
     for (const nd of allNodes) {
       if (!nd) continue;
       const nStem = extractCanonicalSettlementStem(nd.name);
+      const nCore = extractSettlementPlaceCore(nd.name);
       // Skip self-anchor node record from external perimeter list (stored on anchor.selfNode)
-      if (anchors.some(a => a.selfNode === nd || (nStem && nStem === a.stem))) {
+      if (anchors.some(a => a.selfNode === nd || (nStem && nStem === a.stem) || (nCore && nCore.length >= 2 && nCore === a.placeCore && nStem === a.stem))) {
         continue;
       }
 
       const spatial = parseNodeTransportDimensions(nd);
+      const nodeFullBlob = `${nd.name || ''} ${nd.vector || ''} ${nd.status || ''}`;
       if (CANDIDATE_ONLY_NODE_RE.test(`${nd.name || ''} ${nd.status || ''}`)) {
         secondaryNodes.push({ node: nd, spatial, reason: 'candidate' });
+        continue;
+      }
+      if (!spatial.explicitAnchor && TRANS_OCEANIC_FAR_NODE_RE.test(nodeFullBlob)) {
+        secondaryNodes.push({ node: nd, spatial, reason: 'far_overseas' });
         continue;
       }
 
       let matchedAnchorKey = '';
       if (spatial.explicitAnchor) {
         const expClean = extractCanonicalSettlementStem(spatial.explicitAnchor) || spatial.explicitAnchor;
+        const expCore = extractSettlementPlaceCore(spatial.explicitAnchor) || expClean;
         const hit = anchors.find(a =>
           a.stem === expClean ||
           a.stem.includes(expClean) ||
           expClean.includes(a.stem) ||
-          a.label.includes(expClean)
+          a.label.includes(expClean) ||
+          (a.placeCore && expCore && a.placeCore.length >= 2 && expCore.length >= 2 && (
+            a.placeCore === expCore || a.stem.includes(expCore) || expClean.includes(a.placeCore)
+          ))
         );
         if (hit) matchedAnchorKey = hit.key;
       }
 
       if (!matchedAnchorKey) {
-        const hay = `${nd.name || ''} ${nd.vector || ''} ${nd.assets || ''} ${nd.status || ''}`;
+        const vecFirstHay = `${nd.name || ''} ${nd.vector || ''}`;
+        const fullHay = `${vecFirstHay} ${nd.assets || ''} ${nd.status || ''}`;
         for (const a of anchors) {
-          if (a.stem.length >= 2 && hay.includes(a.stem)) {
+          if ((a.stem.length >= 2 && vecFirstHay.includes(a.stem)) || (a.placeCore && a.placeCore.length >= 3 && vecFirstHay.includes(a.placeCore))) {
             matchedAnchorKey = a.key;
             break;
           }
-          // Check geographic landmark tokens from anchor.geoHint (e.g. strait / peninsula / lake / harbor name)
-          const geoProperNouns = String(a.geoHint || '').match(/[\u4e00-\u9fa5]{2,6}(?:海峡|群岛|半岛|海湾|大湖|北岸|山脉|盆地|河谷)/g) || [];
-          if (geoProperNouns.some(gn => hay.includes(gn))) {
-            matchedAnchorKey = a.key;
-            break;
+        }
+        if (!matchedAnchorKey) {
+          for (const a of anchors) {
+            if ((a.stem.length >= 2 && fullHay.includes(a.stem)) || (a.placeCore && a.placeCore.length >= 3 && fullHay.includes(a.placeCore))) {
+              matchedAnchorKey = a.key;
+              break;
+            }
+            // Check geographic landmark tokens from anchor.geoHint (e.g. strait / peninsula / lake / harbor name)
+            const geoProperNouns = String(a.geoHint || '').match(/[\u4e00-\u9fa5]{2,6}(?:海峡|群岛|半岛|海湾|大湖|北岸|山脉|盆地|河谷)/g) || [];
+            if (geoProperNouns.some(gn => fullHay.includes(gn))) {
+              matchedAnchorKey = a.key;
+              break;
+            }
           }
         }
       }
@@ -2734,13 +2784,13 @@
     for (const rawL of lines) {
       const trimL = rawL.trim();
       if (!trimL) continue;
-      if (/^[-•*]\s*\*\*当前所在空间实景\*\*/.test(trimL)) {
+      if (/^[-•*▸]?\s*\*\*(?:🔒\s*)?(?:当前所在空间实景|常驻实景|已落成空间|已落成实景)[^*]*\*\*/.test(trimL)) {
         section = 'built';
-        const inlineRest = trimL.replace(/^[-•*]\s*\*\*当前所在空间实景\*\*[：:]?\s*/, '').trim();
+        const inlineRest = trimL.replace(/^[-•*▸]?\s*\*\*(?:🔒\s*)?(?:当前所在空间实景|常驻实景|已落成空间|已落成实景)[^*]*\*\*[：:]?\s*/, '').trim();
         if (inlineRest) reconcileBuiltLine(inlineRest);
         continue;
       }
-      if (/^[-•*]\s*\*\*(?:在建与在途|进行中)[^*]*\*\*/.test(trimL)) {
+      if (/^[-•*▸]?\s*\*\*(?:📊\s*)?(?:在建|进行中|未竣工|待交付|建设[与、/及]采购|工程进度)[^*]*\*\*/.test(trimL)) {
         section = 'wip';
         continue;
       }
@@ -2768,6 +2818,14 @@
       const rawTitle = cleanKey(lineBody.slice(0, colonIdx)).replace(/[（(][^）)]*[）)]/g, '').trim();
       const liveDesc = lineBody.slice(colonIdx + 1).replace(/⚓/g, '').trim();
       if (!rawTitle || !liveDesc || liveDesc.length < 8) return;
+      // Hard Built-vs-WIP Semantic Firewall: never write sub-100% construction progress bars into a built site's liveNote!
+      if (
+        /^(?:进度\s*)?\d{1,2}%\s*(?:[｜|—\-]|预计)/.test(liveDesc) ||
+        (/(?:一期深化改造|二期扩建|新立项|筹建|在建|采购队列)/.test(rawTitle) && /(?:预计[^。\n]{0,20}(?:竣工|交付)|\b\d{1,2}%\b)/.test(liveDesc))
+      ) {
+        reconcileWipChunk(lineBody, false);
+        return;
+      }
       const titleCore = normSiteLookup(rawTitle);
       if (titleCore.length < 3) return;
 
@@ -3509,6 +3567,7 @@
         logs.push(`归档退场人物 [${rawOp.id}] ${nk}`);
       } else if (op === 'UPDATE_AI_CORE') {
         if (!db.ai_core) continue;
+        if (floor > 0 && (db.ai_core.updatedFloor || 0) > floor) continue;
         const f = rawOp.fields && typeof rawOp.fields === 'object' ? rawOp.fields : {};
         db.ai_core = sanitizeAiCoreRecord(db.ai_core, {
           name: f.name || db.ai_core.name,
@@ -3523,6 +3582,7 @@
         logs.push('校准离线AI中枢字段错位');
       } else if (op === 'UPDATE_PLAYER_LEDGER') {
         if (!db.player_ledger) db.player_ledger = { combatTier: '', netWorth: '', keyReserves: '', systemStatus: '', updatedFloor: -1 };
+        if (floor > 0 && (db.player_ledger.updatedFloor || 0) > floor) continue;
         const f = rawOp.fields && typeof rawOp.fields === 'object' ? rawOp.fields : {};
         let touched = false;
         for (const k of ['combatTier', 'netWorth', 'keyReserves', 'systemStatus']) {
@@ -3648,6 +3708,8 @@
           : findRecordAcrossTablesById(db, rawOp.id);
         if (!hit || !hit.key || !db[hit.table]?.[hit.key]) continue;
         const rec = db[hit.table][hit.key];
+        // Monotonic floor watermark guard: never let an older floor's persisted audit patch overwrite fields updated by a strictly newer floor!
+        if (floor > 0 && (rec.updatedFloor || 0) > floor) continue;
         const f = rawOp.fields && typeof rawOp.fields === 'object' ? rawOp.fields : {};
         const SAFE_FIELDS = ['count', 'strength', 'location', 'deployment', 'spec', 'loadout', 'gear', 'duty', 'state', 'readiness', 'status', 'threat', 'assets', 'vector', 'liveNote', 'baseSpec', 'detail', 'targetWindow', 'note', 'role', 'org', 'score', 'personality', 'voice'];
         let touched = false;
@@ -3952,7 +4014,7 @@
       '你是《末日大世界》全流派通用的【独立书记员九维精算与地理测绘复检引擎】（兼容独狼逃生、公路车队、都市安全屋、海陆基地争霸、黑科技/超凡/纯凡人等一切开局）。',
       '你的职责是逐项对照「本轮最新正文与状态面板」，精细复检「当前本地 [#ID] 全量账本」，消灭以下 9 类账目与周边地理盲区，并只输出一个合法 JSON 对象（严禁输出 Markdown 解释）：',
       '【九维细粒度复检清单】：',
-      '1. 人物全字段防漂移(npcs)：①同一角色因头衔/译名分裂成两条时用 MERGE_NPC_ALIAS 合并；②角色在正文已转移地点、晋升战力段位、变更职务/好感信任，但账本仍停在旧地点（易诱发下轮瞬移穿帮）时用 UPDATE 校准；③玩家未亲口确立伴侣名分却被写成“正式伴侣/妻子”时用 UPDATE 修正回真实边界状态；④明确阵亡或永久断联退场的边缘角色用 ARCHIVE_NPC 归档。',
+      '1. 人物全字段防漂移(npcs)：①同一角色因头衔/译名分裂成两条时用 MERGE_NPC_ALIAS 合并；②角色在正文已转移地点、晋升战力段位、变更职务/好感信任，但账本仍停在旧地点（易诱发下轮瞬移穿帮）时用 UPDATE 校准（注意：npcs.location 仅填简洁准确的当前物理驻地，严禁把带历史日期的长篇事迹塞进 location，事迹一律归入 note）；③玩家未亲口确立伴侣名分却被写成“正式伴侣/妻子”时用 UPDATE 修正回真实边界状态；④明确阵亡或永久断联退场的边缘角色用 ARCHIVE_NPC 归档。',
       '2. 主角核心资金与大宗底牌算术校准(player_ledger)：核对现金/外汇/信用币/积分净值、实弹总库存、火工底火/发射药、战略油料/危化品余量及今日打卡结算布尔锁(todayCheckedIn)；若主模型加减算错或从空间释放大宗物资后漏扣空间余量，用 UPDATE_PLAYER_LEDGER 修正。',
       '3. 装备与团队分批/改名去重及民改军闭环(equips/teams)：①分批到货/累计翻新（如首批15辆+全齐24辆、废车翻新7辆+累计14辆、筹备组升格为正式部）必须用 MERGE_DUPLICATE 合并为最新真实总量；②民用载具/船艇/飞机在正文已加装武器/装甲/军规侦察编入作战序列但仍挂在 equips_civ 时用 RECLASS_TO_MIL 单向划转（部分改装设 deduct_only:true）；③已100%耗尽的一次性物资或拼凑进设备表的“日常饼干手套杂货批”用 REMOVE 清理。',
       '4. 工程进度(WIP)与落成实景(built)及失效旧据点退场(sites)：①正文已100%竣工投用项用 PROMOTE_WIP 转正（若已有对应 built 分区则用 UPDATE 更新该 built 分区并 REMOVE 旧 WIP）；②灾前短租仓、已退租公寓或彻底废弃搬空的旧据点用 REMOVE 退场；③分期交付同步校准 WIP 的 pct 与 built 分区的 liveNote 人口/设施数。',
@@ -3960,7 +4022,7 @@
       '6. 离线AI/中枢子系统防串位(ai_core，无AI流派跳过)：若功耗数字串入 network 或机房地址串入 persona，用 UPDATE_AI_CORE 归位。',
       '7. 正式核心聚集点四周【海·陆·空周边市镇测绘核查与补全】(UPSERT_NODE / UPDATE nodes，彻底排除临时公寓与过渡工坊！)：',
       '   ① 若输入信号中存在【待补齐周边海陆空测绘的正式聚集点】(unmappedSettlements 非空)，必须严格依据该聚集点的真实世界经纬地理，输出 4~6 条 UPSERT_NODE，一次性补齐其四周【海/水路】(若有海洋/海峡/大湖/通航江河：最近滚装渡口小镇、邻近港口市、海峡对岸重镇；纯内陆无水系则不造海路)、【陆路/铁道】(最近陆岸门户镇、高速/省道农牧建材走廊、货运铁路站、邻近中心都会圈) 与【空域/航程】(最近支线/国际机场、水上飞机起降湾、30~60分钟直升机航程重镇) 的真实市镇节点！vector 必须严格写作 "@聚集点简称·[海路/陆路/铁道/空域] 真实方位·距离·机动耗时"（如 "@某某岛·[海路/陆岸门户] 西北3.8公里·快艇7分钟/驳船18分钟"，@简称与[维度]间用圆点·勿用竖线）；',
-      '   ② 若正式聚集点已有周边市镇节点，核查其真实地理方位距离、"@聚集点·[海路/陆路/空域]" 标签及最新通航/采购/清剿/前哨状态，有缺漏或地理错误时用 UPDATE 修正；',
+      '   ② 若存在多个正式核心聚集点（如主基地岛＋大陆深水母港/分基地），每个周边节点必须就近归属对应的母聚集点（"@主岛·..." vs "@大陆母港·..."），核查其真实地理方位距离与最新状态，有缺漏或归属错位时用 UPDATE 修正；',
       '   ③ 铁律：严禁为临时租住公寓、市内过渡工坊、短租中转仓或尚未签约锁定的远域候选地测绘周边市镇圈！',
       '8. 严守保守底线：不同独立型号（如消音版 vs 标准版、1号机 vs 2号机、不同据点）严禁合并；账本与正式聚集点周边海陆空测绘均已完整准确时必须返回 status:"clean" 与 ops:[]。',
       `9. 系统特别标注框补齐(missing_sys_banner)：仅当输入「missingSysBanner=true」时，从本轮正文/面板提取准确的日期/跨度、各品质分布与完整所得清单，输出单行 "<div class=\"apoc-sys\"><b>【系统通告】</b>...｜${storageTailHint}</div>"（块内禁换行）；纯凡人无系统存档或已有 apoc-sys 框或本轮未发生系统结算时，必须填 null。`,
@@ -4165,6 +4227,45 @@
         updatedFloor: b.maxFl,
         updatedDate: b.maxDate
       };
+    }
+
+    // 1C. Universal Co-Named Fleet / Convoy / Squadron Arrival Location Sync:
+    // If an older equipment item is still marked in-transit ("跨洋驶返/起锚南下/随编队跨洋/转场途中"), while a strictly newer arrived flagship/convoy record explicitly quotes its callsign ("「...号」") at a settled base/port, sync its location!
+    const IN_TRANSIT_EQUIP_LOC_RE = /(?:跨洋|驶返|航渡|在途|起锚南下|随编队|转场途中|启运途中)/;
+    const extractCallsignStems = (txt) => {
+      const out = [];
+      const s = String(txt || '');
+      for (const m of s.matchAll(/(?:「([^」]{2,22})」|[（(]([^）)]{2,22}号[^）)]*)[）)])/g)) {
+        const raw = (m[1] || m[2] || '').trim();
+        for (const part of raw.split(/[/／、与及和]/)) {
+          const core = part.trim().replace(/(?:[\d~～\-—一二三四]+)?号$/, '').trim();
+          if (core.length >= 3) out.push(core);
+        }
+      }
+      return [...new Set(out)];
+    };
+    const allEquipRecords = [...Object.values(db.equips_civ), ...Object.values(db.equips_mil)];
+    const arrivedLeadEquips = allEquipRecords.filter(e =>
+      e && e.location &&
+      !IN_TRANSIT_EQUIP_LOC_RE.test(e.location) &&
+      !/(?:无限储物空间|随身.*空间|未部署)/.test(e.location) &&
+      /(?:齐聚母港|抵岛|归港|入港|抵泊|进驻)/.test(`${e.location} ${e.spec || ''} ${e.loadout || ''}`)
+    );
+    if (arrivedLeadEquips.length) {
+      for (const lead of arrivedLeadEquips) {
+        const mentionedStems = extractCallsignStems(`${lead.spec || ''} ${lead.loadout || ''}`);
+        if (!mentionedStems.length) continue;
+        for (const sub of allEquipRecords) {
+          if (sub === lead || (sub.updatedFloor || 0) >= (lead.updatedFloor || 0)) continue;
+          if (!IN_TRANSIT_EQUIP_LOC_RE.test(`${sub.location || ''} ${sub.spec || ''} ${sub.loadout || ''}`)) continue;
+          const subOwnStems = extractCallsignStems(`${sub.model || ''}`);
+          if (subOwnStems.length && subOwnStems.some(st => mentionedStems.includes(st))) {
+            sub.location = lead.location;
+            sub.updatedFloor = lead.updatedFloor;
+            if (lead.updatedDate) sub.updatedDate = lead.updatedDate;
+          }
+        }
+      }
     }
 
     // 2. Reconcile TEAM_CIV & TEAM_MIL: normalize parenthetical duplicates, retire pre-reorg teams superseded by formal ministries/commands, & sync post-outbreak locations!
@@ -4460,6 +4561,10 @@
         }
       }
 
+      // Scrub any accidentally attached sub-100% WIP progress bar from a BUILT site's liveNote
+      if (/^(?:进度\s*)?\d{1,2}%\s*(?:[｜|—\-]|预计)/.test(ln)) {
+        ln = '';
+      }
       // Scrub superseded in-progress % assembly clauses from BUILT baseSpec when liveNote or newer floors superseded them
       if (ln || specAge >= 4) {
         bs = bs
@@ -4750,8 +4855,9 @@
       .replace(/今日|今天/g, `${sameDayStr}`);
   }
 
-  function scanRawDbRange(rawDb, chatArr, startIdx) {
+  function scanRawDbRange(rawDb, chatArr, startIdx, auditPatchesMap = null) {
     if (!Array.isArray(chatArr)) return rawDb;
+    const hasPatches = Boolean(auditPatchesMap && typeof auditPatchesMap === 'object');
     for (let i = Math.max(0, startIdx); i < chatArr.length; i++) {
       const msg = chatArr[i];
       if (!msg) continue;
@@ -4790,15 +4896,20 @@
       scanLegacyFloor(rawDb, msg.mes || '', i);
       extractPlayerLedgerFromFloor(rawDb, msg.mes || '', i);
       rawDb.lastFloor = i;
+      if (hasPatches && auditPatchesMap[String(i)]) {
+        const pEntry = auditPatchesMap[String(i)];
+        const pOps = Array.isArray(pEntry) ? pEntry : (Array.isArray(pEntry?.ops) ? pEntry.ops : []);
+        if (pOps.length) applyVerifiedAuditOps(rawDb, pOps, i, 30);
+      }
     }
     return rawDb;
   }
 
-  function replayPersistedAuditPatches(db, auditPatchesMap, maxFloor = Infinity) {
+  function replayPersistedAuditPatches(db, auditPatchesMap, maxFloor = Infinity, minFloorExclusive = -Infinity) {
     if (!db || !auditPatchesMap || typeof auditPatchesMap !== 'object') return db;
     const floors = Object.keys(auditPatchesMap)
       .map(k => Number(k))
-      .filter(n => !isNaN(n) && n <= maxFloor)
+      .filter(n => !isNaN(n) && n > minFloorExclusive && n <= maxFloor)
       .sort((a, b) => a - b);
     for (const fl of floors) {
       const entry = auditPatchesMap[String(fl)];
@@ -4810,12 +4921,12 @@
   }
 
   function rebuildDbFromChat(chatArr, externalAuditPatches = null) {
-    const rawDb = scanRawDbRange(createEmptyDb(), chatArr, 0);
-    const finalized = finalizeDbAfterScan(rawDb);
     const metaPatches = externalAuditPatches || (Array.isArray(chatArr) && chatArr[0]?.chat_metadata?.apoc_audit_patches) || null;
+    const rawDb = scanRawDbRange(createEmptyDb(), chatArr, 0, metaPatches);
+    const finalized = finalizeDbAfterScan(rawDb);
     if (metaPatches) {
       const maxFl = Array.isArray(chatArr) ? chatArr.length - 1 : Infinity;
-      replayPersistedAuditPatches(finalized, metaPatches, maxFl);
+      replayPersistedAuditPatches(finalized, metaPatches, maxFl, rawDb.lastFloor || 0);
     }
     return finalized;
   }
@@ -6367,6 +6478,7 @@
       isValidOwnedPhysicalSiteName,
       isTransitionalFootholdSite,
       detectStrategicAnchorSettlements,
+      extractSettlementPlaceCore,
       parseNodeTransportDimensions,
       analyzeSettlementPerimeterRadar,
       purifySceneFor4DRouter,
@@ -6610,10 +6722,10 @@
       }
 
       if (canIncremental) {
-        scanRawDbRange(lastRawCheckpoint, chat.slice(0, effectiveScanLen), lastScannedCount);
+        scanRawDbRange(lastRawCheckpoint, chat.slice(0, effectiveScanLen), lastScannedCount, metaPatches);
         activeDb = finalizeDbAfterScan(cloneDbDeep(lastRawCheckpoint));
       } else {
-        const freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0);
+        const freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0, metaPatches);
         if (!isRollbackGen) {
           lastRawCheckpoint = freshRaw;
           activeDb = finalizeDbAfterScan(cloneDbDeep(freshRaw));
@@ -6622,7 +6734,7 @@
         }
       }
       if (metaPatches && typeof metaPatches === 'object') {
-        replayPersistedAuditPatches(activeDb, metaPatches, maxValidFloor);
+        replayPersistedAuditPatches(activeDb, metaPatches, maxValidFloor, activeDb.lastFloor || 0);
       }
       if (!isRollbackGen && ctx.chatMetadata) {
         const curAiRounds = countCompletedAiRounds(chat);
