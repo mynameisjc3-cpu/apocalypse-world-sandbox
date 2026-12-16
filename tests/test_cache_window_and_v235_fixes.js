@@ -122,26 +122,26 @@ assert.ok(/^Formal-V1\.2\.[4-9]-EngineV2\.3\.[5-9]$/.test(card.data.character_ve
     return arr;
   }
 
-  // At 40 rounds (80 conv msgs) and 75 rounds (150 conv msgs): untrimmed!
-  const c40 = makeApiChat(40, 12000);
-  const r40 = eng.applySteppedCacheWindowToApiChat(c40);
-  assert.strictEqual(r40.trimmed, false, '40 rounds must not trim');
+  // At 20 rounds (40 conv msgs) and 30 rounds (60 conv msgs): untrimmed inside Golden Tier (18~30 rounds)!
+  const c20 = makeApiChat(20, 12000);
+  const r20 = eng.applySteppedCacheWindowToApiChat(c20);
+  assert.strictEqual(r20.trimmed, false, '20 rounds must not trim');
 
-  const c75 = makeApiChat(75, 14000);
-  const r75 = eng.applySteppedCacheWindowToApiChat(c75);
-  assert.strictEqual(r75.trimmed, false, '75 rounds (150 conv msgs) must still fit inside A-tier 45~75 breathing window');
+  const c30 = makeApiChat(30, 14000);
+  const r30 = eng.applySteppedCacheWindowToApiChat(c30);
+  assert.strictEqual(r30.trimmed, false, '30 rounds (60 conv msgs) must still fit inside Golden Tier 18~30 breathing window');
 
-  // At 76 rounds (152 conv msgs): steps cleanly by 60 msgs (30 rounds) -> keeps 92 msgs (46 rounds), anchored at R31_AI!
-  const c76 = makeApiChat(76, 18000); // large dynamic RAG
-  const r76 = eng.applySteppedCacheWindowToApiChat(c76);
-  assert.strictEqual(r76.trimmed, true);
-  assert.strictEqual(r76.dropped, 60);
-  assert.ok(c76[3].content.startsWith('R31_AI_'), 'Cut must land cleanly on R31 assistant floor');
+  // At 31 rounds (62 conv msgs): steps cleanly by 24 msgs (12 rounds) -> keeps 38 msgs (19 rounds), anchored at R13_AI!
+  const c31 = makeApiChat(31, 18000); // large dynamic RAG
+  const r31 = eng.applySteppedCacheWindowToApiChat(c31);
+  assert.strictEqual(r31.trimmed, true);
+  assert.strictEqual(r31.dropped, 24);
+  assert.ok(c31[3].content.startsWith('R13_AI_'), 'Cut must land cleanly on R13 assistant floor');
 
-  // Next turn (77 rounds) with MUCH SMALLER dynamic RAG: anchor MUST stay fixed at dropped=60 (R31_AI_) with zero backward oscillation!
-  const c77 = makeApiChat(77, 2000);
-  const r77 = eng.applySteppedCacheWindowToApiChat(c77);
-  assert.strictEqual(r77.dropped, 60);
-  assert.ok(c77[3].content.startsWith('R31_AI_'), 'Anchor must stay 100% locked across dynamic RAG size swings');
-  console.log('[OK] 5. A-Tier (45~75 rounds) Stepped Cache Window & anti-oscillation ratchet verified');
+  // Next turn (32 rounds) with MUCH SMALLER dynamic RAG: anchor MUST stay fixed at dropped=24 (R13_AI_) with zero backward oscillation!
+  const c32 = makeApiChat(32, 2000);
+  const r32 = eng.applySteppedCacheWindowToApiChat(c32);
+  assert.strictEqual(r32.dropped, 24);
+  assert.ok(c32[3].content.startsWith('R13_AI_'), 'Anchor must stay 100% locked across dynamic RAG size swings');
+  console.log('[OK] 5. Golden-Tier (18~30 rounds) Stepped Cache Window & anti-oscillation ratchet verified');
 }

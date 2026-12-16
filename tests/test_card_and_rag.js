@@ -170,17 +170,17 @@ function buildMockApiChat(maxFloor) {
 const chatAt213 = buildMockApiChat(213);
 const res213 = eng.applySteppedCacheWindowToApiChat(chatAt213);
 assert.ok(res213.trimmed && chatAt213[2].content === 'FLOOR_1_ORIGINAL_SURVIVAL_DOSSIER');
-assert.strictEqual(chatAt213[3].content.slice(0, 15), 'FLOOR_122_PROSE');
-for (let mf = 215; mf <= 271; mf += 2) {
+assert.strictEqual(chatAt213[3].content.slice(0, 15), 'FLOOR_170_PROSE');
+for (let mf = 215; mf <= 229; mf += 2) {
   const nextChat = buildMockApiChat(mf);
   const r = eng.applySteppedCacheWindowToApiChat(nextChat);
-  assert.strictEqual(nextChat[3].content.slice(0, 15), 'FLOOR_122_PROSE');
-  assert.ok(r.keptConvMsgs >= 90 && r.keptConvMsgs <= 150);
+  assert.strictEqual(nextChat[3].content.slice(0, 15), 'FLOOR_170_PROSE');
+  assert.ok(r.keptConvMsgs >= 36 && r.keptConvMsgs <= 60);
 }
-const chatAt273 = buildMockApiChat(273);
-eng.applySteppedCacheWindowToApiChat(chatAt273);
-assert.strictEqual(chatAt273[3].content.slice(0, 15), 'FLOOR_182_PROSE');
-console.log('[OK] 6. Stepped Implicit Cache Window (A-tier 30-round byte-for-byte prefix lock + pinned Floor 1) verified 100%');
+const chatAt231 = buildMockApiChat(231);
+eng.applySteppedCacheWindowToApiChat(chatAt231);
+assert.strictEqual(chatAt231[3].content.slice(0, 15), 'FLOOR_194_PROSE');
+console.log('[OK] 6. Stepped Implicit Cache Window (Golden-tier 18~30 round byte-for-byte prefix lock + pinned Floor 1) verified 100%');
 
 // 7. Heritage × Personality × Formality Speech Micro-Tuning & Non-Destructive NPC Updates
 const dbVoice = eng.createEmptyDb();

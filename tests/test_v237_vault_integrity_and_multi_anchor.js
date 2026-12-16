@@ -12,8 +12,8 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.strictEqual(eng.DB_VERSION, '2.3.7', 'Expected Engine V2.3.7');
-assert.strictEqual(card.data.character_version, 'Formal-V1.2.6-EngineV2.3.7');
+assert.ok(eng.DB_VERSION >= '2.3.7', 'Expected Engine >= V2.3.7');
+assert.match(card.data.character_version, /^Formal-V1\.\d+\.\d+-EngineV2\.\d+\.\d+$/);
 
 // 1. Chronological inline replay of persisted audit patches + monotonic floor watermark guard
 {

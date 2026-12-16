@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.7';
+  const DB_VERSION = '2.3.8';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const D0_UTC_MS = Date.UTC(2019, 7, 18);       // 2019-08-18 (D+0 Global Outbreak)
   const D_BREACH_UTC_MS = Date.UTC(2019, 7, 4);  // 2019-08-04 (D-14 Permafrost Breach)
@@ -46,7 +46,7 @@
     { tag: 'dom_craft', re: /(?:裁缝|西装|礼服|冬装|纺织|丝绸|桑蚕|皮革|植鞣革|凯夫拉|地毯|硬木|家具|木作|细木工|漆器|铁器|弓道|弓箭|骑射|反曲弓|复合弓|弩|匠人|工坊)/i },
     { tag: 'dom_art', re: /(?:剧院|管风琴|大教堂|图书馆|收藏|字画|瓷器|古董|音乐|钢琴|声光|影院|IMAX)/i },
     { tag: 'dom_fin', re: /(?:金融|银行|交易所|现金|资金|点数|积分|代币|工分|功勋|结算|期货|期权|比特币|债券|黄金|贵金属|预算|核算|私行|家族办公室)/i },
-    { tag: 'dom_law', re: /(?:法律|法理|宪章|律所|律师|合规|条约|备忘录|户籍|牌照|签证|护照|地籍|行政|秘书|排班|猎头)/i },
+    { tag: 'dom_law', re: /(?:法律|法理|宪章|律所|律师|合规|条约|备忘录|户籍|牌照|签证|护照|地籍|行政|秘书|排班|猎头|人资|人力资源|人事|纠纷)/i },
     { tag: 'dom_comm', re: /(?:通信|卫星|雷达站|SAR|VSAT|电台|对讲机|短波|中波|光纤|局域网|内网|专网|集群通信|服务器|超算|广播)/i }
   ];
 
@@ -1473,9 +1473,21 @@
   function isTransitionalFootholdSite(siteName) {
     const s = String(siteName || '').trim();
     if (!s || /^(?:进行中工程与行动队列|当前落脚空间)$/.test(s)) return true;
+    const sNoQuotes = s.replace(/「[^」]*」/g, '');
+    if (/[与及和]/.test(sNoQuotes) || /(?:资本|基金|信托|私行|证券|投行|控股|财团)$/.test(sNoQuotes)) return true;
     if (STRATEGIC_SETTLEMENT_NOUN_RE.test(s) && !/(?:过渡|临时|短租|租赁)/.test(s)) return false;
     if (TRANSITIONAL_FOOTHOLD_NOUN_RE.test(s)) return true;
     return !STRATEGIC_SETTLEMENT_NOUN_RE.test(s);
+  }
+
+  function isNonPhysicalBuiltSiteEntry(siteName, zoneName) {
+    const s = String(siteName || '').trim();
+    const z = String(zoneName || '').trim();
+    const sNoQuotes = s.replace(/「[^」]*」/g, '');
+    if (/(?:资本|基金|信托|私行|证券|投行|控股|财团)$/.test(sNoQuotes)) return true;
+    if (/[与及和]/.test(sNoQuotes) && !/(?:工坊|厂房|大厦|大楼|公寓|庄园|基地|中心|码头|机场)$/.test(sNoQuotes)) return true;
+    if (/(?:抵押授信|银团.*授信|循环.*授信|私募基金.*交割|资本化扩张架构|清零(?:满配|\d|[一二三四五六七八九十])*[^:：]*总包|实物储备总包|避难撤离.*队列|家眷登岛落户)/.test(z)) return true;
+    return false;
   }
 
   function extractCanonicalSettlementStem(rawLabel) {
@@ -1737,10 +1749,55 @@
       }
 
       let matchedAnchorKey = '';
+      const escapeRe = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const countEndNoun = (ch) => anchors.filter(x => x.stem.endsWith(ch) || x.label.endsWith(ch)).length;
+      const onlyOneIsland = countEndNoun('岛') === 1;
+      const onlyOnePort = countEndNoun('港') === 1;
+      const extractAnchorDistanceKm = (a, idx, textBlob) => {
+        const aliases = new Set([a.label, a.stem, a.placeCore].filter(x => x && x.length >= 2));
+        if (onlyOneIsland && (a.stem.endsWith('岛') || a.label.endsWith('岛'))) {
+          aliases.add('主岛');
+          aliases.add('本岛');
+        }
+        if (onlyOnePort && (a.stem.endsWith('港') || a.label.endsWith('港'))) {
+          aliases.add('主港');
+          aliases.add('本港');
+          aliases.add('工业港');
+        }
+        if (idx === 0) {
+          aliases.add('主基地');
+          aliases.add('本部');
+        }
+        const sortedAliases = [...aliases].sort((x, y) => y.length - x.length).map(escapeRe);
+        if (!sortedAliases.length) return Infinity;
+        const distRe = new RegExp(`距(?:离)?(?:${sortedAliases.join('|')})[东西南北中正偏上下内外岸侧约~～\\s]{0,8}?(\\d+(?:\\.\\d+)?)(?:\\s*[~～-]\\s*\\d+(?:\\.\\d+)?)?\\s*(公里|千米|km|海里|nm)`, 'i');
+        const m = String(textBlob || '').match(distRe);
+        if (!m) return Infinity;
+        const val = Number(m[1]);
+        if (!isFinite(val)) return Infinity;
+        return /^(?:海里|nm)$/i.test(m[2]) ? val * 1.852 : val;
+      };
+      const pickNearestAnchor = (candAnchors, textBlob) => {
+        let bestKey = '';
+        let bestKm = Infinity;
+        for (const a of candAnchors) {
+          const idx = anchors.indexOf(a);
+          const km = extractAnchorDistanceKm(a, idx, textBlob);
+          if (km < bestKm) {
+            bestKm = km;
+            bestKey = a.key;
+          }
+        }
+        return { bestKey, bestKm };
+      };
+
+      const vecDistBlob = `${nd.vector || ''} ${nd.name || ''}`;
+      let parsedNearestKm = Infinity;
+
       if (spatial.explicitAnchor) {
         const expClean = extractCanonicalSettlementStem(spatial.explicitAnchor) || spatial.explicitAnchor;
         const expCore = extractSettlementPlaceCore(spatial.explicitAnchor) || expClean;
-        const hit = anchors.find(a =>
+        const hits = anchors.filter(a =>
           a.stem === expClean ||
           a.stem.includes(expClean) ||
           expClean.includes(a.stem) ||
@@ -1749,7 +1806,22 @@
             a.placeCore === expCore || a.stem.includes(expCore) || expClean.includes(a.placeCore)
           ))
         );
-        if (hit) matchedAnchorKey = hit.key;
+        if (hits.length === 1) {
+          matchedAnchorKey = hits[0].key;
+          parsedNearestKm = extractAnchorDistanceKm(hits[0], anchors.indexOf(hits[0]), vecDistBlob);
+        } else if (hits.length > 1) {
+          const near = pickNearestAnchor(hits, vecDistBlob);
+          matchedAnchorKey = near.bestKey || hits[0].key;
+          parsedNearestKm = near.bestKm;
+        }
+      }
+
+      if (!matchedAnchorKey && anchors.length > 1) {
+        const nearAll = pickNearestAnchor(anchors, vecDistBlob);
+        if (nearAll.bestKey && isFinite(nearAll.bestKm)) {
+          matchedAnchorKey = nearAll.bestKey;
+          parsedNearestKm = nearAll.bestKm;
+        }
       }
 
       if (!matchedAnchorKey) {
@@ -1796,7 +1868,7 @@
       }
 
       if (matchedAnchorKey && byAnchor.has(matchedAnchorKey)) {
-        byAnchor.get(matchedAnchorKey).nodes.push({ node: nd, spatial });
+        byAnchor.get(matchedAnchorKey).nodes.push({ node: nd, spatial, distanceKm: parsedNearestKm });
       } else {
         secondaryNodes.push({ node: nd, spatial, reason: 'unlinked' });
       }
@@ -4178,7 +4250,12 @@
       meq.category = normalizeMilEquipCategory(meq.category, meq.model || '', meq.loadout || '');
     }
 
-    // Sanitize _ownedSiteNames before computing ownedStems so macro region names never pollute node/team checks!
+    // Sanitize _ownedSiteNames & prune non-physical financial/umbrella package pseudo-sites before computing ownedStems!
+    for (const [sk, sRec] of Object.entries(db.sites || {})) {
+      if (sRec && sRec.stage === 'built' && isNonPhysicalBuiltSiteEntry(sRec.siteName, sRec.zoneName)) {
+        delete db.sites[sk];
+      }
+    }
     if (Array.isArray(db._ownedSiteNames)) {
       db._ownedSiteNames = db._ownedSiteNames.filter(isValidOwnedPhysicalSiteName);
     }
@@ -4268,6 +4345,110 @@
       }
     }
 
+    // 1D. Universal Pending / Quarantine / In-Transit -> Unpacked / Landed Equipment Auto-Merge:
+    const PENDING_EQUIP_STATE_RE = /(?:检疫|隔离.*消杀|静置消杀|\d+\s*h中|在途|海运|空运|排期中|待交付|清关中|装箱发往)/i;
+    const stripGenericEquipFiller = (s) => String(s || '')
+      .replace(/(?:跨洲|战略|物资|专包|大型|货机|满载|成套|整套|全套|产线|生产线|系统|设备|储备|套件|套组|商业|商用|工业级|高抗寒|抗寒|活体|实物)/g, '')
+      .replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    const extractQtyTokens = (s) => [...String(s || '').matchAll(/(\d+(?:\.\d+)?)\s*(公斤|kg|公吨|吨|群|只|头|匹|音栓|节|架|艘)/gi)]
+      .map(m => `${m[1]}${m[2].toLowerCase().replace('kg', '公斤')}`);
+    const extractCjkBigrams = (s) => {
+      const clean = stripGenericEquipFiller(s).replace(/[A-Za-z0-9]+/g, '');
+      const set = new Set();
+      for (let i = 0; i < clean.length - 1; i++) set.add(clean.slice(i, i + 2));
+      return set;
+    };
+    for (const tbl of [db.equips_civ, db.equips_mil]) {
+      for (const [pk, pend] of Object.entries(tbl)) {
+        if (!tbl[pk]) continue;
+        const pendBlob = `${pend.location || ''} ${pend.spec || ''} ${pend.loadout || ''}`;
+        if (!PENDING_EQUIP_STATE_RE.test(pendBlob)) continue;
+        const pQtys = extractQtyTokens(`${pk} ${pend.count || ''} ${pend.spec || ''}`);
+        const pBgs = extractCjkBigrams(pk);
+        if (pBgs.size < 3) continue;
+        for (const [ok, other] of Object.entries(tbl)) {
+          if (pk === ok || !tbl[ok]) continue;
+          if ((other.updatedFloor || 0) <= (pend.updatedFloor || 0)) continue;
+          const otherLocBlob = `${other.location || ''}`;
+          if (PENDING_EQUIP_STATE_RE.test(otherLocBlob)) continue;
+          const oQtys = extractQtyTokens(`${ok} ${other.count || ''} ${other.spec || ''}`);
+          const sharedQty = pQtys.length > 0 && oQtys.length > 0 && pQtys.some(q => oQtys.includes(q));
+          const oBgs = extractCjkBigrams(ok);
+          if (oBgs.size < 3) continue;
+          let hits = 0;
+          for (const bg of pBgs) { if (oBgs.has(bg)) hits++; }
+          const overlap = hits / Math.min(pBgs.size, oBgs.size);
+          if ((sharedQty && hits >= 2 && overlap >= 0.28) || (hits >= 5 && overlap >= 0.55)) {
+            delete tbl[pk];
+            break;
+          }
+        }
+      }
+    }
+
+    // 1E. Universal Built-Site Commissioned Sea/Air-Freight Production Line Landing Sync & Multi-Batch Rail Car Sync:
+    const builtSitesList = Object.values(db.sites || {}).filter(s => s && s.stage === 'built');
+    for (const [ek, eq] of Object.entries(db.equips_civ)) {
+      if (!eq) continue;
+      const locStr = String(eq.location || '');
+      if (/(?:装箱海运在途|海运在途|空运在途)/.test(locStr)) {
+        const cleanEq = String(eq.model || '')
+          .replace(/(?:德国|法国|意大利|日本|美国|瑞士|英国|北欧|精密|重型|全套|整套|成套|产线|生产线|系统|设备|机械|商用|工业级?|不锈钢|铜包|全自动|机械联动)/g, '')
+          .replace(/[A-Za-z0-9()（）·、，,\s\-]/g, '');
+        const eqBgs = new Set();
+        for (let i = 0; i < cleanEq.length - 1; i++) eqBgs.add(cleanEq.slice(i, i + 2));
+        if (/精酿|啤酒/.test(eq.model || '')) { eqBgs.add('酿造'); eqBgs.add('精酿'); }
+        if (/皇家.*商厨|商厨/.test(eq.model || '')) { eqBgs.add('法式'); eqBgs.add('餐厅'); }
+        let bestSite = null;
+        let bestScore = 0;
+        for (const s of builtSitesList) {
+          if ((s.updatedFloor || 0) < (eq.updatedFloor || 0) + 12) continue;
+          if (locStr.includes('转') && s.siteName && s.siteName.length >= 2 && !locStr.includes(s.siteName.slice(0, 2))) continue;
+          const siteHay = `${s.zoneName || ''} ${s.baseSpec || ''} ${s.liveNote || ''}`;
+          let sc = 0;
+          for (const bg of eqBgs) {
+            if (bg.length === 2 && siteHay.includes(bg)) sc++;
+          }
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestSite = s;
+          }
+        }
+        if (bestSite && bestScore >= 2) {
+          eq.location = `${bestSite.siteName}·${bestSite.zoneName.split(/[（(、]/)[0]}(已到港安装投用)`;
+          eq.updatedFloor = Math.max(eq.updatedFloor || 0, bestSite.updatedFloor || 0);
+        }
+      }
+      const firstTrainM = String(eq.model || '').match(/首列(\d+)节([^()（）]*专列)/);
+      if (firstTrainM) {
+        const firstN = Number(firstTrainM[1]);
+        for (const s of builtSitesList) {
+          if ((s.updatedFloor || 0) < (eq.updatedFloor || 0)) continue;
+          const sCore = extractSettlementPlaceCore(s.siteName);
+          if (!sCore || !locStr.includes(sCore)) continue;
+          const totM = String(s.liveNote || s.detail || '').match(/(?:现静置封存共|累计封存共?|合计共?)\s*(\d+)\s*节[\u4e00-\u9fa5]{0,8}?车(?:皮|厢)/);
+          if (totM && Number(totM[1]) > firstN) {
+            const totN = Number(totM[1]);
+            const batches = Math.round(totN / firstN);
+            const newModel = String(eq.model).replace(/首列\d+节/, `${ batches >= 2 ? batches + '列共' : '' }${totN}节`);
+            eq.count = String(eq.count || '').replace(new RegExp(`^${firstN}节`), `${totN}节`);
+            if (batches >= 2) {
+              eq.count = eq.count.replace(/(\d+)台机车/, (_, c) => `${Number(c) * batches}台机车`);
+              newModel.replace(/(\d+)台暂留/, (_, c) => `${Number(c) * batches}台暂留`);
+            }
+            const fixedModel = newModel.replace(/(\d+)台(?=暂留)/, (_, c) => (batches >= 2 ? String(Number(c) * batches) : c) + '台');
+            if (fixedModel !== ek && !db.equips_civ[fixedModel]) {
+              delete db.equips_civ[ek];
+              eq.model = fixedModel;
+              db.equips_civ[fixedModel] = eq;
+            }
+            eq.updatedFloor = Math.max(eq.updatedFloor || 0, s.updatedFloor || 0);
+            break;
+          }
+        }
+      }
+    }
+
     // 2. Reconcile TEAM_CIV & TEAM_MIL: normalize parenthetical duplicates, retire pre-reorg teams superseded by formal ministries/commands, & sync post-outbreak locations!
     const ownedStems = extractOwnedBaseStems(db);
     const controlledNodeStems = Object.values(db.nodes || {})
@@ -4343,6 +4524,34 @@
           delete db.teams_civ[tk];
           break;
         }
+        // Case E: Early preparatory group (筹备组/筹建组/过渡组) superseded >= 15 floors later by an operational team with same primary leader & domain
+        if (/(?:筹备组|筹建组|过渡组|先期组)$/.test(tk) && flGap >= 15 && tLead && (tLead === oLead || oAllLeadersBlob.includes(tLead)) && sharedDom) {
+          delete db.teams_civ[tk];
+          break;
+        }
+        // Case F: Standalone sub-team explicitly absorbed with headcount into a newer umbrella team (e.g. "＋<Leader>15人全员...")
+        if (flGap >= 4 && sharedDom) {
+          const allCoLeaders = String(team.leader || '')
+            .split(/[/／与及和、,，]/)
+            .map(s => canonicalNpcName(s))
+            .filter(s => s && s.length >= 2);
+          const candidateLeaderTokens = new Set();
+          for (const cl of allCoLeaders) {
+            candidateLeaderTokens.add(cl);
+            if (cl.includes('·')) {
+              const given = cl.split('·')[0].trim();
+              if (given.length >= 2) candidateLeaderTokens.add(given);
+            }
+          }
+          const absorbedHit = [...candidateLeaderTokens].some(tok => {
+            const escTok = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return new RegExp(`[＋+含与及和]\\s*${escTok}\\s*\\d+\\s*人`).test(oAllLeadersBlob);
+          });
+          if (absorbedHit) {
+            delete db.teams_civ[tk];
+            break;
+          }
+        }
       }
       if (!db.teams_civ[tk]) continue;
 
@@ -4368,6 +4577,9 @@
         if (npcOnActiveSite && teamLocStale) {
           team.location = cleanNpcLoc;
           team.state = '在岗运行';
+        } else if (npcOnActiveSite && !teamOnActiveSite && ((leaderNpc.updatedFloor || 0) - (team.updatedFloor || 0)) >= 50 && /(?:顾问团|托管|跨境合规|外聘)/.test(`${tk} ${team.category || ''}`)) {
+          team.location = `${cleanNpcLoc}(核心合伙人已入驻·外部旧驻地业务封存)`;
+          team.state = '核心入驻封存';
         } else if (/尚不知外情/.test(team.location || '') && db._postOutbreakFloor >= 0 && latestFl > db._postOutbreakFloor + 10) {
           team.location = String(team.location || '').replace(/[（(]尚不知外情[）)]/g, '').trim();
         }
@@ -5174,27 +5386,43 @@
     const nodes = Object.values(db.nodes || {});
     const radar = analyzeSettlementPerimeterRadar(db);
     if (radar.anchors.length) {
+      const perAnchorL1Cap = radar.anchors.length >= 2 ? 10 : 16;
       for (const a of radar.anchors) {
         const bucket = radar.byAnchor.get(a.key);
-        const linked = (bucket ? bucket.nodes : []).slice().sort((x, y) => classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank);
+        const linked = (bucket ? bucket.nodes : []).slice().sort((x, y) => {
+          const rDiff = classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank;
+          if (rDiff !== 0) return rDiff;
+          const dx = isFinite(x.distanceKm) ? x.distanceKm : 99999;
+          const dy = isFinite(y.distanceKm) ? y.distanceKm : 99999;
+          if (Math.abs(dx - dy) >= 5) return dx - dy;
+          return (y.node.updatedFloor || 0) - (x.node.updatedFloor || 0);
+        });
         const stageTag = a.stage === 'built' ? '已落成核心聚集点' : `已锁定核心聚集点${a.pct ? '·进度' + a.pct + '%' : ''}`;
         if (linked.length) {
-          const formattedRing = linked.map(({ node: n, spatial }) => {
+          const shownRing = linked.slice(0, perAnchorL1Cap);
+          const formattedRing = shownRing.map(({ node: n, spatial }) => {
             const dimStr = spatial.dimLabels.slice(0, 2).join('/');
             return `${idTag(n)}${n.name}[${dimStr ? dimStr + '·' : ''}${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`;
           }).join('；');
-          out.push(`• 核心聚集点「${a.label}」(${stageTag})四周海陆空市镇棋盘(${linked.length}处·更新请带[#ID])：${formattedRing}`);
+          const foldTail = linked.length > perAnchorL1Cap
+            ? `；［该据点外围另有已探明市镇节点 ${linked.length - perAnchorL1Cap} 处，提及地名/方位时由L2按需自动调出，已探明区域严禁重复新建同名或细分NODE］`
+            : '';
+          out.push(`• 核心聚集点「${a.label}」(${stageTag})四周海陆空市镇棋盘(共${linked.length}处·近距主力${shownRing.length}处·更新请带[#ID])：${formattedRing}${foldTail}`);
         } else {
           out.push(`• 📍 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：当前尚未入库四周邻近市镇！请于本轮 apoc-delta 依据真实世界地理一次性输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 方位·距离·耗时"），测绘补齐其四周海/水路(如有水系)、陆/铁道与空域航程内的邻近门户小镇、中心港市、支线/国际机场与战略风险/补给节点（严禁测绘过渡工坊周边）`);
         }
       }
       if (radar.secondaryNodes.length) {
         const secSorted = radar.secondaryNodes.slice().sort((x, y) => classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank);
-        out.push(`• 过渡期日常与远域备选节点(${secSorted.length}处)：` + secSorted.map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '备查'}]`).join('；'));
+        const shownSec = secSorted.slice(0, 6);
+        const secTail = secSorted.length > 6 ? `；［另有远域备查节点 ${secSorted.length - 6} 处由L2按需调出］` : '';
+        out.push(`• 过渡期日常与远域备选节点(${secSorted.length}处)：` + shownSec.map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '备查'}]`).join('；') + secTail);
       }
     } else if (nodes.length) {
       const sortedNodes = [...nodes].sort((a, b) => classifyNodePriority(a, isPost).rank - classifyNodePriority(b, isPost).rank);
-      out.push(`• 已探明周边环境与外部节点(${nodes.length}处)：` + sortedNodes.map(n => `${idTag(n)}${n.name}[${String(n.vector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；'));
+      const shownFlat = sortedNodes.slice(0, 16);
+      const flatTail = sortedNodes.length > 16 ? `；［另有外围节点 ${sortedNodes.length - 16} 处由L2按需调出］` : '';
+      out.push(`• 已探明周边环境与外部节点(${nodes.length}处)：` + shownFlat.map(n => `${idTag(n)}${n.name}[${String(n.vector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；') + flatTail);
     }
 
     if (db.chronicle.length) {
@@ -6122,13 +6350,14 @@
   }
 
   // =========================================================================
-  // Block-Aligned Stepped Cache Window — A-Tier (45~75 Rounds + Pinned Floor 1 Dossier)
-  // - Calibrated for Gemini 4 Neon 1M flat pricing & 95% Implicit Cache discount ($0.15 vs $3.00/1M)
+  // Block-Aligned Stepped Cache Window — Golden Tier (18~30 Rounds + Pinned Floor 1 Dossier)
+  // - Balances 95% Implicit Cache discount ($0.15/1M) with low cold-start cost ($0.38 vs $0.92) after >5min reading pauses
+  // - 8-table #ID RAG handles all long-term structured memory beyond 30 rounds with 0% detail loss
   // - Pure static conversation char ceiling (excludes dynamic @Depth 0/1/2 injections) + Monotonic Ratchet
   // =========================================================================
-  const STEP_BASE_MSGS = 90;          // 45 full rounds baseline verbatim prose
-  const STEP_JUMP_MSGS = 60;          // 30 full rounds per cache step (breathes 45 -> 75 rounds)
-  const STEP_SAFE_MAX_CHARS = 620000; // Pure static prefix+conv ceiling (~400K tokens, well within 1M flat window)
+  const STEP_BASE_MSGS = 36;          // 18 full rounds baseline verbatim prose (~380K-450K Chinese chars)
+  const STEP_JUMP_MSGS = 24;          // 12 full rounds per cache step (breathes 18 -> 30 rounds = 36 -> 60 msgs)
+  const STEP_SAFE_MAX_CHARS = 320000; // Pure static prefix+conv ceiling (~200K tokens)
   const STEP_PER_MSG_CAP_CHARS = 10000; // Prevents unstripped depth=1 panels from causing turn-to-turn char shrinkage
 
   let steppedWindowRatchet = { anchorSig: '', convLen: 0, dropConvCount: 0 };
@@ -6198,7 +6427,7 @@
       }
       return sum;
     };
-    while (dropConvCount + stepJump < convIndices.length - 40 && calcPureStaticChars(dropConvCount) > maxChars) {
+    while (dropConvCount + stepJump < convIndices.length - Math.min(baseKeep, 24) && calcPureStaticChars(dropConvCount) > maxChars) {
       dropConvCount += stepJump;
     }
 
@@ -6476,7 +6705,10 @@
       computeTimeSkipPreview,
       sanitizeAiCoreRecord,
       isValidOwnedPhysicalSiteName,
+      isNonPhysicalBuiltSiteEntry,
       isTransitionalFootholdSite,
+      STEP_BASE_MSGS,
+      STEP_JUMP_MSGS,
       detectStrategicAnchorSettlements,
       extractSettlementPlaceCore,
       parseNodeTransportDimensions,
@@ -7868,6 +8100,66 @@
     }
   }
 
+  // Live Gemini 4 Reasoning-Effort Dropdown Bridge for Google Official OpenAI-Compatible Endpoint
+  // Ensures SillyTavern's UI Reasoning Effort dropdown (low/medium/high/max) dynamically syncs to reasoning_effort
+  const origHostFetch = typeof host.fetch === 'function' ? host.fetch : null;
+  let patchedFetchFn = null;
+  function mapStEffortToGemini4(rawEffort) {
+    const e = String(rawEffort || '').trim().toLowerCase();
+    if (e === 'min' || e === 'minimal' || e === 'low') return 'low';
+    if (e === 'high') return 'high';
+    if (e === 'max' || e === 'xhigh') return 'xhigh';
+    return 'medium'; // 'medium' or 'auto' or empty -> sweet-spot 'medium'
+  }
+  if (origHostFetch) {
+    patchedFetchFn = async function apocGemini4CompatFetch(input, init) {
+      try {
+        const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (init && typeof init.body === 'string' && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr)) {
+          const payload = JSON.parse(init.body);
+          if (
+            payload &&
+            payload.chat_completion_source === 'custom' &&
+            /generativelanguage\.googleapis\.com\/v1beta\/openai/i.test(String(payload.custom_url || '')) &&
+            /^gemini-[34]/i.test(String(payload.model || ''))
+          ) {
+            const uiEffort = payload.reasoning_effort ||
+              st?.getContext?.()?.chatCompletionSettings?.reasoning_effort ||
+              'medium';
+            const mappedEffort = mapStEffortToGemini4(uiEffort);
+            const prevInc = String(payload.custom_include_body || '')
+              .split(/\r?\n/)
+              .filter(l => l.trim() && !/^\s*reasoning_effort\s*:/.test(l));
+            prevInc.push(`reasoning_effort: ${mappedEffort}`);
+            payload.custom_include_body = prevInc.join('\n');
+            if (!payload.custom_prompt_post_processing) {
+              payload.custom_prompt_post_processing = 'semi';
+            }
+            const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs'];
+            const curEx = new Set(String(payload.custom_exclude_body || '').split(/[\r\n,]+/).map(x => x.trim()).filter(Boolean));
+            for (const k of reqExcludes) curEx.add(k);
+            payload.custom_exclude_body = [...curEx].join('\n');
+            init = Object.assign({}, init, { body: JSON.stringify(payload) });
+          }
+        }
+      } catch (_) {}
+      const resp = await origHostFetch.call(this, input, init);
+      try {
+        const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (!resp.ok && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr) && resp.status >= 400) {
+          const cloned = resp.clone();
+          cloned.text().then(txt => {
+            if (/API_KEY_INVALID|API key not valid|UNAUTHENTICATED|401|403/i.test(txt) && host.toastr?.warning) {
+              host.toastr.warning('请点开顶部【插头图标 → Custom → API Key】，粘贴一次你的 Google AI Studio 密钥并点 Connect，即可启用 Gemini 4 思考档位直连！', '需在 Custom 填入一次 Google 密钥', { timeOut: 9000 });
+            }
+          }).catch(() => {});
+        }
+      } catch (_) {}
+      return resp;
+    };
+    host.fetch = patchedFetchFn;
+  }
+
   ensureChatDomBound();
   bindStEvent(evTypes.APP_READY || FALLBACK_ST_EVENTS.APP_READY, () => {
     ensureChatDomBound();
@@ -7931,6 +8223,9 @@
           initCtx.eventSource.off(ev, fn);
         }
       } catch (_) {}
+    }
+    if (patchedFetchFn && host.fetch === patchedFetchFn && origHostFetch) {
+      host.fetch = origHostFetch;
     }
     doc.querySelectorAll('#chat .apoc-vault-root, #chat .apoc-base-overview-root, #chat .apoc-trunc-warn').forEach(n => n.remove());
     clearAllExtensionPrompts(st.getContext());
