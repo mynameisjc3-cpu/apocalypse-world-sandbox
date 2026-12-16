@@ -163,10 +163,11 @@ assert.ok(/^Formal-V1\.2\.[5-9]-EngineV2\.3\.[6-9]$/.test(card.data.character_ve
     assert.strictEqual(card.data.personality, liveData.personality, 'personality changed — would break prefix cache!');
     assert.strictEqual(card.data.scenario, liveData.scenario, 'scenario changed — would break prefix cache!');
     assert.strictEqual(normLf(card.data.first_mes), normLf(liveData.first_mes), 'first_mes changed — would break prefix cache!');
+    const isPromptRegex = r => !r.markdownOnly || Boolean(r.promptOnly);
     assert.strictEqual(
-      JSON.stringify(card.data.extensions.regex_scripts),
-      JSON.stringify(liveData.extensions.regex_scripts),
-      'regex_scripts changed — would break prefix cache!'
+      JSON.stringify((card.data.extensions.regex_scripts || []).filter(isPromptRegex)),
+      JSON.stringify((liveData.extensions.regex_scripts || []).filter(isPromptRegex)),
+      'prompt-affecting regex_scripts changed — would break prefix cache!'
     );
 
     const liveEntries = liveData.character_book.entries;

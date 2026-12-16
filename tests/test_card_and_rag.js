@@ -201,3 +201,36 @@ assert.ok(dbVoice.npcs['伊戈尔·索科洛夫'].personality.includes('粗粝�
 const voicePrompt = eng.retrieveAndAssemblePrompt(dbVoice, { userQuery: '和佐藤美咲还有伊戈尔商量今晚发车' });
 assert.ok(voicePrompt.includes('句式自然完整不碎切电报短句') && voicePrompt.includes('日系克制严谨语感'));
 console.log('[OK] 7. Natural colloquial dialogue & Heritage × Personality speech micro-tuning verified 100%');
+
+// 8. Display-Only Regex Scripts: Inline-Code Guard, P-0/D± Unwrap & apoc-div Bold (Zero Prompt Impact)
+const mdRegexScripts = (card.data.extensions.regex_scripts || []).filter(r => !r.disabled && r.markdownOnly);
+const newFmtIds = ['apoc-fmt-unwrap-inline-tokens-20261216', 'apoc-fmt-div-inline-bold-20261216'];
+for (const id of newFmtIds) {
+  const s = mdRegexScripts.find(r => r.id === id);
+  assert.ok(s && s.markdownOnly === true && s.promptOnly === false, `Display script ${id} must be markdownOnly without promptOnly`);
+}
+function runMdRegexes(input) {
+  let out = input;
+  for (const r of mdRegexScripts) {
+    const m = r.findRegex.match(/(\/?)(.+)\1([a-z]*)/i);
+    assert.ok(m, `Invalid regex syntax on ${r.id}`);
+    out = out.replace(new RegExp(m[2], m[3]), r.replaceString);
+  }
+  return out;
+}
+const sampleInline = '「测出来的 `P-0β` 与 `P-0α → P-0β` 还有 `D+13` 和 `D+1~D+2`，保留 `P-0β 说明`、`100美元`、`【北星通】`、`「引用」`、``P-0β`` 与 `[S55]`。」';
+const renderedInline = runMdRegexes(sampleInline);
+assert.ok(renderedInline.includes('<span class="hl-bio">P-0β</span>'), 'Unwrapped P-0β must retain bio highlight');
+assert.ok(renderedInline.includes('<span class="hl-bio">P-0α</span> → <span class="hl-bio">P-0β</span>'), 'P-0α → P-0β must highlight both tokens');
+assert.ok(renderedInline.includes('<span class="hl-time">D+13</span>') && renderedInline.includes('<span class="hl-time">D+1</span>~<span class="hl-time">D+2</span>'), 'D±N tokens must highlight cleanly');
+for (const kept of ['`P-0β 说明`', '`100美元`', '`【北星通】`', '`「引用」`', '``P-0β``', '`[S55]`']) {
+  assert.ok(renderedInline.includes(kept), `Inline code ${kept} must not have <span> injected inside it`);
+}
+const sampleDiv = '<div class="apoc-undercurrent"><b>【世界暗流】</b>（**2019.08.31 · `D+13`**）终末株 `P-0β`</div>';
+const renderedDiv = runMdRegexes(sampleDiv);
+assert.ok(renderedDiv.includes('<strong>2019.08.31 · <span class="hl-time">D+13</span></strong>'), 'apoc-undercurrent bold + D+13 must render cleanly');
+assert.ok(renderedDiv.includes('<span class="hl-bio">P-0β</span>') && !renderedDiv.includes('`') && !renderedDiv.includes('**'), 'apoc-undercurrent must not leak raw backticks or asterisks');
+const sampleFence = '```Delta\nUPSERT | NPC | `P-0β` | `D+13` | <div class="apoc-undercurrent">**raw**</div>\n```';
+assert.strictEqual(runMdRegexes(sampleFence), sampleFence, 'Fenced code blocks must remain untouched');
+assert.strictEqual(runMdRegexes(card.data.first_mes), card.data.first_mes, 'HTML opener first_mes must remain untouched');
+console.log('[OK] 8. Display-only inline-code regex guard & apoc-div bold normalization verified 100%');
