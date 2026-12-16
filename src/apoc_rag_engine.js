@@ -8135,10 +8135,18 @@
             if (!payload.custom_prompt_post_processing) {
               payload.custom_prompt_post_processing = 'semi';
             }
-            const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs'];
-            const curEx = new Set(String(payload.custom_exclude_body || '').split(/[\r\n,]+/).map(x => x.trim()).filter(Boolean));
-            for (const k of reqExcludes) curEx.add(k);
-            payload.custom_exclude_body = [...curEx].join('\n');
+            const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'verbosity'];
+            const curEx = new Set(
+              String(payload.custom_exclude_body || '')
+                .split(/[\r\n,]+/)
+                .map(x => x.replace(/^\s*-\s*/, '').trim())
+                .filter(Boolean)
+            );
+            for (const k of reqExcludes) {
+              curEx.add(k);
+              delete payload[k];
+            }
+            payload.custom_exclude_body = [...curEx].map(k => `- ${k}`).join('\n');
             init = Object.assign({}, init, { body: JSON.stringify(payload) });
           }
         }
