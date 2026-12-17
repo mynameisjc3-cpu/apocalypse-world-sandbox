@@ -12,8 +12,9 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.ok(/^2\.3\.[6-9]$/.test(eng.DB_VERSION), 'Expected Engine V2.3.6+');
-assert.ok(/^Formal-V1\.2\.[5-9]-EngineV2\.3\.[6-9]$/.test(card.data.character_version), 'Expected Formal-V1.2.5+');
+const { semverGte, cardVersionGte } = require('./_semver');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.6'), 'Expected Engine V2.3.6+');
+assert.ok(cardVersionGte(card.data.character_version, '1.2.5', '2.3.6'), 'Expected Formal-V1.2.5+');
 
 // 1. Worldbook #32 Universal NSFW Overhaul & Streaming Anti-False-Positive Lock
 {
@@ -106,12 +107,12 @@ assert.ok(/^Formal-V1\.2\.[5-9]-EngineV2\.3\.[6-9]$/.test(card.data.character_ve
   console.log('[OK] 3. Mid-prose & mid-panel truncated floor guards protect db.currentDate / db.lastFloor / completedAiRounds');
 }
 
-// 4. Verify against Live Fold 8 85-Floor Save (Floors 0..84) + Zero Static Prefix Cache Perturbation (when local scratch pull exists)
+// 4. Optional Live 85-Floor Save & Static Prefix Cache Invariance Check (opt-in via env vars)
 {
-  const liveChatPath = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/bug_check_1031/full_chat_latest.json';
-  const liveCharPath = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/bug_check_1031/char_live.json';
+  const liveChatPath = process.env.APOC_LIVE_CHAT_85_PATH || '';
+  const liveCharPath = process.env.APOC_LIVE_CHAR_85_PATH || '';
 
-  if (fs.existsSync(liveChatPath)) {
+  if (liveChatPath && fs.existsSync(liveChatPath)) {
     const rawItems = JSON.parse(fs.readFileSync(liveChatPath, 'utf8'));
     const chatMsgs = rawItems[0]?.chat_metadata ? rawItems.slice(1) : rawItems;
     assert.strictEqual(chatMsgs.length, 85, 'Expected Floors 0..84 (85 messages)');
@@ -149,38 +150,48 @@ assert.ok(/^Formal-V1\.2\.[5-9]-EngineV2\.3\.[6-9]$/.test(card.data.character_ve
       parsedAction: selFallback
     });
     assert.ok(routeFallback.codes.includes('I'), '4D Router must activate Module I (#32) for Floor 83 "5 6"');
-    console.log('[OK] 4A. Live Fold 8 85-floor save (Floors 0..84) verified: 0 false positives on Floors 2..82, Floor 84 protected at 2018.09.06 / D-346');
+    console.log('[OK] 4A. Live 85-floor save verified: 0 false positives on Floors 2..82, Floor 84 protected at 2018.09.06 / D-346');
+  } else {
+    console.log('[SKIP] 4A. Set APOC_LIVE_CHAT_85_PATH to run optional 85-floor live snapshot check');
   }
 
-  const liveCharBackupPath = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/live_audit_20261215/backup_before_v235_deploy/char_before.json';
-  const compareCharPath = fs.existsSync(liveCharBackupPath) ? liveCharBackupPath : liveCharPath;
+  const compareCharPath = process.env.APOC_BASELINE_CHAR_V2310_PATH || liveCharPath;
 
-  if (fs.existsSync(compareCharPath)) {
+  if (compareCharPath && fs.existsSync(compareCharPath)) {
     const liveChar = JSON.parse(fs.readFileSync(compareCharPath, 'utf8'));
     const liveData = liveChar.data || liveChar;
+    const isSameReleaseLine = cardVersionGte(liveData.character_version, '1.2.9', '2.3.10');
     const normLf = s => String(s || '').replace(/\r\n/g, '\n').trimEnd();
-    assert.strictEqual(card.data.description, liveData.description, 'description changed — would break prefix cache!');
     assert.strictEqual(card.data.personality, liveData.personality, 'personality changed — would break prefix cache!');
     assert.strictEqual(card.data.scenario, liveData.scenario, 'scenario changed — would break prefix cache!');
-    assert.strictEqual(normLf(card.data.first_mes), normLf(liveData.first_mes), 'first_mes changed — would break prefix cache!');
-    const isPromptRegex = r => !r.markdownOnly || Boolean(r.promptOnly);
-    assert.strictEqual(
-      JSON.stringify((card.data.extensions.regex_scripts || []).filter(isPromptRegex)),
-      JSON.stringify((liveData.extensions.regex_scripts || []).filter(isPromptRegex)),
-      'prompt-affecting regex_scripts changed — would break prefix cache!'
-    );
-
-    const liveEntries = liveData.character_book.entries;
-    for (const newEntry of card.data.character_book.entries) {
-      if (newEntry.id === 32) continue;
-      const oldEntry = liveEntries.find(e => e.id === newEntry.id);
-      assert.ok(oldEntry, `Missing entry #${newEntry.id} in live card`);
-      assert.strictEqual(newEntry.content, oldEntry.content, `Worldbook #${newEntry.id} content changed unexpectedly!`);
-      assert.strictEqual(newEntry.constant, oldEntry.constant, `Worldbook #${newEntry.id} constant flag changed!`);
-      assert.strictEqual(newEntry.extensions.position, oldEntry.extensions.position, `Worldbook #${newEntry.id} position changed!`);
-      assert.strictEqual(newEntry.extensions.depth, oldEntry.extensions.depth, `Worldbook #${newEntry.id} depth changed!`);
+    const oldFuse = (liveData.extensions?.regex_scripts || []).find(r => r.id === 'apoc-world-html-fuse-20261204');
+    const newFuse = (card.data.extensions?.regex_scripts || []).find(r => r.id === 'apoc-world-html-fuse-20261204');
+    assert.strictEqual(newFuse?.findRegex, oldFuse?.findRegex, 'html-fuse findRegex must stay invariant for F0 cache!');
+    assert.strictEqual(newFuse?.replaceString, oldFuse?.replaceString, 'html-fuse replaceString must stay invariant for F0 cache!');
+    if (isSameReleaseLine) {
+      assert.strictEqual(card.data.description, liveData.description, 'description changed within V1.2.9/V2.3.10 line!');
+      assert.strictEqual(normLf(card.data.first_mes), normLf(liveData.first_mes), 'first_mes changed within V1.2.9/V2.3.10 line!');
+      const isPromptRegex = r => !r.markdownOnly || Boolean(r.promptOnly);
+      assert.strictEqual(
+        JSON.stringify((card.data.extensions.regex_scripts || []).filter(isPromptRegex)),
+        JSON.stringify((liveData.extensions.regex_scripts || []).filter(isPromptRegex)),
+        'prompt-affecting regex_scripts changed within V1.2.9/V2.3.10 line!'
+      );
+      const liveEntries = liveData.character_book.entries;
+      for (const newEntry of card.data.character_book.entries) {
+        const oldEntry = liveEntries.find(e => e.id === newEntry.id);
+        assert.ok(oldEntry, `Missing entry #${newEntry.id} in baseline card`);
+        assert.strictEqual(newEntry.content, oldEntry.content, `Worldbook #${newEntry.id} content changed unexpectedly!`);
+        assert.strictEqual(newEntry.constant, oldEntry.constant, `Worldbook #${newEntry.id} constant flag changed!`);
+        assert.strictEqual(newEntry.extensions.position, oldEntry.extensions.position, `Worldbook #${newEntry.id} position changed!`);
+        assert.strictEqual(newEntry.extensions.depth, oldEntry.extensions.depth, `Worldbook #${newEntry.id} depth changed!`);
+      }
+      console.log('[OK] 4B. 100.00% Byte-for-Byte Static Prefix Cache Invariance verified against V1.2.9/V2.3.10 baseline card');
+    } else {
+      console.log('[OK] 4B. Cross-release structural check passed (html-fuse/personality/scenario invariant; WB/description intentionally updated in V1.2.9/V2.3.10)');
     }
-    console.log('[OK] 4B. 100.00% Byte-for-Byte Static Prefix Cache Invariance verified against live Fold 8 card (#00~#31 & #33 untouched)');
+  } else {
+    console.log('[SKIP] 4B. Set APOC_BASELINE_CHAR_V2310_PATH to verify optional baseline card prefix invariance');
   }
 }
 

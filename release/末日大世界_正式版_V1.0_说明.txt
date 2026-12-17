@@ -1,12 +1,22 @@
-《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.2.7 · Engine V2.3.8）
+《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.2.9 · Engine V2.3.10）
 ========================================================================
 
-一、核心升级亮点（V1.2.7 / Engine V2.3.8）：
+一、核心升级亮点（V1.2.9 / Engine V2.3.10）：
 1. 明暗双轨保密与跨国军备灰黑线＋随身空间无痕闭环：涉敏军购、灰黑市交易或配合未解密底牌的行动在未点名派下属经手时 100% 属主角单线保密暗棋（严禁夺舍主角向不知情下属或顾问开口商量泄密）；自动联动境外防务灰线/PMSC与随身空间零海关无痕收容（纯凡人档走海外保税库/隔离暗运），杜绝白线教条劝退。
 2. 三维人际圈层权责隔离与跨期招募按期到岗闭环：外部按单顾问止步本行契约，内部直属执行层由雇主直接下令对口交办；跨期满寻访/检疫周期的在途招募自动签约建档入 NPC 与 TEAM_CIV/MIL。
 3. 4D 状态×意图确定性世界书路由 ＋ 26 个通用原子微模块（scan_depth=1，Depth 2 隐式缓存 100% 锁定）＋ 通用五维质感与千人千面 NSFW 微模块 I ＋ 流式截断楼层底账保护与终身唯一 [#ID] 九维复检。
 
 二、快速导入与酒馆推荐设置：
-1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则），并在扩展中开启 TavernHelper 脚本运行权限。
+1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则，确认本角色卡已加入局部正则白名单 character_allowed_regex），并在扩展中开启 TavernHelper 脚本运行权限与 render.enabled = true。
 2. 将 fold8-unified-theme-正式版_V1.0.css 粘贴至 SillyTavern「用户设置 -> 自定义 CSS」（移动端推荐字体缩放 1.12，聊天宽度 96%）。
-3. Gemini 推荐参数：最大上下文 900,000（由内置脚本按 18~30 轮黄金档单向防抖阶梯锁窗兼顾 0.5 折隐式缓存与跨间隔冷启动降费），最大回复长度 32,768，Reasoning Effort = medium（支持 UI 下拉实时切换 low / medium），Temperature = 0.9，世界书扫描深度 = 1。
+3. 接口连接（Custom OpenAI-compat）：自定义 URL 填写 https://generativelanguage.googleapis.com/v1beta/openai，Prompt 后处理（custom_prompt_post_processing）设为 semi（确保 mid-chat system 注入折叠到相邻 user 消息，不打断隐式前缀缓存）。
+4. 采样与上下文推荐参数：开启 max_context_unlocked，最大上下文 900,000（由内置脚本按 18~30 轮黄金档单向防抖阶梯锁窗兼顾 0.5 折隐式缓存与跨间隔冷启动降费），最大回复长度 32,768，Reasoning Effort = medium（支持 UI 下拉实时切换 low / medium / high / xhigh），Temperature = 0.9，Top P = 0.95，世界书扫描深度 = 1。
+5. 在 custom_exclude_body 中填入以下 8 项 YAML 排除键（避免 Gemini OpenAI 兼容端报不支持字段）：
+   - top_k
+   - logit_bias
+   - presence_penalty
+   - frequency_penalty
+   - seed
+   - logprobs
+   - top_logprobs
+   - verbosity

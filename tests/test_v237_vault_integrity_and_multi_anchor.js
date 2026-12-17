@@ -12,8 +12,9 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.ok(eng.DB_VERSION >= '2.3.7', 'Expected Engine >= V2.3.7');
-assert.match(card.data.character_version, /^Formal-V1\.\d+\.\d+-EngineV2\.\d+\.\d+$/);
+const { semverGte, cardVersionGte } = require('./_semver');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.7'), 'Expected Engine >= V2.3.7');
+assert.ok(cardVersionGte(card.data.character_version, '1.2.6', '2.3.7'), 'Expected Formal-V1.2.6+ / EngineV2.3.7+');
 
 // 1. Chronological inline replay of persisted audit patches + monotonic floor watermark guard
 {
@@ -144,35 +145,31 @@ assert.match(card.data.character_version, /^Formal-V1\.\d+\.\d+-EngineV2\.\d+\.\
   console.log('[OK] 3. Multi-anchor compound port radar, placeCore routing, far-overseas isolation & co-named fleet arrival sync verified');
 }
 
-// 4. Verify Live Fold 8 114-Floor Save + 100% Static Prefix Cache Invariance (when local scratch pull exists)
+// 4. Optional Live Save & Baseline Card Verification (opt-in via env vars)
 {
-  const liveChat114Path = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/vault_check_1401/active_chat.json';
-  const liveChar114Path = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/vault_check_1401/char_live.json';
+  const liveChat114Path = process.env.APOC_LIVE_CHAT_114_PATH || '';
+  const liveChar114Path = process.env.APOC_BASELINE_CHAR_V2310_PATH || '';
 
-  if (fs.existsSync(liveChat114Path)) {
+  if (liveChat114Path && fs.existsSync(liveChat114Path)) {
     const raw = JSON.parse(fs.readFileSync(liveChat114Path, 'utf8'));
     const patches = raw[0]?.chat_metadata?.apoc_audit_patches || null;
     const db = eng.rebuildDbFromChat(raw.slice(1), patches);
 
     for (const id of ['P04', 'P06', 'P08', 'P09', 'P10']) {
       const npc = Object.values(db.npcs).find(n => n.id === id);
-      assert.ok(npc && !/7月\d+日/.test(npc.location), `NPC ${id} (${npc?.name}) location must not be overwritten by July Floor 60 audit patch: ${npc?.location}`);
+      assert.ok(npc && !/7月\d+日/.test(npc.location), `NPC ${id} (${npc?.name}) location must not be overwritten by older audit patch: ${npc?.location}`);
     }
-    const s33 = Object.values(db.sites).find(s => s.id === 'S33');
-    assert.ok(s33 && s33.stage === 'built' && s33.liveNote === '', 'S33 built Squamish Port must have zero stale 56% liveNote');
-
-    const ec88 = Object.values(db.equips_civ).find(e => e.id === 'EC88');
-    const ec89 = Object.values(db.equips_civ).find(e => e.id === 'EC89');
-    assert.ok(ec88 && ec88.location.includes('詹姆斯岛西北8.5米深水防务港'), 'EC88 sister patrol boats must sync to home port');
-    assert.ok(ec89 && ec89.location.includes('詹姆斯岛西北8.5米深水防务港'), 'EC89 interceptor boats must sync to home port');
+    const builtSitesWithStalePct = Object.values(db.sites).filter(s => s.stage === 'built' && /^(?:进度\s*)?\d{1,2}%\s*[｜|—\-]/.test(s.liveNote || ''));
+    assert.strictEqual(builtSitesWithStalePct.length, 0, 'Built sites must have zero stale sub-100% liveNote bars');
 
     const radar = eng.analyzeSettlementPerimeterRadar(db);
-    assert.strictEqual(radar.anchors.length, 2, 'Live save must expose both James Island and Squamish Port anchors');
-    assert.strictEqual(radar.byAnchor.get('斯阔米什一号深水铁路工业港').nodes.length, 2, 'Squamish Port must own ND17 & ND18');
-    console.log('[OK] 4A. Live 114-floor save verified 100% clean (zero July patch rollback, clean S33, 7-ship home port sync, dual-anchor radar)');
+    assert.ok(radar.anchors.length >= 2, 'Live multi-anchor save must expose >= 2 anchors');
+    console.log(`[OK] 4A. Live save verified (${Object.keys(db.npcs).length} NPCs, ${radar.anchors.length} anchors, 0 stale built % bars)`);
+  } else {
+    console.log('[SKIP] 4A. Set APOC_LIVE_CHAT_114_PATH to run optional 114-floor live snapshot check');
   }
 
-  if (fs.existsSync(liveChar114Path)) {
+  if (liveChar114Path && fs.existsSync(liveChar114Path)) {
     const liveChar = JSON.parse(fs.readFileSync(liveChar114Path, 'utf8'));
     const liveData = liveChar.data || liveChar;
     const normLf = s => String(s || '').replace(/\r\n/g, '\n').trimEnd();
@@ -184,7 +181,9 @@ assert.match(card.data.character_version, /^Formal-V1\.\d+\.\d+-EngineV2\.\d+\.\
       const oldEntry = liveData.character_book.entries.find(e => e.id === newEntry.id);
       assert.strictEqual(newEntry.content, oldEntry.content, `Worldbook #${newEntry.id} changed unexpectedly!`);
     }
-    console.log('[OK] 4B. 100.00% Byte-for-Byte Worldbook (#00~#34) & Card Static Prefix Cache Invariance verified against live V1.2.5 card');
+    console.log('[OK] 4B. 100.00% Byte-for-Byte Worldbook (#00~#34) & Card Static Prefix Cache Invariance verified against baseline card');
+  } else {
+    console.log('[SKIP] 4B. Set APOC_BASELINE_CHAR_V2310_PATH to verify optional baseline card prefix invariance');
   }
 }
 

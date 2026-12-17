@@ -1,0 +1,423 @@
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { semverGte, cardVersionGte } = require('./_semver');
+
+const rootDir = path.join(__dirname, '..');
+const eng = require(path.join(rootDir, 'src', 'apoc_rag_engine.js'));
+const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大世界_正式版_V1.0.json'), 'utf8'));
+const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_theme.css'), 'utf8');
+const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
+
+// 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
+assert.strictEqual(pkg.version, '1.2.9');
+assert.strictEqual(eng.DB_VERSION, '2.3.10');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.10') && cardVersionGte(card.data.character_version, '1.2.9', '2.3.10'));
+assert.deepStrictEqual(card.data.group_only_greetings, []);
+assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
+assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
+assert.strictEqual(card.data.character_book.entries.length, 35);
+assert.strictEqual(card.data.character_book.scan_depth, 1);
+assert.strictEqual(card.data.character_book.recursive_scanning, false);
+for (const e of card.data.character_book.entries) {
+  const expectedIgnore = e.id === 34 ? false : true;
+  assert.strictEqual(e.extensions.ignore_budget, expectedIgnore, `WB #${e.id} ignore_budget mismatch`);
+  if (e.id === 1 || e.id === 28 || e.id === 33) {
+    assert.ok(!/<div\b[^>]*class="apoc-sys"/i.test(e.content), `WB #${e.id} must not embed literal <div class="apoc-sys">`);
+  }
+}
+const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id === 'apoc-world-heal-stutter-20261211');
+assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
+assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
+assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
+console.log('[OK] 1. V1.2.9/V2.3.10 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+
+// 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
+{
+  const db = eng.createEmptyDb();
+  eng.applyDeltaBlock(db, [
+    'UPSERT | SITE | 青松岛::净水站 | 已落成 | 每日产水50吨',
+    'UPSERT | EQUIP_CIV | 西门子质谱仪 | 科研医疗与民生设施 | 1台 | 精密分析 | 实验室',
+    'UPSERT | TEAM_CIV | 航运保障组 | 后勤 | 周明 | 12人 | 港口 | 货运调度 | 在岗',
+    'UPSERT | NODE | 远翼空军基地 | @青松岛·[空域] 距青松岛东20公里 | 低危 | 跑道 | 待探明'
+  ].join('\n'), 5);
+  const sId = db.sites['青松岛::净水站'].id;
+  const ecId = db.equips_civ['西门子质谱仪'].id;
+  const tcId = db.teams_civ['航运保障组'].id;
+  const ndId = db.nodes['远翼空军基地'].id;
+
+  eng.applyDeltaBlock(db, [
+    `REMOVE | SITE | [${sId}]【临时租赁公寓】 | ALL | 退租`,
+    `UPSERT | EQUIP_CIV | #${ecId} 卡特彼勒挖掘机 | 民用交通与工程载具 | 2台 | 履带式 | 工地`,
+    `UPSERT | TEAM_CIV | #${tcId} 医疗急救组 | 医疗 | 林华 | 8人 | 诊所 | 急救 | 在岗`,
+    `UPSERT | NODE | #${ndId} 旧水泥厂 | @青松岛·[陆路] 距青松岛北12公里 | 低危 | 料仓 | 已探明`
+  ].join('\n'), 10);
+
+  assert.ok(db.sites['青松岛::净水站'], 'Mismatched REMOVE #ID with fullwidth/bracket token must NOT delete unrelated site');
+  assert.ok(db.equips_civ['西门子质谱仪'] && db.equips_civ['卡特彼勒挖掘机'], 'Mismatched EQUIP_CIV #ID must NOT clobber existing equipment');
+  assert.ok(db.teams_civ['航运保障组'] && db.teams_civ['医疗急救组'], 'Mismatched TEAM_CIV #ID must NOT clobber existing team');
+  assert.ok(db.nodes['远翼空军基地'] && db.nodes['旧水泥厂'], 'Mismatched NODE #ID must NOT clobber existing node');
+  assert.notStrictEqual(db.equips_civ['卡特彼勒挖掘机'].id, ecId, 'New equipment after #ID mismatch must receive fresh ID');
+
+  // SITE `不变` stage preservation + same-stage rename
+  eng.applyDeltaBlock(db, 'UPSERT | SITE | 青松岛::船坞一期 | 在建 | 40%｜打桩', 11);
+  const wipId = db.sites['青松岛::船坞一期'].id;
+  eng.applyDeltaBlock(db, `UPSERT | SITE | [${wipId}] 青松岛::深水船坞一期 | 不变 | 75%｜合拢`, 12);
+  assert.ok(!db.sites['青松岛::船坞一期'] && db.sites['青松岛::深水船坞一期'], 'Same-stage SITE rename must re-key');
+  assert.strictEqual(db.sites['青松岛::深水船坞一期'].stage, 'wip', 'SITE stage `不变` must preserve wip');
+  assert.strictEqual(db.sites['青松岛::深水船坞一期'].id, wipId, 'Same-stage SITE rename must preserve ID');
+  console.log('[OK] 2. Cross-table #ID guards, bracket token parsing & SITE `不变` stage rename verified');
+}
+
+// 3. Equipment dedupe protection (Roman numerals, wattage, prototype vs production, independent draws)
+{
+  const chat = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: '【末日大世界·生存档案】开局时间锚点：2019年1月1日' },
+    {
+      is_user: false,
+      mes: '<div class="apoc-bar">2019.01.02 · D-228</div>\n```Delta\n' +
+        'UPSERT | EQUIP_CIV | 方舟聚变堆Ⅰ型 | 工业母机与能源产线 | 1座 | 5MW输出 | 东区机房\n' +
+        'UPSERT | EQUIP_CIV | 方舟聚变堆Ⅱ型 | 工业母机与能源产线 | 1座 | 5MW输出 | 东区机房\n' +
+        'UPSERT | EQUIP_CIV | 柴油发电机组 500kW | 工业母机与能源产线 | 1台 | 备用 | 东区机房\n' +
+        'UPSERT | EQUIP_CIV | 柴油发电机组 2MW | 工业母机与能源产线 | 1台 | 主供 | 东区机房\n' +
+        'UPSERT | EQUIP_MIL | 蜂鸟无人机原型 | 战术与军改航空器 | 2架 | 试验 | 研发库\n' +
+        'UPSERT | EQUIP_MIL | 蜂鸟无人机量产 | 战术与军改航空器 | 2架 | 执勤 | 东机库\n' +
+        'UPSERT | EQUIP_CIV | 通用卫星终端 X-900 | 科研医疗与民生设施 | 1套 | 通信 | 随身空间\n' +
+        '```\n<div class="apoc-act">```1\n继续\n```</div>'
+    },
+    { is_user: true, mes: '继续' },
+    {
+      is_user: false,
+      mes: '<div class="apoc-bar">2019.02.15 · D-184</div>\n```Delta\n' +
+        'UPSERT | EQUIP_CIV | 便携卫星终端 X-900 | 科研医疗与民生设施 | 1套 | 通信 | 南港值班室\n' +
+        '```\n<div class="apoc-act">```1\n继续\n```</div>'
+    }
+  ];
+  const db = eng.rebuildDbFromChat(chat);
+  assert.ok(db.equips_civ['方舟聚变堆Ⅰ型'] && db.equips_civ['方舟聚变堆Ⅱ型'], 'Roman numeral generations must not collapse');
+  assert.ok(db.equips_civ['柴油发电机组 500kW'] && db.equips_civ['柴油发电机组 2MW'], 'Conflicting wattage units must not collapse');
+  assert.ok(db.equips_mil['蜂鸟无人机原型'] && db.equips_mil['蜂鸟无人机量产'], 'Prototype vs production must not collapse');
+  assert.ok(db.equips_civ['通用卫星终端 X-900'] && db.equips_civ['便携卫星终端 X-900'], 'Independent draws at different locations must not collapse');
+  console.log('[OK] 3. Equipment dedupe protection (Roman/wattage/proto-vs-prod/independent draws) verified');
+}
+
+// 4. Case C parenthetical leader / reporting-ref protection + physical compound site rescue vs pseudo-site prune
+{
+  const chat = [
+    { is_user: false, mes: 'opener' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.03.01 · D-170</div>\n```Delta\nUPSERT | TEAM_CIV | 城南诊疗分队 | 医疗 | 赵敏 | 6人 | 城南 | 巡诊 | 在岗\n```\n<div class="apoc-act">```1\n1\n```</div>' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.03.02 · D-169</div>\n```Delta\nUPSERT | TEAM_CIV | 医疗总署部 | 医疗 | 孙强（协同赵敏推进） | 30人 | 主院 | 统筹 | 在岗\n```\n<div class="apoc-act">```1\n1\n```</div>' }
+  ];
+  const db = eng.rebuildDbFromChat(chat);
+  assert.ok(db.teams_civ['城南诊疗分队'], 'Case C must NOT retire sub-team merely mentioned inside parenthetical reporting clause');
+  assert.strictEqual(eng.isNonPhysicalBuiltSiteEntry('东岛与西港', '木炭窑与围界哨塔'), false, 'Physical fortification/facility zone on compound site must be rescued');
+  assert.strictEqual(eng.isNonPhysicalBuiltSiteEntry('东岛与西港', '清零满配总包'), true, '清零...总包 must still be pruned');
+  assert.strictEqual(eng.isValidOwnedPhysicalSiteName('呼和浩特枢纽基地'), true, '呼和浩特 must not trigger 和 conjunction');
+  assert.strictEqual(eng.isValidOwnedPhysicalSiteName('宇和岛防务港'), true, '宇和岛 must not trigger 和 conjunction');
+  assert.strictEqual(eng.isValidOwnedPhysicalSiteName('港岛和平原'), false, '港岛和平原 must still split as conjunction');
+  assert.strictEqual(eng.isTransitionalFootholdSite('城东公寓'), true, '城东公寓 must be transitional foothold');
+  console.log('[OK] 4. Case C parenthetical leader guard, compound site rescue & 和/城 rules verified');
+}
+
+// 5. Minor NPC NSFW protection, malformed NSFW col-shift skip & `不变` null retention
+{
+  const db = eng.createEmptyDb();
+  eng.applyDeltaBlock(db, [
+    'UPSERT | NPC | 林小禾 | 女·16岁 | 学生 | 避难所 | 关系70·信任75 | E | 宿舍 | 马尾校服 | 开朗 | 复习功课',
+    'UPSERT | NPC | 苏晚晴 | 女·29岁 | 医生 | 避难所 | 关系82·信任85 | E | 诊所 | 长发白大褂 | 温润 | 值班',
+    'UPSERT | NPC | 周明远 | 男·34岁 | 工程师 | 避难所 | 关系75·信任80 | E | 机房 | 短发 | 沉稳 | 巡检',
+    'NSFW | NPC | 林小禾 | a | b | c | d | e | f | g | h | i',
+    'NSFW | NPC | 苏晚晴 | a | b | c | d | e | f | g',
+    'NSFW | NPC | 苏晚晴 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变'
+  ].join('\n'), 5);
+  assert.strictEqual(db.npcs['林小禾'].nsfw, null, 'Minor NPC must never store NSFW sub-vault');
+  assert.strictEqual(db.npcs['苏晚晴'].nsfw, null, 'Malformed 10-col shift and all-不变 NSFW rows must keep nsfw=null');
+  const prevAi = '```5\n和周明远在机房喝茶聊电站检修\n```\n```6\n和林小禾在操场散步背单词\n```';
+  assert.strictEqual(eng.parseActionCardSelection('5', prevAi, db).soloDegraded56, true, 'Male NPC alone on card 5 must degrade to solo/SFW');
+  assert.strictEqual(eng.parseActionCardSelection('6', prevAi, db).soloDegraded56, true, 'Minor NPC on card 6 must degrade to solo/SFW');
+  console.log('[OK] 5. Minor NPC guard, NSFW col-shift guard & adult-female-only 5/6 card matching verified');
+}
+
+// 6. Floor 0 mortal save isolation, Turn 1 boilerplate strip, Pattern B fuzzy skip & apoc-cot CoT stripping
+{
+  const mortalChat = [
+    { is_user: false, mes: '<div class="title">末日大世界 · 生存档案启动终端</div><script>const x="每日打卡系统 无限储物空间";</script>' },
+    { is_user: true, mes: '【世界观与时间轴载入】\n全球爆发基准日（D+0）：2019.08.18\n【主角档案】\n开局时间锚点：2018.08.18\n无外挂系统、纯凡人、预算千万不要超支、500万日元存款' },
+    { is_user: false, mes: '<details class="apoc-cot"><summary>Thinking</summary>注意输出 <div class="apoc-sys"><b>【系统通告】</b></div></details>\n<div class="apoc-bar">2018.08.18 · D-365</div>\n正文。\n<div class="apoc-act">```1\n行动\n```</div>' }
+  ];
+  const dbMortal = eng.rebuildDbFromChat(mortalChat);
+  assert.strictEqual(dbMortal._hasDailyCheckIn, false, 'F0 opener HTML must NOT leak _hasDailyCheckIn to mortal save');
+  assert.strictEqual(dbMortal._hasStorageSpace, false, 'F0 opener HTML must NOT leak _hasStorageSpace to mortal save');
+  const t1Route = eng.compute4DWorldbookRouteSeed(eng.createEmptyDb(), { userQuery: mortalChat[1].mes });
+  assert.ok(!t1Route.codes.includes('H1') && !t1Route.codes.includes('H4') && !t1Route.codes.includes('F1'), `Turn 1 2018 mortal route leaked: ${t1Route.codes}`);
+
+  // Pattern B fuzzy skip crossing into D-14..D+0
+  const dbSkip = eng.createEmptyDb();
+  eng.scanLegacyFloor(dbSkip, '<div class="apoc-bar">2019.07.15 · D-34</div>\n```Delta\nUPSERT | SITE | 北港::仓库 | 已落成 | 储备\n```\n正文\n<div class="apoc-act">```1\n1\n```</div>', 2);
+  const skipRoute = eng.compute4DWorldbookRouteSeed(dbSkip, { userQuery: '推进至八月下旬观察局势' });
+  assert.ok(skipRoute.codes.includes('D1'), 'Pattern B fuzzy skip crossing into late August must wake D1');
+
+  // apoc-cot stripping on missingSysBanner
+  const dbSys = eng.createEmptyDb();
+  dbSys._hasDailyCheckIn = true;
+  dbSys.currentDate = '2019.01.02';
+  dbSys.currentUtc = Date.UTC(2019, 0, 2);
+  const cotOnlyMes = '<details class="apoc-cot">提到 <div class="apoc-sys"><b>【系统通告】</b></div></details>\n正文未打框。\n<div class="apoc-bar">2019.01.02 · D-228</div>';
+  const gk = eng.runLocalDeterministicGatekeeper(dbSys, cotOnlyMes, Date.UTC(2019, 0, 1));
+  assert.strictEqual(gk.missingSysBanner, true, 'apoc-sys inside apoc-cot must NOT mask missing visible banner');
+  const injected = eng.injectMissingSysBannerIntoMes(cotOnlyMes, '<div class="apoc-sys"><b>【系统通告】</b>测试</div>');
+  assert.ok(injected && injected.includes('<b>【系统通告】</b>测试'), 'injectMissingSysBannerIntoMes must ignore apoc-sys inside apoc-cot');
+  assert.strictEqual(eng.parseAuditorJsonResponse('{"status":"patched","missing_sys_banner":"<div class=\\"bad\\">x","ops":[]}').missing_sys_banner, null, 'Malformed <div banner must be rejected');
+  console.log('[OK] 6. Floor 0 mortal isolation, Turn 1 anchor/boilerplate strip, Pattern B fuzzy skip & apoc-cot stripping verified');
+}
+
+// 7. Reconcile `::` WIP chunk, node priority `清剿推进 45%`, auditor full Delta unclipped & match_name + appliedOps
+{
+  const db = eng.createEmptyDb();
+  eng.applyDeltaBlock(db, [
+    'UPSERT | SITE | 北港::围墙加固 | 在建 | 20%｜备料',
+    'UPSERT | SITE | 南港::围墙加固 | 在建 | 10%｜放线'
+  ].join('\n'), 2);
+  eng.scanLegacyFloor(db, [
+    '<div class="apoc-bar">2019.09.01 · D+14</div>',
+    '```Delta',
+    '```',
+    '<details class="apoc-site"><summary>空间</summary>',
+    '- **在建队列**',
+    '- 北港::围墙加固：65%｜合拢施工中',
+    '</details>',
+    '<div class="apoc-act">```1\n1\n```</div>'
+  ].join('\n'), 4);
+  assert.strictEqual(db.sites['北港::围墙加固'].pct, 65, ':: WIP chunk must update matching 北港 WIP');
+  assert.strictEqual(db.sites['南港::围墙加固'].pct, 10, ':: WIP chunk must NOT clobber sibling 南港 WIP');
+
+  const baseHtml = eng.buildBaseOverviewHtmlCore((() => {
+    const d = eng.createEmptyDb();
+    eng.applyDeltaBlock(d, 'UPSERT | NODE | 东镇 | 距北港东5公里 | 中危 | 商超 | 清剿推进 45%', 2);
+    return d;
+  })());
+  assert.ok(baseHtml.includes('清剿推进中'), 'Node with `清剿推进 45%` must classify as 清剿推进中');
+
+  // Auditor receives FULL Delta even when panels exceed 10,000 chars
+  const bigPanel = '<details class="apoc-site">' + '详'.repeat(12000) + '</details>';
+  const tailMarker = 'UPSERT | CHRONICLE | C-999 | 2019.09.01 | 北港 | 末尾唯一审计校验标记';
+  const bigMes = `正文\n---\n${bigPanel}\n<details class="apoc-delta">\n\`\`\`Delta\n${tailMarker}\n\`\`\`\n</details>`;
+  const prompts = eng.buildAuditorOrderedPrompts(db, bigMes, { missingSysBanner: false, warnings: [], candidateDupPairs: [] }, 'deep', '');
+  assert.ok(prompts[1].content.includes(tailMarker), 'Auditor prompt must include 100% unclipped Delta block');
+
+  // match_name guard & appliedOps
+  const northId = db.sites['北港::围墙加固'].id;
+  const auditRes = eng.applyVerifiedAuditOps(db, [
+    { op: 'REMOVE', table: 'sites', id: northId, match_name: '完全无关的地点', reason: 'mismatch' },
+    { op: 'UPDATE', table: 'sites', id: northId, match_name: '北港::围墙加固', fields: { pct: 80 } }
+  ], 5);
+  assert.strictEqual(auditRes.applied, 1, 'Only matching op must apply');
+  assert.strictEqual(auditRes.appliedOps.length, 1, 'appliedOps must contain only applied ops');
+  assert.strictEqual(db.sites['北港::围墙加固'].pct, 80);
+  console.log('[OK] 7. :: WIP reconciler, `清剿推进 45%`, unclipped auditor Delta & match_name/appliedOps verified');
+}
+
+// 8. Truncated F257-style floor (unclosed <details> or unclosed apoc-act) skipped cleanly + patch on truncated floor still applied
+{
+  const chat = [
+    { is_user: false, mes: 'opener' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.09.01 · D+14</div>\n```Delta\nUPSERT | EQUIP_CIV | 对讲机 | 科研医疗与民生设施 | 4部 | 完好 | 仓库\n```\n<div class="apoc-act">```1\n1\n```</div>' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.09.02 · D+15</div>\n<details class="apoc-site">未闭合截断' }
+  ];
+  const eqId = eng.rebuildDbFromChat(chat.slice(0, 2)).equips_civ['对讲机'].id;
+  assert.strictEqual(eng.isIncompleteTruncatedAiFloor(chat[2].mes), true, 'Unclosed <details> must be flagged incomplete');
+  const db = eng.rebuildDbFromChat(chat, { '2': [{ op: 'UPDATE', table: 'equips_civ', id: eqId, fields: { count: '6部' } }] });
+  assert.strictEqual(db.currentDate, '2019.09.01', 'Truncated floor must NOT advance currentDate');
+  assert.strictEqual(db.equips_civ['对讲机'].count, '6部', 'Audit patch on skipped truncated floor must still apply');
+  console.log('[OK] 8. Unclosed-tag truncated floor skip & patch preservation verified');
+}
+
+// 9. Floor-slice rollback leaves other floors' audit patches untouched + L2 [ID] prefixes
+{
+  const chatMeta = {
+    apoc_audit_patches: {
+      '60': [{ op: 'UPDATE', table: 'equips_civ', id: 'EC01', fields: { count: '9台' } }],
+      '100': [{ op: 'UPDATE', table: 'equips_civ', id: 'EC01', fields: { count: '12台' } }]
+    },
+    apoc_audit_rollback: {
+      isFloorSlice: true,
+      floor: 100,
+      hadFloorKey: false,
+      prevFloorOpsSnapshot: null,
+      prevMes: null,
+      at: Date.now()
+    }
+  };
+  const chatArr = [{ is_user: false, mes: 'opener' }];
+  for (let i = 1; i <= 100; i++) {
+    chatArr.push({ is_user: i % 2 === 1, mes: i % 2 === 1 ? '继续' : '<div class="apoc-bar">2019.01.01 · D-229</div>\n<div class="apoc-act">```1\n1\n```</div>' });
+  }
+  const hostWin = {
+    document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] },
+    setTimeout: () => 1, clearTimeout: () => {}, requestAnimationFrame: () => 1, cancelAnimationFrame: () => {},
+    addEventListener() {},
+    SillyTavern: {
+      getContext: () => ({
+        characterId: 0, characters: [{ name: '末日大世界' }], chatId: 'rb_test',
+        chat: chatArr, chatMetadata: chatMeta,
+        setExtensionPrompt() {}, saveMetadataDebounced() {},
+        eventTypes: {}, eventSource: { on() {}, removeListener() {} }
+      })
+    }
+  };
+  hostWin.parent = hostWin;
+  const code = fs.readFileSync(path.join(rootDir, 'src', 'apoc_rag_engine.js'), 'utf8');
+  vm.runInNewContext(code, { window: hostWin, console });
+  hostWin.__apocV31UniversalRagVault.undoAudit();
+  assert.ok(Array.isArray(chatMeta.apoc_audit_patches['60']), 'Floor-slice undo must preserve floor 60 patch');
+  assert.strictEqual(chatMeta.apoc_audit_patches['100'], undefined, 'Floor-slice undo must revert only floor 100 patch');
+  assert.strictEqual(chatMeta.apoc_audit_rollback, undefined, 'Rollback token must be cleared after undo');
+  hostWin.__apocV31UniversalRagVault.dispose();
+
+  const dbId = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbId, [
+    'UPSERT | NPC | 陆沉 | 男·30岁 | 队长 | 主队 | 关系60·信任70 | D | 北港 | 短发 | 沉稳 | 巡逻',
+    'UPSERT | TEAM_CIV | 工程班 | 工程 | 陆沉 | 5人 | 北港 | 维修 | 在岗',
+    'UPSERT | TEAM_MIL | 警卫排 | 防卫 | 陆沉 | 10人 | 北港 | 步枪 | 战备',
+    'UPSERT | EQUIP_CIV | 发电机 | 工业母机与能源产线 | 1台 | 50kW | 北港',
+    'UPSERT | EQUIP_MIL | 突击步枪 | 单兵军火与战术装备 | 10支 | 5.56mm | 北港',
+    'UPSERT | SITE | 北港::主库 | 已落成 | 仓库',
+    'UPSERT | NODE | 东村 | 距北港东2公里 | 低危 | 农田 | 已探明'
+  ].join('\n'), 2);
+  const prompt = eng.retrieveAndAssemblePrompt(dbId, { userQuery: '陆沉 工程班 警卫排 发电机 突击步枪 北港 东村' });
+  for (const pat of [/\[人物\] \[P\d+\]/, /\[民事团队\] \[TC\d+\]/, /\[武装团队\] \[TM\d+\]/, /\[民用设备\] \[EC\d+\]/, /\[军用设备\] \[EM\d+\]/, /\[已落成实景\] \[S\d+\]/, /\[周边节点\] \[ND\d+\]/]) {
+    assert.match(prompt, pat, `L2 prompt missing ID prefix: ${pat}`);
+  }
+  console.log('[OK] 9. Floor-slice undo isolation & L2 [ID] prefixes across all 7 tables verified');
+}
+
+// 10. finalizeDbAfterScan pylon/pod protection, same-site paren-swap WIP rename, & org-bucket WIP removal
+{
+  const chat10 = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: 'start' },
+    {
+      is_user: false,
+      mes: [
+        '```Delta',
+        'UPSERT | EQUIP_MIL | AT-802F 模块化通用挂架原型 | 战术与军改航空器 | 6套 | 钛合金快拆挂架 | 机库',
+        'UPSERT | EQUIP_CIV | 空中拖拉机 AT-802F 重型农林涡桨机 | 民用交通与工程载具 | 2架 | PT6A涡桨 | 机库',
+        'UPSERT | EQUIP_MIL | 机载武器吊舱套组(适配AT-802F) | 战术与军改航空器 | 4套 | 12.7mm吊舱 | 机库',
+        'UPSERT | SITE | 北港::5000吨超低硫柴油锁单灌装(600万升罐群满罐) | 在建进度 | 65% ｜ 灌装中',
+        'UPSERT | SITE | 北港::围墙加固 | 在建进度 | 40% ｜ 施工中',
+        'UPSERT | SITE | 航空防务部::2架运输机两年期干租 | 在建进度 | 80% ｜ 验机中',
+        '```'
+      ].join('\n')
+    },
+    { is_user: true, mes: 'next' },
+    {
+      is_user: false,
+      mes: [
+        '```Delta',
+        'UPSERT | SITE | [S01]北港::600万升防爆柴油储罐群(5000吨超低硫柴油满罐封罐) | 已落成实景 | 全部灌满',
+        'REMOVE | SITE | 南港::围墙加固 | ALL | 不应误删北港同名WIP',
+        'REMOVE | SITE | 北港::2架运输机两年期干租 | ALL | 已交付结案',
+        '```'
+      ].join('\n')
+    }
+  ];
+  const db10 = eng.rebuildDbFromChat(chat10, {});
+  assert.ok(Object.keys(db10.equips_civ).some(k => /AT-802F/.test(k)), 'Civilian aircraft must survive when only pylon/pod exists in equips_mil');
+  assert.ok(db10.equips_mil['AT-802F 模块化通用挂架原型'], 'Pylon must remain in equips_mil');
+  assert.ok(Object.values(db10.sites).some(s => s.stage === 'built' && /600万升防爆柴油储罐群/.test(s.zoneName)), 'Same-site paren-swapped WIP must promote to built');
+  assert.ok(!Object.values(db10.sites).some(s => s.stage === 'wip' && /锁单灌装/.test(s.zoneName)), 'Old WIP must not remain after same-site paren-swapped promotion');
+  assert.ok(Object.values(db10.sites).some(s => s.stage === 'wip' && s.siteName === '北港' && s.zoneName === '围墙加固'), 'Physical site REMOVE must not cross-delete another physical site WIP');
+  assert.ok(!Object.values(db10.sites).some(s => /运输机两年期干租/.test(s.zoneName)), 'Non-physical org-bucket WIP must match REMOVE when moved to physical site');
+  console.log('[OK] 10. Pylon/pod cross-remove protection, paren-swap WIP promotion & org-bucket WIP removal verified');
+}
+
+// 11. Round 3 auditor hardening, NPC pipeline fixes, radar cluster suppression & WB tail parity
+{
+  // 11A. parseAuditorJsonResponse robustness
+  assert.strictEqual(eng.parseAuditorJsonResponse('<thought>{"a":1}</thought>{"status":"clean","ops":[]}').status, 'clean');
+  assert.strictEqual(eng.parseAuditorJsonResponse('<think>unclosed reasoning {"x":1}'), null);
+  assert.strictEqual(eng.parseAuditorJsonResponse('{bad json'), null);
+  assert.strictEqual(eng.parseAuditorJsonResponse('{"x":1}'), null);
+  assert.strictEqual(eng.parseAuditorJsonResponse('{"status":"patched","summary":"ok ```x```","ops":[]}').status, 'patched');
+
+  // 11B. UPSERT_NPC / UPSERT_EQUIP create-only + maxCreates + UPDATE relative-time normalization before updatedDate bump
+  const db11 = eng.createEmptyDb();
+  db11.currentDate = '2019.11.21';
+  db11.currentUtc = Date.UTC(2019, 10, 21);
+  eng.applyDeltaBlock(db11, 'UPSERT | NPC | 陆沉 | 男·30岁 | 工程师 | 运维中心(直属) | 关系：65·信任80 | D | 旧港 | 短发 | 干爽利落 | 明日出发', 2);
+  const lc = db11.npcs['陆沉'];
+  lc.updatedDate = '2019.09.28';
+  const rVoice = eng.applyVerifiedAuditOps(db11, [{ op: 'UPDATE', table: 'npcs', id: lc.id, fields: { voice: '沉稳语感' } }], 10);
+  assert.strictEqual(rVoice.applied, 1);
+  assert.strictEqual(lc.updatedDate, '2019.09.28', 'Voice-only UPDATE must not bump NPC updatedDate');
+  const rLoc = eng.applyVerifiedAuditOps(db11, [{ op: 'UPDATE', table: 'npcs', id: lc.id, fields: { location: '新港' } }], 10);
+  assert.strictEqual(rLoc.applied, 1);
+  assert.ok(lc.note.includes('09.29') && !lc.note.includes('明日'), 'Untouched note relative time must convert against prevDate before bump');
+  assert.strictEqual(lc.updatedDate, '2019.11.21');
+
+  const rCreate = eng.applyVerifiedAuditOps(db11, [
+    { op: 'UPSERT_NPC', name: '陆沉', role: '重复不应覆盖' },
+    { op: 'UPSERT_NPC', name: '艾伦·沃克', genderAge: '男·59岁', role: '继电保护工程师', location: '新港' },
+    { op: 'UPSERT_EQUIP', table: 'equips_civ', model: '德国博世 GLL 3-80', count: '1台', location: '新港' },
+    { op: 'UPSERT_EQUIP', table: 'equips_civ', model: '德国博世 GLL 3-80', count: '99台', location: '重复' }
+  ], 10, 120, 12);
+  assert.strictEqual(rCreate.applied, 2, 'UPSERT_NPC/UPSERT_EQUIP must be strictly create-only and dedupe existing');
+  assert.strictEqual(db11.npcs['陆沉'].role, '工程师');
+  assert.ok(db11.npcs['艾伦·沃克'] && db11.equips_civ['德国博世 GLL 3-80']);
+
+  // 11C. NPC regex/short-name/minor/candidateDupPairs guards
+  assert.strictEqual(eng.detectNsfwIntent('性格干爽利落，温存道别'), false, '干爽/温存道别 must not trigger NSFW intent');
+  eng.applyDeltaBlock(db11, [
+    'UPSERT | NPC | 苏清辞 | 女·31岁 | 总监 | 家族办公室 | 关系85·信任95 | E | 新港 | 长发 | 温雅 | 在岗',
+    'UPSERT | NPC | 林小禾 | 女·15 | 学生 | 学校 | 关系70·信任80 | E | 新港 | 马尾 | 活泼 | 在校',
+    'UPSERT | NPC | 卢卡斯·冯·克莱因 | 男·45岁 | 合伙人 | 外部 | 关系50·信任60 | E | 新港 | 西装 | 沉稳 | 在岗',
+    'UPSERT | NPC | 英格丽德·冯·克莱因 | 女·40岁 | 专家 | 科研 | 关系60·信任70 | E | 新港 | 白大褂 | 严谨 | 在岗',
+    'UPSERT | EQUIP_MIL | 「雷霆-Ⅰ型」轨道炮原型 | 重火防空 | 1套 | 原型 | 新港',
+    'UPSERT | EQUIP_MIL | 「雷霆-Ⅱ型」轨道炮原型 | 重火防空 | 1套 | 原型 | 新港',
+    'UPSERT | EQUIP_MIL | 「哨兵-Ⅱ型」无人机原型 | 战术航空 | 1架 | 原型 | 新港',
+    'UPSERT | EQUIP_MIL | 「哨兵-Ⅱ型」无人机编队 | 战术航空 | 24架 | 量产 | 新港'
+  ].join('\n'), 12);
+  const gk11 = eng.runLocalDeterministicGatekeeper(db11, '', null);
+  assert.strictEqual(gk11.candidateDupPairs.length, 0, `Expected 0 false-positive dup pairs, got: ${gk11.candidateDupPairs.join(' ; ')}`);
+  const prevAi11 = '```5\n今晚找清辞品茶聊天\n```\n```6\n陪林小禾去散步\n```';
+  assert.strictEqual(eng.parseActionCardSelection('5', prevAi11, db11).soloDegraded56, false, 'Unique CJK given name must match adult female NPC');
+  assert.strictEqual(eng.parseActionCardSelection('6', prevAi11, db11).soloDegraded56, true, 'Card naming only a minor (even without trailing 岁) must stay degraded');
+
+  // 11D. Radar cluster-sibling suppression & range lower bound & IATA code
+  const dbRad = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbRad, [
+    'UPSERT | SITE | 东岛::主堡 | 已落成 | 主岛',
+    'UPSERT | SITE | 西岛::主港 | 已落成 | 邻岛',
+    'UPSERT | SITE | 孤峰大坝::副厂房 | 已落成 | 远方大坝',
+    'UPSERT | NODE | 东湾省·青松镇 | @西岛·[海路] 东约5~10公里 | 低危 | 码头 | 已探明',
+    'UPSERT | NODE | 东湾省·白沙镇 | @西岛·[海路] 西约12公里 | 低危 | 渔港 | 已探明',
+    'UPSERT | NODE | 东湾省·中继礁 | @西岛·[海路] 约8公里 | 低危 | 位于东岛与西岛之间航线中段 | 已探明',
+    'UPSERT | NODE | 北原省·松林镇 | @孤峰大坝·[陆路] 南约60公里（距北城ABC北约185公里） | 低危 | 公路 | 已探明'
+  ].join('\n'), 4);
+  const rad11 = eng.analyzeSettlementPerimeterRadar(dbRad);
+  assert.deepStrictEqual(rad11.unmappedAnchors.map(a => a.stem), ['孤峰大坝'], 'Cluster sibling 东岛 must be suppressed while isolated 孤峰大坝 stays unmapped');
+  assert.strictEqual(rad11.byAnchor.get('西岛').nodes.find(n => n.node.name.includes('青松镇')).distanceKm, 5, 'Range 5~10km must parse lower bound 5');
+
+  // 11E. WB tail checks (UID 31 EQUIP_CIV/MIL, UID 33 balanced 【】 & 9槽, UID 34 selective=false)
+  const wbSpec11 = require(path.join(rootDir, 'src', 'worldbook_entries.js')).buildEntriesSpec(fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_theme.css'), 'utf8'));
+  assert.ok(wbSpec11[31].content.includes('EQUIP_CIV/MIL'), 'UID 31 H4 must specify EQUIP_CIV/MIL');
+  assert.ok(wbSpec11[33].content.includes('NSFW|NPC 12列（9槽，缺列丢弃）') && wbSpec11[33].content.includes('非独处5/6卡'), 'UID 33 must include 9-slot & solo-5/6 guards');
+  assert.strictEqual((wbSpec11[33].content.match(/【/g) || []).length, (wbSpec11[33].content.match(/】/g) || []).length, 'UID 33 brackets must be balanced');
+  assert.strictEqual(wbSpec11[34].selective, false, 'UID 34 disabled CSS backup must have selective=false');
+
+  // 11F. post_finalize deferred replay
+  const chatPf = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: 'start' },
+    { is_user: false, mes: '```Delta\nUPSERT | NODE | 东湾省·旧港 | @东岛·[海路] 约5公里 | 低危 | 港 | 已探明\n```' }
+  ];
+  const dbPf = eng.rebuildDbFromChat(chatPf, { '2': [{ op: 'REMOVE', table: 'nodes', id: 'ND01', phase: 'post_finalize', reason: 'test' }] });
+  assert.strictEqual(Object.keys(dbPf.nodes).length, 0, 'post_finalize audit op must execute after finalizeDbAfterScan');
+
+  console.log('[OK] 11. Round 3 auditor hardening, NPC pipeline, radar cluster suppression, WB tail & post_finalize replay verified');
+}
+
+console.log('ALL V2.3.10 AUDIT FIX TESTS PASSED 100%!');

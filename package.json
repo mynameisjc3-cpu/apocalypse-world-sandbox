@@ -1,7 +1,7 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.2.3",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（V1.2.3 · Engine V2.3.4）——全栈逻辑校准、十列团队自愈、灰黑线军贸＋空间无痕闭环与 Fold 8 触控直填引擎",
+  "version": "1.2.9",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.2.9 · Engine V2.3.10）——全栈逻辑校准、十列团队自愈、灰黑线军贸＋空间无痕闭环与 Fold 8 触控直填引擎",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",

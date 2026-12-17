@@ -12,8 +12,9 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.ok(eng.DB_VERSION >= '2.3.4', 'Expected Engine V2.3.4+');
-assert.ok(/^Formal-V1\.2\.[3-9]-EngineV2\.3\.[4-9]$/.test(card.data.character_version), 'Expected Formal V1.2.3+ / Engine V2.3.4+');
+const { semverGte, cardVersionGte } = require('./_semver');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.4'), 'Expected Engine V2.3.4+');
+assert.ok(cardVersionGte(card.data.character_version, '1.2.3', '2.3.4'), 'Expected Formal V1.2.3+ / Engine V2.3.4+');
 
 // 1. Prompt consistency check: zero legacy "法规死路时由下属明确反对" in base_card.json or Floor 0 opener!
 assert.ok(!card.description.includes('时代法规/底账死路时由下属明确反对'), 'Legacy subordinate objection clause remained in root description');
@@ -67,7 +68,7 @@ const l1Text = eng.buildL1Index(db28);
 assert.ok(l1Text.includes('艾琳·莫里森(外部顾问·'), 'Eileen must be tagged 外部顾问 in L1');
 assert.ok(l1Text.includes('马库斯·万斯(直属骨干·'), 'Marcus must be tagged 直属骨干 in L1 via score/role');
 const ragBio = eng.retrieveAndAssemblePrompt(db28, { userQuery: '检查东北独立海洋生物科研团队的负压实验舱进度' });
-assert.ok(ragBio.includes('[人物] 索菲亚·莫雷蒂｜'), 'Canonicalized leader "索菲亚·莫雷蒂博士" must boost NPC "索菲亚·莫雷蒂" into L2!');
+assert.match(ragBio, /\[人物\] (?:\[P\d+\] )?索菲亚·莫雷蒂｜/, 'Canonicalized leader "索菲亚·莫雷蒂博士" must boost NPC "索菲亚·莫雷蒂" into L2!');
 console.log('[OK] 2. 10-col TEAM_CIV/TEAM_MIL parser, EQUIP category auto-upgrade & canonical leader L2 boost verified');
 
 // 3. Verify 4D Router precision across all 6 Floor 28 Action Cards
@@ -271,14 +272,13 @@ function runFrontendEdgeSim() {
 runFrontendEdgeSim();
 console.log('[OK] 4. Frontend late-DOM mount, 3x iframe reload disposal, trailing sys .mes, touch-tap dedupe & custom-text preservation verified 100%');
 
-// 5. Real Fold 8 28-Floor Metadata Self-Heal Verification (if pulled snapshot exists in scratch)
-const liveMetaPath = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/v231_audit_20261214_1341/latest_metadata.json';
-if (fs.existsSync(liveMetaPath)) {
+// 5. Optional Live Snapshot Metadata Self-Heal Verification (opt-in via env vars)
+const liveMetaPath = process.env.APOC_LIVE_META_F28_PATH || '';
+const floorsTxtPath = process.env.APOC_LIVE_FLOOR28_PATH || '';
+if (liveMetaPath && fs.existsSync(liveMetaPath)) {
   const meta = JSON.parse(fs.readFileSync(liveMetaPath, 'utf8'));
   const rawSavedDb = meta.apoc_v31_db;
-  // Simulate healing via scanLegacyFloor / finalizeDbAfterScan by passing through rebuildDbFromChat with Floor 28 text
-  const floorsTxtPath = 'C:/Users/MSIK/.gemini/antigravity/brain/bc9d2828-a49c-487f-b08f-1156ec0f8ae8/scratch/v231_audit_20261214_1341/latest_floors.txt';
-  if (rawSavedDb && fs.existsSync(floorsTxtPath)) {
+  if (rawSavedDb && floorsTxtPath && fs.existsSync(floorsTxtPath)) {
     const fl28 = fs.readFileSync(floorsTxtPath, 'utf8');
     const healed = eng.rebuildDbFromChat([
       { is_user: false, mes: 'opener' },
@@ -292,6 +292,10 @@ if (fs.existsSync(liveMetaPath)) {
       assert.ok(!String(tm.readiness || '').includes('｜'), `Mil team ${tm.name} still had shifted readiness: ${tm.readiness}`);
       assert.ok(tm.duty && tm.gear && tm.duty !== tm.gear, `Mil team ${tm.name} must separate duty and gear`);
     }
-    console.log('[OK] 5. Live Fold 8 Floor 28 snapshot replayed & verified 0 shifted team columns!');
+    console.log('[OK] 5. Live Floor 28 snapshot replayed & verified 0 shifted team columns!');
+  } else {
+    console.log('[SKIP] 5. Set APOC_LIVE_FLOOR28_PATH to verify optional Floor 28 snapshot');
   }
+} else {
+  console.log('[SKIP] 5. Set APOC_LIVE_META_F28_PATH to verify optional Floor 28 metadata snapshot');
 }

@@ -13,3 +13,14 @@ Thumbs.db
 *.log
 .env
 .env.*
+
+# Scratch, release bundles & live device snapshots
+*.zip
+*.png
+scratch/
+tmp/
+*.tmp
+settings_live.json
+deployed_*.json
+*_live.json
+*_before_*.json

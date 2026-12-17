@@ -12,8 +12,9 @@ const nodeSandbox = { module: { exports: {} }, console };
 vm.runInNewContext(engineCode, nodeSandbox);
 const eng = nodeSandbox.module.exports;
 
-assert.ok(/^2\.3\.[5-9]$/.test(eng.DB_VERSION), 'Expected Engine V2.3.5+');
-assert.ok(/^Formal-V1\.2\.[4-9]-EngineV2\.3\.[5-9]$/.test(card.data.character_version), 'Expected Formal-V1.2.4+');
+const { semverGte, cardVersionGte } = require('./_semver');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.5'), 'Expected Engine V2.3.5+');
+assert.ok(cardVersionGte(card.data.character_version, '1.2.4', '2.3.5'), 'Expected Formal-V1.2.4+');
 
 // 1. Test 13-col & 14-col NPC Delta where genderAge and heritage were split across two pipe columns
 {

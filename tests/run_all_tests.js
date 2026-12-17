@@ -10,13 +10,14 @@ const suites = [
   'test_cache_window_and_v235_fixes.js',
   'test_nsfw_v236_and_truncation_guard.js',
   'test_v237_vault_integrity_and_multi_anchor.js',
-  'test_v238_multi_anchor_dist_and_dedupe.js'
+  'test_v238_multi_anchor_dist_and_dedupe.js',
+  'test_v2310_audit_fixes.js'
 ];
 
-console.log('=== Running Apocalypse World V1.2.7 (Engine V2.3.8) Test Suites ===\n');
+console.log('=== Running Apocalypse World V1.2.9 (Engine V2.3.10) Test Suites ===\n');
 for (const file of suites) {
   console.log('>>> [' + file + ']');
   execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit' });
   console.log('');
 }
-console.log('=== ALL V1.2.7 / ENGINE V2.3.8 SUITES PASSED 100% ===');
+console.log('=== ALL V1.2.9 / ENGINE V2.3.10 SUITES PASSED 100% ===');

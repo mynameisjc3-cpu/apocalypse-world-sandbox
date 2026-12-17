@@ -455,10 +455,6 @@
     .section-title { font-size: 1em; }
     .tab { padding: 4px 8px; font-size: 11.2px; }
   }
-  @media (max-width: 480px) {
-    .step-nav, .main-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .tier-calc-box { grid-template-columns: 1fr; }
-  }
 </style>
 </head>
 <body>
@@ -570,7 +566,7 @@
           <button type="button" class="t-pill" onclick="pickWealth('口袋里只有几百元现金与一部手机（囊中羞涩/普通打工人）')">零元起步</button>
           <button type="button" class="t-pill" onclick="pickWealth('存款 $3万（普通工薪/白手起家）')">普通工薪</button>
           <button type="button" class="t-pill" onclick="pickWealth('流动资金 $80万＋自有房产与代步车')">中产</button>
-          <button type="button" class="t-pill" onclick="pickWealth('遗产/资金约 1亿RMB（含境内外账户与豪车）')">千万继承</button>
+          <button type="button" class="t-pill" onclick="pickWealth('遗产/资金约 1亿RMB（含境内外账户与豪车）')">亿元继承</button>
           <button type="button" class="t-pill" onclick="pickWealth('跨国控股财阀，可控资金 $3亿+ 与成熟法务团队')">跨国财阀</button>
         </div>
       </label>
@@ -811,12 +807,12 @@ function computeTimelineInfo(offsetDays, isBlind) {
   } else if (offsetDays <= 30) {
     phase = '黄金溃败与基础设施断绝期（D+1 ~ D+30）';
     worldState = '大都市彻底沦陷，高速沦为死车坟场；超市加油站已被洗劫，无人维护的火电电网、自来水、燃气与民用基站陆续断绝，残存军政安全区收缩宵禁。';
-    macroData = '货币彻底作废，进入以物易物求生期；普通感染体（E）主导尸潮，疾行体（E+~D-）与胀尸（D）开始现身。';
-    virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；收容人员须脱衣查伤＋48小时隔离过筛。';
+    macroData = '货币彻底作废，进入以物易物求生期；普通感染体（E）主导尸潮，D+7 起常见疾行体（E+~D-）、D+20 起偶现胀尸（D）。';
+    virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；收容人员须更衣查伤＋48小时隔离过筛。';
   } else {
     phase = '废土物资荒、入冬洗牌与五大势力割据期（D+31 以后）';
     worldState = '鲜食腐败、抗生素与燃油极度稀缺，2019年深秋与严冬正加速淘汰简陋营地；残存军政安全区、财阀科研方舟、武装掠夺者、跨区黑市商队与自治农庄/教团形成废土新格局。';
-    macroData = '工业母机、自产弹药、封闭农业、能源燃料与可靠净水决定生死与霸权；畸行体（D+~C-）已成常态，大死城深处偶现暴君级巨兽（C+~B-）。';
+    macroData = '工业母机、自产弹药、封闭农业、能源燃料与可靠净水决定生死与霸权；D+45~D+90 起现身畸行体（D+~C-），D+120+ 后大死城深处偶现暴君级巨兽（C+~B-）。';
     virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；48小时隔离检疫为各安全据点铁律。';
   }
   return { offsetDays, dateStr, relLabel, phase, worldState, macroData, virusStatus };
@@ -880,7 +876,7 @@ const FATES = [
   // ===== 🛡️ 漫威宇宙（10项 · 全系工程/法则/文明树）=====
   { id: 'stark', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '斯塔克·漫威尖端工程智慧', range: '科技总纲 C → 上限 SSS', intro: '托尼·斯塔克巅峰科研与工程大脑（漫威科技树总纲），远不止方舟与战甲，可随工业条件持续衍化漫威全系尖端科技。', effect: 'C~B 级：依托基础工坊与废料平替即可手搓初代冷核聚变方舟炉、高阶离线工程 AI（如贾维斯级智脑，名称语态由玩家自定）、外骨骼与垂直起降战机；A~S 级：全防爆飞行战甲、反重力推进、新元素合成、自动化钢铁军团与轨道卫星网整机快速列装；SS~SSS 级：纳米重构战甲、能量护盾与战略级空天平台（仅超大型巨构与顶阶纳米/跨界合金需大宗底账与关键前驱体支撑）。' },
   { id: 'magneto', univ: 'marvel', univLabel: '漫威', startRank: 'D', cap: 'UR', tier: 't-ur', name: '欧米茄电磁权能（四大基本力·电磁篇）', range: '起步 D → 上限 UR', intro: '执掌宇宙四大基本力之电磁相互作用的欧米茄权能，从操弄金属一路通往电子云与分子键级微观主宰。', effect: 'D~C 级：金属精控、监控屏蔽与电磁感应；B~A 级：偏转弹幕、EMP 电子压制、轨道加速投射与废墟速构工事；S~SS 级：生物电流微操、可控磁约束聚变辅助与城市级电磁护盾；SSS~UR 级：分子键/电子云级电磁重构与行星级磁极权能（高负荷极耗精神）。' },
-  { id: 'vibranium', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'S', tier: 't-s', name: '瓦坎达文明传承（心形草＋振金科技树）', range: '起步 C → 上限 S', intro: '心形草赐予的超凡体魄，叠加完整瓦坎达振金冶金、舒睿式尖端工程与医疗科技体系。', effect: 'C~B 级：心形草超凡体魄、夜视抗毒与基础声波/全息金珠通讯；A~S 级：振金动能吸收战衣、声波武装、医疗修复珠、能量护盾与悬浮飞行器架构（写实地球无原生振金矿脉，前期以高阶合成吸能合金过渡，真振金原材须借外挂系统高阶暗线或跨界前驱体机缘获取）。' },
+  { id: 'vibranium', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'S', tier: 't-s', name: '瓦坎达文明传承（心形草＋振金科技树）', range: '起步 C → 上限 S', intro: '心形草赐予的超凡体魄，叠加完整瓦坎达振金冶金、苏睿式尖端工程与医疗科技体系。', effect: 'C~B 级：心形草超凡体魄、夜视抗毒与基础声波/全息金珠通讯；A~S 级：振金动能吸收战衣、声波武装、医疗修复珠、能量护盾与悬浮飞行器架构（写实地球无原生振金矿脉，前期以高阶合成吸能合金过渡，真振金原材须借外挂系统高阶暗线或跨界前驱体机缘获取）。' },
   { id: 'doom', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '毁灭博士·科技与秘术双修总纲', range: '双修总纲 C → 上限 SSS', intro: '维克托·冯·杜姆式的铁血统御与魔导工业巅峰融合：左手顶尖动力军工，右手古老维度秘术。', effect: 'C~B 级：重型秘术赋能外骨骼、精神护盾与自动化毁灭哨兵整机成型；A~S 级：魔导聚变动力甲、能量吸收力场、维度侦察与全自动机械军团；SS~SSS 级：高阶时空/维度秘术与复合魔导要塞体系（兼融工程材料平替与符文铭刻，仅顶阶要塞受大宗底账与精神负荷约束）。' },
   { id: 'reed', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'UR', tier: 't-ur', name: '里德·理查兹·多元维度基础科学智慧', range: '理论总纲 C → 上限 UR', intro: '漫威第一理论物理与跨维科学家大脑，专注底层材料学、维度空间与分子级基因重构。', effect: 'C~B 级：不稳定分子自适应材料、高密能源电池与快速生物医药攻关；A~S 级：空间折叠仓储舱、反重力推进与基因级抗病毒血清；SS~UR 级：负区反物质能源、跨维门扉与维度级战略造物（可凭高维理论降维简化实验装置，顶阶跨维造物依托成型实验室与核心前驱体推进）。' },
   { id: 'sorcerer', univ: 'marvel', univLabel: '漫威', startRank: 'D', cap: 'SSS', tier: 't-sss', name: '至尊法师·维山帝秘术体系', range: '起步 D → 上限 SSS', intro: '卡玛泰姬正统维山帝全卷传承：悬戒空间门、镜像维度、秘术炼器与防护结界完整法系。', effect: 'D~C 级：基础法盾、能量兵刃与短距悬戒传送；B~S 级：跨洲空间门、镜像维度避难、灵魂出窍侦察与秘术法器炼制；SS~SSS 级：大范围要塞结界封锁与高阶时空秘法（重精神负荷，忌触黑魔法）。' },
@@ -893,7 +889,7 @@ const FATES = [
   { id: 'saiyan', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'UR', tier: 't-ur', name: '赛亚人纯粹战斗血脉', range: '起步 D → 上限 UR', intro: '宇宙战斗民族天生血统与高密度基因体魄，具备无上限肉身潜质、越战越强的战斗本能与濒死痊愈战力大跃升（Zenkai）。', effect: 'D~C 级：先天高密度骨骼肌肉、野兽级白刃战斗直觉与强横抗击打体魄；B~A 级：重伤濒死痊愈后战力大幅跃升（Zenkai）、本能高能能量宣泄与高速冲刺飞行；S~UR 级：随体内 S 细胞积累与战意临界觉醒，逐阶突破超级赛亚人诸阶变身（纯正血统天赋与日常饭量无关，亦不等同于后天习得的地球控气感知或异星瞬间移动；高阶变身受肉身与体能负荷约束）。' },
   { id: 'capsule', univ: 'db', univLabel: '龙珠', startRank: 'E', cap: 'SS', tier: 't-ss', name: '布尔玛·万能胶囊与龙珠黑科技智慧', range: '科技总纲 E → 上限 SS', intro: '布里夫父女级巅峰空间压缩与全能工程大脑，涵盖万能胶囊、重力室、探测仪与反重力飞船全系黑科技。', effect: '初阶：依托基础工坊即可手搓质量空间压缩胶囊（封装载具/模块建筑）与生命探测仪；中高阶：多倍重力室、高密清洁能源与反重力飞行器整机成型；顶阶：高阶生物机电与时空装置工程（掌握空间微缩底层原理，可自主合成封装介质高效成产）。' },
   { id: 'ui', univ: 'db', univLabel: '龙珠', startRank: 'C', cap: 'UR', tier: 't-ur', name: '自在极意功·无我武道极境', range: '起步 C → 上限 UR', intro: '凌驾众神的无我武道极境，身体无需经大脑思考即可对一切袭击作出本能完美闪避与反击。', effect: 'C~B 级：危急直觉与本能自避；A~SS 级：步入银瞳「兆」境无死角反击；SSS~UR 级：银焰加身达神域攻防。代价：极度依赖绝对冷静心境，情绪波动即溃散且巨耗精力。' },
-  { id: 'timechamber', univ: 'db', univLabel: '龙珠', startRank: 'E', cap: 'SSS', tier: 't-sss', name: '精神时光屋·独立时空修炼门扉', range: '时空修炼场（上限 SSS）', intro: '可于隐蔽空室开启通往纯白异空间的独立修炼与科研门扉，内外存在巨大时间流速差。', effect: '初始每日限入外界 1 小时（内部约 12~24 小时），内设恒温维生、可控多倍重力与科研工作区，随段位可逐步微调环境；禁入大型活物群，长居须防精神孤寂。' },
+  { id: 'timechamber', univ: 'db', univLabel: '龙珠', startRank: 'E', cap: 'SSS', tier: 't-sss', name: '精神时光屋·独立时空修炼门扉', range: '时空修炼场 E → 上限 SSS', intro: '可于隐蔽空室开启通往纯白异空间的独立修炼与科研门扉，内外存在巨大时间流速差。', effect: '初始每日限入外界 1 小时（内部约 12~24 小时），内设恒温维生、可控多倍重力与科研工作区，随段位可逐步微调环境；禁入大型活物群，长居须防精神孤寂。' },
   { id: 'android_core', univ: 'db', univLabel: '龙珠', startRank: 'C', cap: 'SS', tier: 't-ss', name: '盖洛博士·人造人永动生物机电学', range: '起步 C → 上限 SS', intro: '自身融合细胞级生物强化与隐蔽微缩永动能源炉（17/18号同源路线），并掌握高阶生物机电与能量护盾工程学。', effect: '永动能源炉令体能与高能光束输出永不枯竭、免疫疲劳窒息，且无常规生物「气」反应故无法被气息感知或生命探测锁定；高阶可结合工坊研发球形能量护盾与精密生物机电构造（躯体受重创仍须精密维护）。' },
   { id: 'namek_regen', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'S', tier: 't-s', name: '那美克星龙族血脉与超速再生', range: '起步 D → 上限 S', intro: '那美克星战士的超凡细胞再生、低耗维生体质与龙族疗愈潜能。', effect: '只要头颅核心未被毁灭，即可消耗体力与水分瞬间再生断肢重伤，平日仅靠洁净饮水可极长时间维生；高阶可觉醒定向外伤疗愈与精妙气息同化（大规模再生极耗体能）。' },
   { id: 'kame_kai', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'SS', tier: 't-ss', name: '龟仙流与界王星「气」武道体系', range: '起步 D → 上限 SS', intro: '龙珠宇宙正统后天可习得的「气（Ki）」控制与武道传承，无任何血脉门槛，凭技艺苦修与控气悟性步步登天。', effect: 'D~C 级：生命能量「气」的感知/敛息、体魄打磨、龟派气功与太阳拳；B~A 级：精细控气舞空术、多倍重力修行与界王拳短时战力倍增；S~SS 级：高倍界王拳瞬时开关与元气凝聚（超负荷倍增会带来真实肌肉反噬）。' },
@@ -1013,17 +1009,29 @@ function pickQuickTime(days) {
 function onRebirthModeChange() {
   renderEraCard(); updatePreview();
 }
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 function getRegionHint(loc) {
   const s = (loc || '').trim();
   if (!s) return '全球大世界：按你填写的国家/城市动态加载当地 2018-2019 真实社会民生、应急警报体系（WEA/J-Alert/EU-Alert/短信微信）、治安枪法与物资分布。';
-  if (/美|西雅图|纽约|洛杉矶|明尼|德州|加州|芝加哥|华盛顿|USA|US/i.test(s)) return '🇺🇸 北美社会生态：汽车通勤郊区与高密都市并存，仓储五金与户外猎具店普及；应急警报走 WEA 强制蜂鸣弹窗与 EAS 广播，枪械受联邦＋州法及居留身份（18 U.S.C. § 922）规管。';
-  if (/中国|北京|上海|深圳|广州|成都|杭州|重庆|武汉|西安|南京|大陆/i.test(s)) return '🇨🇳 中国大陆社会生态：移动支付、外卖电商物流与城轨高铁极度发达，基层社区组织力强；应急通知走运营商短信、微信群与社区广播，实行最严枪爆管制，民用五金建材与粮油商超体系完备。';
-  if (/香港|中环|HK/i.test(s)) return '🇭🇰 香港都市生态：超高密度立体住宅与海港航运并存，高度依赖二次加压供水与外部生鲜输入；离岸交通与游艇码头密集，爆发期垂直楼宇与窄街逃生压力极高。';
-  if (/新加坡|SG/i.test(s)) return '🇸🇬 新加坡社会生态：治安法治严明、医疗航运发达，但淡水与粮蔬高度依赖外部输入，一旦海空封航断链，基础生存物资竞争会迅速升温。';
-  if (/瑞士|苏黎世|日内瓦|德|法|欧|伦敦|英/i.test(s)) return '🇪🇺 欧陆/瑞士社会生态：老城建筑坚固、铁路网绵密，瑞士/德国等地配完备城镇民防掩体与警笛；应急警报走 EU-Alert / Cell Broadcast，英德法枪法严苛而瑞士/捷克靶场狩猎较宽容。';
-  if (/日|东京|大阪|京都|北海道/i.test(s)) return '🇯🇵 日本社会生态：轨道交通极度密集、便利店与药妆店星罗棋布，普通家庭防灾应急储备意识全球顶尖；危机警报走 J-Alert 瞬时蜂鸣与街头防灾广播，《枪刀法》极严。';
-  if (/迪拜|阿联酋|中东|沙特/i.test(s)) return '🇦🇪 中东都市生态：现代交通与免税商贸便捷，但酷暑干旱气候下城市运转高度依赖电网空调与海水淡化厂，断电断水后的户外维生门槛极高。';
-  return '属地动态推演：将按「' + s + '」当地 2018-2019 真实社会民生、应急警报渠道、法治枪械与物资生态动态裁决。';
+  if (/香港|中环|九龙|新界/.test(s) || /\bHK\b|\bHong\s*Kong\b/i.test(s)) return '🇭🇰 香港都市生态：超高密度立体住宅与海港航运并存，高度依赖二次加压供水与外部生鲜输入；离岸交通与游艇码头密集，爆发期垂直楼宇与窄街逃生压力极高。';
+  if (/澳门/.test(s) || /\bMaca[uo]\b/i.test(s)) return '🇲🇴 澳门都市生态：陆域紧凑、高层社区与文旅口岸密集，淡水、电力与生鲜高度依赖外部输送；爆发期窄街疏散与跨口岸通道管控压力极高。';
+  if (/台湾|台北|高雄|台中|台南|新北/.test(s) || /\bTaiwan\b/i.test(s)) return '🏙️ 台湾都市生态：都市轨道交通与便利店密度高，防震防台应急体系成熟；警报走灾防告警细胞广播（PWS），岛内能源与部分粮油依赖海运输入，枪械管制严格。';
+  if (/中国|北京|上海|深圳|广州|成都|杭州|重庆|武汉|西安|南京|大陆/.test(s)) return '🇨🇳 中国大陆社会生态：移动支付、外卖电商物流与城轨高铁极度发达，基层社区组织力强；应急通知走运营商短信、微信群与社区广播，实行最严枪爆管制，民用五金建材与粮油商超体系完备。';
+  if (/美国|美东|美西|纽约|洛杉矶|旧金山|西雅图|芝加哥|德州|加州|华盛顿|波士顿|迈阿密|达拉斯|休斯顿/.test(s) || /\b(?:USA|US)\b|\bUnited\s+States\b/i.test(s)) return '🇺🇸 北美社会生态：汽车通勤郊区与高密都市并存，仓储五金与户外猎具店普及；应急警报走 WEA 强制蜂鸣弹窗与 EAS 广播，枪械受联邦＋州法及居留身份（18 U.S.C. § 922）规管。';
+  if (/新加坡/.test(s) || /\bSG\b|\bSingapore\b/i.test(s)) return '🇸🇬 新加坡社会生态：治安法治严明、医疗航运发达，但淡水与粮蔬高度依赖外部输入，一旦海空封航断链，基础生存物资竞争会迅速升温。';
+  if (/瑞士|苏黎世|日内瓦|德国|法国|英国|欧洲|伦敦|巴黎|柏林|慕尼黑|罗马|马德里|阿姆斯特丹|瑞典|挪威|意大利|西班牙|波兰|荷兰/.test(s) || /\bUK\b/i.test(s) || /\b(?:DE|FR)\b/.test(s)) return '🇪🇺 欧陆/瑞士社会生态：老城建筑坚固、铁路网绵密，瑞士/德国等地配完备城镇民防掩体与警笛；应急警报走 EU-Alert / Cell Broadcast，英德法枪法严苛而瑞士/捷克靶场狩猎较宽容。';
+  if (/日本|东京|大阪|京都|横滨|札幌|福冈|名古屋|北海道/.test(s) || /\bJP\b|\bJapan\b/i.test(s)) return '🇯🇵 日本社会生态：轨道交通极度密集、便利店与药妆店星罗棋布，普通家庭防灾应急储备意识全球顶尖；危机警报走 J-Alert 瞬时蜂鸣与街头防灾广播，《枪刀法》极严。';
+  if (/澳大利亚|澳洲|悉尼|墨尔本|布里斯班|珀斯|新西兰|奥克兰|惠灵顿/.test(s) || /\b(?:NZ|Australia)\b|\bNew\s+Zealand\b/i.test(s) || /\bAU\b/.test(s)) return '🇦🇺 澳新社会生态：地广人稀、低密独栋郊区与沿海中心城市并存，农牧能源自给基础好但跨城补给线漫长；应急警报走 Emergency Alert 短信与广播，民间控枪严格。';
+  if (/韩国|首尔|釜山|仁川|济州/.test(s) || /\b(?:KR|Korea|Seoul|Busan)\b/i.test(s)) return '🇰🇷 韩国都市生态：高密公寓社区与地铁网络发达、便利店密集，本土防灾民防警报（CBS 应急短信与防空警笛）普及率高；民间枪械管制极严。';
+  if (/迪拜|阿联酋|中东|沙特/.test(s)) return '🇦🇪 中东都市生态：现代交通与免税商贸便捷，但酷暑干旱气候下城市运转高度依赖电网空调与海水淡化厂，断电断水后的户外维生门槛极高。';
+  return '属地动态推演：将按「' + escHtml(s) + '」当地 2018-2019 真实社会民生、应急警报渠道、法治枪械与物资生态动态裁决。';
 }
 function pickRegion(loc) {
   const el = document.getElementById('pLocation');
@@ -1086,8 +1094,16 @@ function computeTierRecommendation() {
 
 function toggleFateLimit() {
   fateLimit = fateLimit === 3 ? 99 : 3;
+  let trimmed = 0;
+  if (fateLimit === 3 && selFate.size > 3) {
+    const keep = [...selFate].slice(0, 3);
+    trimmed = selFate.size - 3;
+    selFate.clear();
+    keep.forEach(id => selFate.add(id));
+  }
   document.getElementById('fateLimitBtn').textContent = fateLimit === 3 ? '上限：3项（切无上限）' : '上限：无上限（切回3项）';
   renderFates(); updatePreview();
+  if (trimmed > 0) showToast(`⚠️ 已切回 3 项上限，自动保留前 3 项命运（移除 ${trimmed} 项）`);
 }
 function setPowerTab(tab, btn) { activePowerTab = tab; document.querySelectorAll('#powerTabs .tab').forEach(el => el.classList.remove('active')); if (btn) btn.classList.add('active'); renderAbilities(); }
 function setPowerTier(tier, btn) { activePowerTier = tier; document.querySelectorAll('#powerTierPills .t-pill').forEach(el => el.classList.remove('active')); if (btn) btn.classList.add('active'); renderAbilities(); }
@@ -1180,12 +1196,20 @@ function loadDraft() {
   try {
     const raw = localStorage.getItem(DRAFT_KEY) || localStorage.getItem(DRAFT_KEY_PREV_V1) || localStorage.getItem(LEGACY_DRAFT_KEY); if (!raw) return;
     const data = JSON.parse(raw);
-    if (data && data.fields) FIELD_IDS.forEach(id => { const el = document.getElementById(id); if (el && typeof data.fields[id] === 'string') el.value = data.fields[id]; });
+    if (!data || typeof data !== 'object') return;
+    if (data.fields) FIELD_IDS.forEach(id => { const el = document.getElementById(id); if (el && typeof data.fields[id] === 'string') el.value = data.fields[id]; });
     if (data.fateLimit === 99) { fateLimit = 99; document.getElementById('fateLimitBtn').textContent = '上限：无上限（切回3项）'; }
-    const cv = parseInt(document.getElementById('customOffsetDays').value, 10); if (!isNaN(cv)) currentOffsetDays = cv;
+    const cvEl = document.getElementById('customOffsetDays');
+    const cv = parseInt(cvEl ? cvEl.value : '', 10);
+    if (!isNaN(cv)) {
+      currentOffsetDays = Math.max(-3650, Math.min(1825, cv));
+      if (cvEl) cvEl.value = String(currentOffsetDays);
+      const sel = document.getElementById('timeOffsetSelect');
+      if (sel && sel.options) sel.value = [...sel.options].some(o => o.value === String(currentOffsetDays)) ? String(currentOffsetDays) : 'custom';
+    }
     if (Array.isArray(data.powers)) data.powers.forEach(id => { if (POWERS.some(x => x.id === id)) selPowers.add(id); });
     if (Array.isArray(data.systems)) data.systems.forEach(id => { if (SYSTEMS.some(x => x.id === id)) selSystems.add(id); });
-    if (Array.isArray(data.fates)) data.fates.forEach(id => { if (FATES.some(x => x.id === id)) selFate.add(id); });
+    if (Array.isArray(data.fates)) data.fates.forEach(id => { if (selFate.size < fateLimit && FATES.some(x => x.id === id)) selFate.add(id); });
     const ds = document.getElementById('draftStatus'); if (ds) ds.textContent = '💾 已恢复上次草稿';
   } catch (e) {}
 }
@@ -1201,7 +1225,14 @@ function clearAll() {
   currentOffsetDays = -365; fateLimit = 3;
   document.getElementById('fateLimitBtn').textContent = '上限：3项（切无上限）';
   selPowers.clear(); selSystems.clear(); selFate.clear();
-  try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  activePowerTab = 'all'; activePowerTier = 'ALL';
+  activeFateTab = 'all'; activeFateTier = 'ALL';
+  ['#powerTabs .tab', '#powerTierPills .t-pill', '#fateTabs .tab', '#fateTierPills .t-pill'].forEach(sel => {
+    document.querySelectorAll(sel).forEach((el, idx) => el.classList.toggle('active', idx === 0));
+  });
+  const mainBtns = document.querySelectorAll('#loadoutMainTabs .main-tab');
+  setMainTab('powers', mainBtns[0] || null);
+  [DRAFT_KEY, DRAFT_KEY_PREV_V1, LEGACY_DRAFT_KEY].forEach(k => { try { localStorage.removeItem(k); } catch (e) {} });
   const ds = document.getElementById('draftStatus'); if (ds) ds.textContent = '🧹 草稿已清空';
   renderEraCard(); renderAbilities(); renderFates(); updatePreview(true);
   showToast('🧹 已清空全部档案与本地草稿');
@@ -1222,11 +1253,12 @@ function updatePreview(skipSave) {
   document.getElementById('computedTierText').textContent = tierRec.finalLabel;
   document.getElementById('computedTierReason').textContent = tierRec.reason;
 
+  const relFlat = info.relLabel.replace(/（([^（）]+)）/g, ' / $1');
   document.getElementById('summaryStrip').innerHTML = [
-    `<span class="sum-item ok">📅 ${info.dateStr}（${info.relLabel}）</span>`,
-    v('pLocation') ? `<span class="sum-item ok">📍 ${v('pLocation')}</span>` : `<span class="sum-item warn">📍 未填开局地点（建议在 STEP 1 填写）</span>`,
-    v('pName') ? `<span class="sum-item ok">👤 ${v('pName')}${v('pAge') ? ' · ' + v('pAge') : ''}${v('pGender') ? ' · ' + v('pGender') : ''}</span>` : `<span class="sum-item warn">👤 未填姓名（可在 STEP 2 填写）</span>`,
-    `<span class="sum-item ok">⚔️ ${tierRec.finalLabel}</span>`,
+    `<span class="sum-item ok">📅 ${info.dateStr}（${relFlat}）</span>`,
+    v('pLocation') ? `<span class="sum-item ok">📍 ${escHtml(v('pLocation'))}</span>` : `<span class="sum-item warn">📍 未填开局地点（建议在 STEP 1 填写）</span>`,
+    v('pName') ? `<span class="sum-item ok">👤 ${escHtml(v('pName'))}${v('pAge') ? ' · ' + escHtml(v('pAge')) : ''}${v('pGender') ? ' · ' + escHtml(v('pGender')) : ''}</span>` : `<span class="sum-item warn">👤 未填姓名（可在 STEP 2 填写）</span>`,
+    `<span class="sum-item ok">⚔️ ${escHtml(tierRec.finalLabel)}</span>`,
     `<span class="sum-item">✨ ${pList.length} 能力 · ${sList.length} 系统 · ${fList.length} 命运</span>`
   ].join('');
 
@@ -1234,8 +1266,8 @@ function updatePreview(skipSave) {
   txt += `【世界观与时间轴载入】\n`;
   txt += `当前灾变模式：纯丧尸末日（P-0α两周播撒 → D+0锁死P-0β纯体液传播）\n`;
   txt += `战力评级体系：E → D → C → B → A → S → SS → SSS → UR\n`;
+  txt += `开局时间锚点：${info.dateStr}${v('pTimeNote') ? ' · ' + v('pTimeNote') : ''}（${relFlat}）\n`;
   txt += `全球爆发基准日（D+0）：2019年8月18日（星期日）｜P-0α冻土破土日：2019年8月4日（D-14）\n`;
-  txt += `开局时间锚点：${info.dateStr}${v('pTimeNote') ? ' · ' + v('pTimeNote') : ''}（${info.relLabel}）\n`;
   txt += `对应阶段数据：${info.phase}\n`;
   txt += `当前世界状态：${info.worldState}\n`;
   txt += `时代与社会背景：${info.macroData}\n`;
@@ -1292,39 +1324,58 @@ function updatePreview(skipSave) {
 }
 
 function showToast(msg) { const t = document.getElementById('toast'); t.textContent = msg; clearTimeout(window._t); window._t = setTimeout(() => t.textContent = '', 3500); }
-function selectPreview() { const el = document.getElementById('preview'); el.focus(); el.select(); try { el.setSelectionRange(0, 99999); } catch(e) {} showToast('🔍 已全选，可直接复制'); }
+function selectPreview() { const el = document.getElementById('preview'); el.focus(); el.select(); try { el.setSelectionRange(0, el.value.length); } catch(e) {} showToast('🔍 已全选，可直接复制'); }
 function tryFillParentSendTextarea(text) {
-  try {
-    const hostWin = (window.parent && window.parent !== window) ? window.parent : null;
-    const ta = hostWin && hostWin.document ? hostWin.document.querySelector('#send_textarea') : null;
-    if (!ta) return false;
-    const proto = hostWin.HTMLTextAreaElement && hostWin.HTMLTextAreaElement.prototype;
-    const setter = proto && Object.getOwnPropertyDescriptor(proto, 'value') ? Object.getOwnPropertyDescriptor(proto, 'value').set : null;
-    if (typeof setter === 'function') setter.call(ta, text);
-    else ta.value = text;
-    if (typeof hostWin.$ === 'function') { try { hostWin.$(ta).val(text); } catch (_) {} }
-    ta.dispatchEvent(new hostWin.Event('input', { bubbles: true }));
-    ta.dispatchEvent(new hostWin.Event('change', { bubbles: true }));
-    return true;
-  } catch (e) {
-    return false;
+  const candidates = [];
+  try { if (window.parent && window.parent !== window) candidates.push(window.parent); } catch (e) {}
+  try { if (window.top && window.top !== window && !candidates.includes(window.top)) candidates.push(window.top); } catch (e) {}
+  for (const hostWin of candidates) {
+    try {
+      const ta = hostWin && hostWin.document ? hostWin.document.querySelector('#send_textarea') : null;
+      if (!ta) continue;
+      const proto = hostWin.HTMLTextAreaElement && hostWin.HTMLTextAreaElement.prototype;
+      const desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+      if (desc && typeof desc.set === 'function') desc.set.call(ta, text);
+      else ta.value = text;
+      if (typeof hostWin.$ === 'function') { try { hostWin.$(ta).val(text); } catch (_) {} }
+      const Evt = hostWin.Event || Event;
+      ta.dispatchEvent(new Evt('input', { bubbles: true }));
+      ta.dispatchEvent(new Evt('change', { bubbles: true }));
+      return true;
+    } catch (e) {}
   }
+  return false;
 }
 function copyDossier() {
   const text = document.getElementById('preview').value;
+  if (!window.isSecureContext || !navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {
+    const copied = fallbackCopy(true);
+    const filled = tryFillParentSendTextarea(text);
+    if (filled) {
+      showToast(copied ? '✅ 生存档案已直填酒馆输入框并同步复制，直接点击发送即可开局！' : '✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
+    } else {
+      showToast(copied ? '✅ 生存档案已复制！请粘贴发送开局' : '⚠️ 浏览器限制自动复制，已为你全选文本，请手动复制');
+    }
+    return;
+  }
   const filled = tryFillParentSendTextarea(text);
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => showToast(filled ? '✅ 生存档案已直填酒馆输入框并同步复制，直接点击发送即可开局！' : '✅ 生存档案已复制！粘贴到酒馆底部输入框发送即可开局')).catch(() => {
-      if (filled) showToast('✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
-      else fallbackCopy();
-    });
-  } else if (filled) {
-    showToast('✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
-  } else fallbackCopy();
+  navigator.clipboard.writeText(text).then(() => {
+    showToast(filled ? '✅ 生存档案已直填酒馆输入框并同步复制，直接点击发送即可开局！' : '✅ 生存档案已复制！粘贴到酒馆底部输入框发送即可开局');
+  }).catch(() => {
+    const copied = fallbackCopy(true);
+    if (filled) {
+      showToast(copied ? '✅ 生存档案已直填酒馆输入框并同步复制，直接点击发送即可开局！' : '✅ 生存档案已直填酒馆底部输入框，直接点击发送即可开局！');
+    } else {
+      showToast(copied ? '✅ 生存档案已复制！请粘贴发送开局' : '⚠️ 浏览器限制自动复制，已为你全选文本，请手动复制');
+    }
+  });
 }
-function fallbackCopy() {
-  const el = document.getElementById('preview'); el.focus(); el.select(); try { el.setSelectionRange(0, 99999); } catch(e) {}
-  try { showToast(document.execCommand('copy') ? '✅ 生存档案已复制！请粘贴发送开局' : '⚠️ 请手动复制上方已全选的文本'); } catch (e) { showToast('⚠️ 浏览器限制自动复制，已为你全选文本，请手动复制'); }
+function fallbackCopy(silent) {
+  const el = document.getElementById('preview'); el.focus(); el.select(); try { el.setSelectionRange(0, el.value.length); } catch(e) {}
+  let copied = false;
+  try { copied = Boolean(document.execCommand('copy')); } catch (e) { copied = false; }
+  if (!silent) showToast(copied ? '✅ 生存档案已复制！请粘贴发送开局' : '⚠️ 浏览器限制自动复制，已为你全选文本，请手动复制');
+  return copied;
 }
 
 const THEME_KEY = 'apoc_zombie_theme_fold8';
