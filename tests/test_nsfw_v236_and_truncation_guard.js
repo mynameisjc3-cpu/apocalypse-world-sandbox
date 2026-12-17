@@ -23,7 +23,7 @@ assert.ok(cardVersionGte(card.data.character_version, '1.2.5', '2.3.6'), 'Expect
   assert.ok(wb32, 'Worldbook #32 must exist');
   assert.strictEqual(wb32.constant, false, '#32 must remain selective (never constant)');
   assert.strictEqual(wb32.extensions.position, 4, '#32 must remain @Depth injection');
-  assert.strictEqual(wb32.extensions.depth, 2, '#32 must remain at depth 2');
+  assert.strictEqual(wb32.extensions.depth, 1, '#32 must sit at depth 1 for G4 implicit prefix caching');
 
   const c = wb32.content;
   assert.ok(c.includes('破除「酸·涨·麻·烫」四字套话复读'), '#32 must enforce anti-cliché sensory diversity rule');

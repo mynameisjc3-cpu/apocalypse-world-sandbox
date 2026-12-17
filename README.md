@@ -1,4 +1,4 @@
-# 末日大世界 · Apocalypse World（Formal V1.2.9 · Engine V2.3.10）
+# 末日大世界 · Apocalypse World（Formal V1.2.10 · Engine V2.3.11）
 
 一张真正从零生长的 **SillyTavern 高自由度写实丧尸末日沙盒角色卡**。
 
@@ -61,8 +61,8 @@
 4. **推荐模型与参数设置（以 Gemini 系列为例）**
    - **最大上下文（Context Size）**：开启解锁最大上下文（`max_context_unlocked = true`），拉到 `900,000` tokens（由卡内脚本自动按 **18~30 轮**、即 `36~60` 条消息的 Golden Tier 分段控窗，每 `12` 轮 / `STEP_JUMP_MSGS = 24` 条消息滑窗一次并永久保留第 1 楼开局档案，稳定吃满缓存折扣）。
    - **单次回复长度（Max Response Tokens）**：建议 `32,768` tokens，保证长篇正文与底部状态栏完整闭合。
-   - **世界书扫描深度**：设为 **`世界书扫描深度 = 1`**（`world_info_depth = 1`），仅扫描当轮路由种子与最新消息，避免误触发历史楼层并保持隐式缓存前缀稳定。
-   - **思考与采样**：思考强度（Reasoning Effort）支持 `low / medium / high / xhigh`（建议 `medium`，内置桥接会自动同步 SillyTavern 下拉档位），温度 `0.9`，`Top P = 0.95`。
+   - **世界书扫描深度**：设为 **`世界书扫描深度 = 1`**（`world_info_depth = 1`），仅扫描当轮路由种子与最新消息；26 个选择性微模块统一部署于 `@Depth 1` 并配合 `strip-old-panels` `minDepth = 1` 与 `@Depth 1` 紧凑热态续接块，最大化 Gemini 4 隐式前缀缓存命中率。
+   - **思考与采样**：思考强度（Reasoning Effort）支持 `low / medium / high / xhigh`（建议 `medium`，内置桥接会自动同步 SillyTavern 下拉档位；**注意**：因 Gemini 4 将 `thinking_config` 序列化在前缀首位，连续游玩期间建议锁定一档，避免中途切换触发单轮冷缓存重建），温度 `0.9`，`Top P = 0.95`。
    - **Custom（OpenAI 兼容）端点配置（Gemini 官方兼容接口）**：
      - 接口来源选 `Custom (OpenAI-compatible)`，URL 填写：`https://generativelanguage.googleapis.com/v1beta/openai`
      - 提示词后处理：`custom_prompt_post_processing = semi`

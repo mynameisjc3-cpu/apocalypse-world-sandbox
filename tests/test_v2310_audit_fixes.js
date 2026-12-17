@@ -12,9 +12,9 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.9');
-assert.strictEqual(eng.DB_VERSION, '2.3.10');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.10') && cardVersionGte(card.data.character_version, '1.2.9', '2.3.10'));
+assert.strictEqual(pkg.version, '1.2.10');
+assert.strictEqual(eng.DB_VERSION, '2.3.11');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.11') && cardVersionGte(card.data.character_version, '1.2.10', '2.3.11'));
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -32,7 +32,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.9/V2.3.10 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.2.10/V2.3.11 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -420,4 +420,100 @@ console.log('[OK] 1. V1.2.9/V2.3.10 build metadata, CCv3 parity, 35 WB ignore_bu
   console.log('[OK] 11. Round 3 auditor hardening, NPC pipeline, radar cluster suppression, WB tail & post_finalize replay verified');
 }
 
-console.log('ALL V2.3.10 AUDIT FIX TESTS PASSED 100%!');
+// 12. V2.3.11 5-Way Quality & G4 Cache Audit Fixes (Config D, NSFW sub-vault, SpeechGuide, L2 tail reserve, Router skips, JSONL header, Regex/CSS)
+{
+  // 12A. Config D: strip-old-panels minDepth=1 & UID 07..32 depth=1 + buildPrevTurnHotContinuity
+  const stripRx = (card.data.extensions.regex_scripts || []).find(r => r.id === 'apoc-world-strip-old-panels-20261204');
+  assert.strictEqual(stripRx.minDepth, 1, 'strip-old-panels must use minDepth=1 for Config D G4 caching');
+  for (const e of card.data.character_book.entries.filter(x => x.id >= 7 && x.id <= 32)) {
+    assert.strictEqual(e.extensions.depth, 1, `WB #${e.id} must sit at depth=1`);
+  }
+  const samplePrevAi = '<div class="apoc-bar">2019.09.01 20:00｜D+14｜青岩港</div>\n<details class="apoc-self"><summary>s</summary>\n- **生理与衣着**：精神饱满｜深蓝风衣\n- **当前阶段目标**：核查灯塔发电机\n</details>\n<details class="apoc-npcs"><summary>n</summary>\n- **苏清辞**（女·28｜华裔｜主官｜D）\n</details>\n<div class="apoc-undercurrent"><b>【世界暗流】</b>海峡北侧出现不明闪烁信号灯，疑似外域货船试探靠近。</div>';
+  const hot = eng.buildPrevTurnHotContinuity(samplePrevAi);
+  assert.ok(hot.includes('青岩港') && hot.includes('深蓝风衣') && hot.includes('苏清辞'), 'Hot continuity block must preserve compact clock, attire, and roster');
+
+  // 12B. NSFW P0-1 & P0-2: apoc-npcs must NOT clobber 不变 slots; stage keeps originStage + sceneCount; traits accumulate & deduplicate
+  const dbNs = eng.createEmptyDb();
+  dbNs._lastFloorDate = '2018.09.10';
+  eng.applyDeltaBlock(dbNs, 'UPSERT | NPC | 沈疏影 | 女·26 | 研究员 | 研究所 | 关系75·信任80(熟识) | E | 宿舎 | 高挑 | 温润细腻 | 初识\nNSFW | NPC | 沈疏影 | 唇色淡粉 | 匀称饱满C杯且轮廓挺翘线条清晰自然柔和肤色白皙细腻弹性极佳触感温润 | 浅粉圆润 | 细腰翘臀 | 修饰整齐干净利落且肤色白皙细腻均匀 | 紧致温润 | 淡木质清香 | 2018.09.10初次亲密·名分未定 | 耳后敏感；锁骨怕轻咬；喜欢低声安抚', 2);
+  assert.strictEqual(dbNs.npcs['沈疏影'].nsfw.sceneCount, 1);
+  assert.ok(dbNs.npcs['沈疏影'].nsfw.originStage.includes('2018.09.10'));
+
+  dbNs._lastFloorDate = '2018.10.12';
+  const fl4 = '<details class="apoc-npcs"><summary>n</summary>\n- **沈疏影**（女·26｜华裔｜研究员｜E）\n  - **外阴与花核**：当轮临时反应覆盖文本\n  - **胸乳轮廓**：当轮临时反应覆盖文本\n</details>\n```Delta\nNSFW | NPC | 沈疏影 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 2018.10.12二次互动·名分未定 | 喜欢十指紧扣\n```';
+  eng.scanLegacyFloor(dbNs, fl4, 4);
+  assert.ok(dbNs.npcs['沈疏影'].nsfw.parts.vulva.includes('修饰整齐'), '不变 slot must keep permanent baseline, not same-floor apoc-npcs temp text');
+  assert.ok(dbNs.npcs['沈疏影'].nsfw.parts.breasts.includes('轮廓挺翘'), '不变 slot must keep permanent breasts baseline');
+  assert.strictEqual(dbNs.npcs['沈疏影'].nsfw.sceneCount, 2, 'sceneCount must increment to 2');
+  assert.ok(dbNs.npcs['沈疏影'].nsfw.traits.includes('耳后敏感') && dbNs.npcs['沈疏影'].nsfw.traits.includes('喜欢十指紧扣'), 'traits must accumulate instead of wiping prior solo clauses');
+  const stageDisp = eng.formatNsfwStageDisplay(dbNs.npcs['沈疏影'].nsfw);
+  assert.ok(stageDisp.includes('初识:') && stageDisp.includes('累计2次'), 'Stage display must preserve origin milestone and cumulative count');
+  // Shrink guard
+  eng.applyDeltaBlock(dbNs, 'NSFW | NPC | 沈疏影 | 不变 | 短摘要 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变 | 不变', 6);
+  assert.ok(dbNs.npcs['沈疏影'].nsfw.parts.breasts.includes('轮廓挺翘'), 'Short compressed string must not overwrite >=30-char somatic baseline');
+  // Literary custom NSFW intent
+  assert.strictEqual(eng.detectNsfwIntent('今夜去她的房间过夜，关上门把她抱进卧室'), true, 'Literary intimate prompt must trigger detectNsfwIntent');
+
+  // 12C. Voice parser & SpeechGuide culture/role/temperament + nsfwOpen cue
+  const dbSp = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbSp, 'UPSERT | NPC | 利亚姆 | 男·35 | 物流仓储主管(含医疗冷链仓) | 本部 | 关系50 | D | 港区 | 平头 | 沉稳、说话带着老海警的痛快实在 | 在岗\nUPSERT | NPC | 诺亚 | 男·40 | 民用货轮船长 | 本部 | 关系50 | D | 码头 | 络腮胡 | 爽朗；语速平稳舒展、措辞体面直击本质 | 在岗', 2);
+  dbSp.npcs['利亚姆'].heritage = '新西兰';
+  assert.ok(dbSp.npcs['利亚姆'].voice.includes('老海警'), 'Voice after 、说话 must be extracted');
+  assert.ok(dbSp.npcs['诺亚'].voice.includes('语速平稳'), 'Voice after ；语速 must be extracted');
+  const gLiam = eng.buildNpcSpeechGuide(dbSp.npcs['利亚姆']);
+  assert.ok(!gLiam.includes('欧陆温雅') && !gLiam.includes('医护口吻'), '新西兰 must not match 欧陆温雅 and 医疗冷链仓 must not match 医护口吻');
+  const gNoah = eng.buildNpcSpeechGuide(dbSp.npcs['诺亚']);
+  assert.ok(!gNoah.includes('军官口吻') && gNoah.includes('一线骨干口吻'), 'Civilian ship captain must use 一线骨干口吻, not 军官口吻');
+  const gFem = eng.buildNpcSpeechGuide({ name: '陈雅', genderAge: '女·30', heritage: '华裔', role: '法务总监', personality: '温润灵动', score: '关系80' }, { nsfwOpen: true });
+  assert.ok(!gFem.includes('冷幽默') && gFem.includes('私密语态'), '灵动 must not trigger 冷幽默; nsfwOpen must emit 私密语态');
+
+  // 12D. Rolling undercurrent memory + L2 tail budget reserve + mutationsOnly gatekeeper + JSONL header strip
+  eng.scanLegacyFloor(dbSp, samplePrevAi, 4);
+  assert.strictEqual(dbSp.recent_undercurrents.length, 1);
+  assert.ok(eng.buildL1Index(dbSp).includes('未决世界暗流线索'), 'L1 must surface rolling undercurrent hook');
+  const gkFast = eng.runLocalDeterministicGatekeeper(dbSp, '', null, { mutationsOnly: true });
+  assert.deepStrictEqual(gkFast.candidateDupPairs, [], 'mutationsOnly gatekeeper must skip O(E^2) dup scan');
+  const rawJsonl = [
+    { user_name: 'u', character_name: 'c', chat_metadata: { apoc_audit_patches: { '2': [{ op: 'UPDATE', table: 'npcs', id: 'P01', fields: { liveNote: '别名更新成功' } }] } } },
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: 'start' },
+    { is_user: false, mes: '```Delta\nUPSERT | NPC | 测试员 | 男·30 | 技师 | 本部 | 关系50 | E | 站 | 短发 | 踏实 | 初始\n```' }
+  ];
+  const dbJl = eng.rebuildDbFromChat(rawJsonl);
+  assert.strictEqual(dbJl.npcs['测试员'].note, '别名更新成功', 'rebuildDbFromChat must strip header element without +1 index shift and alias liveNote->note');
+
+  // 12E. 4D Router time-skip & D+0 gating
+  const dbRt = eng.createEmptyDb();
+  dbRt.currentDate = '2019.08.06'; dbRt.currentUtc = Date.UTC(2019, 7, 6); dbRt.currentDDay = 'D-12';
+  const rSkip = eng.compute4DWorldbookRouteSeed(dbRt, { userQuery: '推进10天检查水泵', prevAiMes: '' });
+  assert.ok(rSkip.codes.includes('D1'), 'D-12 + 10d -> D-2 must passively wake D1');
+  dbRt.currentDate = '2019.08.18'; dbRt.currentUtc = Date.UTC(2019, 7, 18); dbRt.currentDDay = 'D+0';
+  const rD0 = eng.compute4DWorldbookRouteSeed(dbRt, { userQuery: '处理难民求援与离岸税筹', prevAiMes: '' });
+  assert.ok(rD0.codes.includes('G1') && !rD0.codes.includes('A2'), 'D+0 must allow G1 and disallow peacetime A2');
+
+  // 12F. Nested corner-quote dialogue regex & plain-text -> / >30%
+  const dlgRxObj = card.data.extensions.regex_scripts.find(r => r.id === 'apoc-hl-dialogue-20261206');
+  const timeRxObj = card.data.extensions.regex_scripts.find(r => r.id === 'apoc-hl-time-20261206');
+  const parseRx = s => { const m = s.match(/^\/([\s\S]*)\/([a-z]*)$/); return new RegExp(m[1], m[2]); };
+  const dlgOut = '他说：「北线（「东港一号」专列）已出发。」'.replace(parseRx(dlgRxObj.findRegex), dlgRxObj.replaceString);
+  assert.strictEqual(dlgOut, '他说：<span class="hl-dlg">「北线（「东港一号」专列）已出发。」</span>', 'Nested corner quotes must stay inside one hl-dlg span');
+  const timeOut = 'D-14 -> D+0 且 >30%'.replace(parseRx(timeRxObj.findRegex), timeRxObj.replaceString);
+  assert.ok(timeOut.includes('<span class="hl-time">D-14</span>') && timeOut.includes('<span class="hl-time">D+0</span>'), 'Plain-text -> and >30% must not suppress highlights');
+
+  // 12G. Pre-era @Anchor-bound node preserved across D+0
+  const dbPre = eng.createEmptyDb();
+  const chatPre = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: 'start' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.08.15｜D-3｜东岛</div>\n```Delta\nUPSERT | SITE | 东岛::主楼 | 已落成实景 | 钢混主楼\nUPSERT | NODE | 西港国际机场 | @东岛·[空域] 距东岛北约20公里 | 低危 | 跑道 | 正常\nUPSERT | NODE | 临时短租公寓 | 市区3公里 | 低危 | 公寓 | 过渡\n```' },
+    { is_user: true, mes: '推进到爆发日' },
+    { is_user: false, mes: '<div class="apoc-bar">2019.08.18｜D+0｜东岛</div>\n```Delta\n# 无\n```' }
+  ];
+  const dbPostRes = eng.rebuildDbFromChat(chatPre);
+  assert.ok(Object.keys(dbPostRes.nodes).some(k => k.includes('西港国际机场')), '@Anchor-bound pre-era regional airfield must survive D+0');
+  assert.ok(!Object.keys(dbPostRes.nodes).some(k => k.includes('临时短租公寓')), 'Unanchored transitional pre-era node must be pruned at D+0');
+
+  console.log('[OK] 12. V2.3.11 5-way quality & G4 cache upgrades (Config D, NSFW dual-layer, SpeechGuide, L2, router, regex, pre-era nodes) verified');
+}
+
+console.log('ALL V2.3.11 AUDIT FIX TESTS PASSED 100%!');

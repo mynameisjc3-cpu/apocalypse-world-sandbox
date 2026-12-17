@@ -149,7 +149,7 @@ console.log('[OK] 5. Cross-Archetype [BASE]/[VAULT], RECLASS, 8th-Table NODE & 7
 // 6. Stepped Implicit Cache Window (45~60 Rounds + Pinned Floor 1 Survival Dossier + 15-Round Prefix Identity)
 for (const selEntry of entries.filter(e => e.enabled && !e.constant)) {
   assert.strictEqual(selEntry.extensions.position, 4);
-  assert.strictEqual(selEntry.extensions.depth, 2);
+  assert.strictEqual(selEntry.extensions.depth, 1);
 }
 function buildMockApiChat(maxFloor) {
   const arr = [

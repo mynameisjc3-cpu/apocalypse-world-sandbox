@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.10';
+  const DB_VERSION = '2.3.11';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
   const MAX_AUDIT_CREATES = 12;
@@ -54,7 +54,7 @@
     { tag: 'dom_comm', re: /(?:通信|卫星|雷达站|SAR|VSAT|电台|对讲机|短波|中波|光纤|局域网|内网|专网|集群通信|服务器|超算|广播)/i }
   ];
 
-  const NSFW_INTENT_RE = /(?:^\s*(?:选|选择|执行)?\s*(?:[1-4][\s,，、/+]+)*[56](?:[\s,，、/+]+[1-9])*(?=[\s.。、,，!！:：（）()\[【]|$)|\[执行行动[56]\]|亲吻|热吻|吻住|拥吻|舌吻|深吻|吻上|抚摸|爱抚|揉捏|揉胸|摸胸|摸奶|揉奶|吃奶|吸奶|褪衣|脱衣(?!查伤|检疫|检查|消杀)|解开衣扣|解扣|撕开丝袜|黑丝[^，。；\n]{0,8}(?:撕|摸|揉)|侍寝|侍奉|(?<![对港路山隘缺])口交(?![接易火战汇])|口活|深喉|口爆|吞精|颜射|乳交|足交|腿交|素股|指奸|扣穴|抠穴|同床|同眠|(?:邀|留(?![在守驻意])|陪(?![同伴][^，。；\n]{0,8}(?:验|视察|巡)))[\u4e00-\u9fa5·]{1,8}(?:同室|同房|同床|共宿)*(?:留宿|过夜)|与[\u4e00-\u9fa5·]{1,8}(?<!工程师|顾问|技师|队长|专家|医生|警卫|队员|下属|代表|团队|人员)(?:同室|同房|同床|共宿)*(?:留宿|过夜)|(?:留宿|过夜)[^，。；\n]{0,10}(?:缠绵|温存|同床|共枕|侍寝|共浴|亲热|微醺)|陪睡|睡她|共度良宵|抱上床|推倒|做爱|性爱|交欢|欢爱|打炮|操弄(?!金属|磁|电磁|元素|机械|火焰|重力|舆论|市场|数据|程序)|(?:(?:操|肏)(?:她|你|哭|翻|进|死|爽|烂)|干(?:她|你|哭|进|烂))|抽插|后入|骑乘|坐莲|内射|射精|潮吹|双飞|共侍|亲热|情欲|挑逗|勾引|缠绵|娇喘|浪叫|淫语|淫水|肉棒|鸡巴|小穴|骚穴|嫩穴|阴蒂|乳头|奶子|亲密互动|亲密接触|春宵|宠幸|调情|亲密戏|NSFW|上床|温存(?!道别|辞行|一笑|微笑|目光|语气|语调|笑意)|床笫|共浴|同浴|鸳鸯浴|(?:泡澡|洗澡|泡温泉|温泉(?!供暖|水泵|管道|机房|换热|池共))[^，。；\n]{0,10}(?:喊|叫(?!人检修|来检修)|邀|陪|同|共|一起|揽|摸|吻)|(?:喊|叫|邀|带)[^，。；\n]{0,10}(?:一起泡|泡澡|泡温泉|共浴|同浴)|夜宵[^，。；\n]{0,10}(?:私密|微醺|拉近)|小酌[^，。；\n]{0,10}(?:私密|微醺|拉近))/i;
+  const NSFW_INTENT_RE = /(?:^\s*(?:选|选择|执行)?\s*(?:[1-4][\s,，、/+]+)*[56](?:[\s,，、/+]+[1-9])*(?=[\s.。、,，!！:：（）()\[【]|$)|\[执行行动[56]\]|亲吻|热吻|吻住|拥吻|舌吻|深吻|吻上|抚摸|爱抚|揉捏|揉胸|摸胸|摸奶|揉奶|吃奶|吸奶|褪衣|脱衣(?!查伤|检疫|检查|消杀)|解开衣扣|解扣|撕开丝袜|黑丝[^，。；\n]{0,8}(?:撕|摸|揉)|侍寝|侍奉|(?<![对港路山隘缺])口交(?![接易火战汇])|口活|深喉|口爆|吞精|颜射|乳交|足交|腿交|素股|指奸|扣穴|抠穴|同床|同眠|(?:邀|留(?![在守驻意])|陪(?![同伴][^，。；\n]{0,8}(?:验|视察|巡)))[\u4e00-\u9fa5·]{1,8}(?:同室|同房|同床|共宿)*(?:留宿|过夜)|与[\u4e00-\u9fa5·]{1,8}(?<!工程师|顾问|技师|队长|专家|医生|警卫|队员|下属|代表|团队|人员)(?:同室|同房|同床|共宿)*(?:留宿|过夜)|(?:留宿|过夜)[^，。；\n]{0,10}(?:缠绵|温存|同床|共枕|侍寝|共浴|亲热|微醺)|陪睡|睡她|共度良宵|共度今宵|耳鬓厮磨|相拥而眠|抱上床|抱进卧室|抵在门后|(?:去|回|入)[^，。；\n]{0,8}(?:卧房|卧室|房间)[^，。；\n]{0,8}(?:留宿|过夜|陪)|推倒|做爱|性爱|交欢|欢爱|打炮|操弄(?!金属|磁|电磁|元素|机械|火焰|重力|舆论|市场|数据|程序)|(?:(?:操|肏)(?:她|你|哭|翻|进|死|爽|烂)|干(?:她|你|哭|进|烂))|抽插|后入|骑乘|坐莲|内射|射精|潮吹|双飞|共侍|亲热|情欲|挑逗|勾引|缠绵|娇喘|浪叫|淫语|淫水|肉棒|鸡巴|小穴|骚穴|嫩穴|阴蒂|乳头|奶子|亲密互动|亲密接触|春宵|宠幸|调情|亲密戏|NSFW|上床|温存(?!道别|辞行|一笑|微笑|目光|语气|语调|笑意)|床笫|共浴|同浴|鸳鸯浴|(?:泡澡|洗澡|泡温泉|温泉(?!供暖|水泵|管道|机房|换热|池共))[^，。；\n]{0,10}(?:喊|叫(?!人检修|来检修)|邀|陪|同|共|一起|揽|摸|吻)|(?:喊|叫|邀|带)[^，。；\n]{0,10}(?:一起泡|泡澡|泡温泉|共浴|同浴)|夜宵[^，。；\n]{0,10}(?:私密|微醺|拉近)|小酌[^，。；\n]{0,10}(?:私密|微醺|拉近))/i;
   const ANATOMY_SPLIT_RE = /(?:(?:(?<!\d)(?:[2-4][02468]|[6-9][05])[A-H](?![A-Za-z°℃\d]|保险丝|空开|断路器|电流|充电|插座|熔断|继电器|开关|电池|安培|导线|电缆)|罩杯|胸乳|乳房|奶子|乳晕|乳头|乳首|芳草|阴唇|外阴|私处|小穴|骚穴|嫩穴|花核|阴蒂|蜜穴|甬道|白虎|毛发修剪)[^。；|｜\n]*)/g;
 
   const NSFW_PART_SCHEMA = [
@@ -436,6 +436,7 @@
       sites: {},      // key -> { key, siteName, zoneName, stage: 'built'|'wip', pct, targetWindow, subScopes, baseSpec, liveNote, detail, updatedFloor, updatedDate }
       nodes: {},      // key -> { name, vector, threat, assets, status, era, updatedFloor, updatedDate }
       _postOutbreakFloor: -1,
+      recent_undercurrents: [], // [{ floor, date, text }] last 3 distinct unresolved off-screen hooks
       chronicle: []   // [{ id, date, place, summary, floor }]
     };
   }
@@ -473,7 +474,7 @@
     const t = String(mesText || '');
     const bodyNoCot = stripApocCotBlocks(t);
     const barM = ((bodyNoCot.match(APOC_BAR_RE) || [])[1] || '').replace(/<[^>]+>/g, '');
-    const cotM = (t.match(/【时空与耗时】([^\n]+)/) || [])[1] || '';
+    const cotM = (t.match(/【时空(?:与耗时)?】([^\n]+)/) || [])[1] || '';
     const wldM = (bodyNoCot.match(/\*\*时间[^*\n]{0,8}\*\*[：:]\s*([^\n]+)/) || [])[1] || '';
     const headerSrc = `${barM}\n${cotM}\n${wldM}`;
     const dm = headerSrc.match(/(20\d{2})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
@@ -499,7 +500,7 @@
     // Authoritative UTC check whenever YYYY.MM.DD is parsed; fallback regex strictly excludes "(距 D+0 ...)" & D-X lines!
     const isPostOutbreak = (utcMs !== null)
       ? (utcMs >= D0_UTC_MS)
-      : /(?:【时空与耗时】\s*(?!.*?(?:\bD-\d+\b|(?:距离?|离|距今|至|到|倒计时|尚余|仅余|剩余|只剩|还剩|还有|不足)\s*D\+0\b))[^\n]*?\bD\+\d+\b|\*\*时间[^*\n]{0,8}\*\*[：:]\s*(?!.*?(?:\bD-\d+\b|(?:距离?|离|距今|至|到|倒计时|尚余|仅余|剩余|只剩|还剩|还有|不足)\s*D\+0\b))[^\n]*?\bD\+\d+\b)/.test(t) ||
+      : /(?:【时空(?:与耗时)?】\s*(?!.*?(?:\bD-\d+\b|(?:距离?|离|距今|至|到|倒计时|尚余|仅余|剩余|只剩|还剩|还有|不足)\s*D\+0\b))[^\n]*?\bD\+\d+\b|\*\*时间[^*\n]{0,8}\*\*[：:]\s*(?!.*?(?:\bD-\d+\b|(?:距离?|离|距今|至|到|倒计时|尚余|仅余|剩余|只剩|还剩|还有|不足)\s*D\+0\b))[^\n]*?\bD\+\d+\b)/.test(t) ||
         /^\s*◆?\s*(?!.*?(?:\bD-\d+\b|(?:距离?|离|距今|至|到|倒计时|尚余|仅余|剩余|只剩|还剩|还有|不足)\s*D\+0\b))[^|｜\n]*?\bD\+\d+\b/.test(barM);
     const hasDailyCheckIn = /(?:每日打卡系统|每日签到系统)/.test(bodyNoCot);
     const sysCheckInHit = /<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-sys\b[^"']*["'][^>]*>[\s\S]*?(?:打卡|签到)[\s\S]*?<\/div>/i.test(bodyNoCot);
@@ -672,7 +673,7 @@
       ? `｜跨期打卡锁：跨${deltaDays}自然日（起点日${db._todayCheckedIn ? '已打卡→' + deltaDays + '次' : '未打卡→' + (deltaDays + 1) + '次，已打卡→' + deltaDays + '次'}），正文独立插入单行 <div class="apoc-sys"><b>【系统通告】</b>...｜${db._hasStorageSpace ? '已静默存入空间。' : '已暂存待领槽/随身携行。'}</div>（细则见模块H1，禁在CoT写标签或正文复抄）`
       : '';
     const recruitNote = buildRecruitDueClause(db, deltaDays >= 14 || (db._postOutbreakFloor >= 0 && deltaDays >= 3));
-    return `\n  ▸ 【系统UTC跨期日历预校验】：起点=${db.currentDate}(${formatUtcWeekday(db.currentUtc)}·${db.currentDDay}) → 目标=${targetDateStr}(${formatUtcWeekday(targetUtc)})｜精确跨度=${deltaDays}天（${getUtcMonthLengthHint(db.currentUtc)}）｜该日精确标尺=${targetDDay}（${diffD0 < 0 ? '距2019.08.18全球总爆发剩' + Math.abs(diffD0) + '天' : '全球总爆发后第' + diffD0 + '天'}${breachNote}）${checkInNote}${recruitNote}`;
+    return `\n  ▸ 【系统UTC跨期日历预校验】：起点=${db.currentDate}(${formatUtcWeekday(db.currentUtc)}·${db.currentDDay}) → 目标=${targetDateStr}(${formatUtcWeekday(targetUtc)})｜精确跨度=${deltaDays}天（${getUtcMonthLengthHint(db.currentUtc)}）｜该日精确标尺=${targetDDay}（${diffD0 < 0 ? '距2019.08.18全球总爆发剩' + Math.abs(diffD0) + '天' : (diffD0 === 0 ? '全球总爆发当日(D+0)' : '全球总爆发后第' + diffD0 + '天')}${breachNote}）${checkInNote}${recruitNote}`;
   }
 
   function parseCountNum(s) {
@@ -978,17 +979,36 @@
       return { personality, voice, note };
     }
 
-    const segments = raw.split(/\s*[｜|]\s*/).map(s => s.trim()).filter(Boolean);
+    const rawPipeSegs = raw.split(/\s*[｜|]\s*/).map(s => s.trim()).filter(Boolean);
+    const VOICE_LEAD_RE = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?|说话|语速|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻|专属语态)/;
+    const segments = [];
+    for (const ps of rawPipeSegs) {
+      for (const sp of ps.split(/\s*[；;]\s*/).map(s => s.trim()).filter(Boolean)) {
+        const dunVoiceM = sp.match(/^(.+?)、\s*((?:说话|语速|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
+        if (dunVoiceM && !/^(?:性格底色|性格|近况|最新近况|动态|背景)[：:]/.test(sp)) {
+          segments.push(dunVoiceM[1].trim(), dunVoiceM[2].trim());
+        } else {
+          segments.push(sp);
+        }
+      }
+    }
     const dynamicTaskRe = /(?:\d{1,2}[.:月/-]\d{1,2}|[今明昨][早午晚夜日天晨]|本轮|近期|目前已|定于|计划于?|拟于|正于|正在|正核对|核对|准备接管|统筹|协助完成|圆满交付|已用定金|已打定|将.{2,20}并入|提出\d|带队|巩固.{2,14}补给|退回.{2,10}位|尚不知外情|尚处离线|留守|驻守|抢修|押运|清点|求援|中继|手台|大坝|东岸|西岸|隔离|出舱)/;
     const pureVoiceSegRe = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?)$/;
 
     for (const seg of segments) {
       if (/^(?:性格底色|性格)[：:]/.test(seg)) {
-        personality = mergePersonalityClean(personality, seg.replace(/^(?:性格底色|性格)[：:]\s*/, ''));
+        const pBody = seg.replace(/^(?:性格底色|性格)[：:]\s*/, '').trim();
+        const dunVM = pBody.match(/^(.+?)、\s*((?:说话|语速|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
+        if (dunVM) {
+          personality = mergePersonalityClean(personality, dunVM[1]);
+          voice = voice ? `${voice}；${dunVM[2].trim()}` : dunVM[2].trim();
+        } else {
+          personality = mergePersonalityClean(personality, pBody);
+        }
       } else if (/^(?:语态|腔调|说话腔调|口吻|专属语态)[：:]/.test(seg)) {
         const vBody = seg.replace(/^(?:语态|腔调|说话腔调|口吻|专属语态)[：:]\s*/, '').trim();
         if (vBody) voice = voice ? `${voice}；${vBody}` : vBody;
-      } else if (pureVoiceSegRe.test(seg) && !dynamicTaskRe.test(seg)) {
+      } else if ((pureVoiceSegRe.test(seg) || VOICE_LEAD_RE.test(seg)) && !dynamicTaskRe.test(seg)) {
         voice = voice ? `${voice}；${seg}` : seg;
         const afterVoiceM = seg.match(/(?:语态|语感|腔调|口吻|声线)[，,、]\s*(.+)$/);
         const beforeVoiceM = seg.match(/((?:庄重|沉稳|爽朗|敦厚|温和|谦和|清朗|明快|直率|坦率|优雅|果断|硬朗|朴实|豪爽|克制){1,2})(?:现代)?(?:语态|语感|腔调|口吻)$/);
@@ -1001,10 +1021,10 @@
         const nBody = seg.replace(/^(?:近况|最新近况|动态)[：:]\s*/, '').trim();
         if (nBody) note = note ? `${note}；${nBody}` : nBody;
       } else if (explicitNote !== undefined) {
-        const subVoiceM = seg.match(/^(.+?)[；;，,]\s*((?:[\u4e00-\u9fa5A-Za-z/]{2,14}(?:语态|语感|腔调|口吻)|说话|语态|腔调|口语|口吻).*)$/);
+        const subVoiceM = seg.match(/^(.+?)[；;，,、]\s*((?:[\u4e00-\u9fa5A-Za-z/]{2,14}(?:语态|语感|腔调|口吻)|说话|语速|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻).*)$/);
         if (subVoiceM) {
           personality = mergePersonalityClean(personality, subVoiceM[1]);
-          const vPart = subVoiceM[2].replace(/^(?:语态|腔调|口语|口吻)[：:\s]*/, '').trim();
+          const vPart = subVoiceM[2].replace(/^(?:语态|腔调|口语|口吻|专属语态)[：:\s]*/, '').trim();
           if (vPart) voice = voice ? `${voice}；${vPart}` : vPart;
         } else if (dynamicTaskRe.test(seg)) {
           note = note ? `${note}；${seg}` : seg;
@@ -1039,14 +1059,15 @@
   }
 
   // V3.5 Calibrated Natural Realistic Speech Engine (Occasion Gravitas × Education/Craft × Cultural Purity × 80/20 Restraint)
-  function buildNpcSpeechGuide(npc) {
+  function buildNpcSpeechGuide(npc, opts = {}) {
     if (!npc) return '';
     const her = String(npc.heritage || '');
     const per = String(npc.personality || '');
     const role = String(npc.role || '');
+    const roleHead = role.replace(/[（(][^）)]*[）)]/g, '').trim();
     const rel = extractRelationNum(npc.score);
     const explicitVoice = String(npc.voice || '').trim();
-    const perRole = `${per} ${role}`;
+    const nsfwOpen = Boolean(opts && opts.nsfwOpen);
 
     let cultureCue = '';
     if (/日裔|日本/.test(her)) {
@@ -1057,51 +1078,71 @@
       cultureCue = '跨文化知性（东方分寸×西方坦率，公私得体切换）';
     } else if (/华裔|中国|华人/.test(her)) {
       cultureCue = '中式现代得体（正式端庄平实、私下温和自然）';
-    } else if (/北欧|德裔|德国|瑞士|奥地利/.test(her)) {
+    } else if (/北欧|德裔|德国|瑞士|奥地利|荷兰/.test(her)) {
       cultureCue = '德系/北欧理性平实（重事实逻辑、准确克制）';
     } else if (/俄|斯拉夫|东欧|波兰|塞尔维亚|克罗地亚|土耳其|突厥/.test(her)) {
       cultureCue = '沉稳干练（简明笃定、重事实落地）';
-    } else if (/意|法|西|拉丁|拉美|南欧/.test(her)) {
+    } else if (/阿拉伯|中东|波斯|黎巴嫩|埃及/.test(her)) {
+      cultureCue = '中东端重直率（重信义礼数、表达直接有分寸）';
+    } else if (/拉丁|拉美|墨西哥|巴西|哥伦比亚|阿根廷/.test(her)) {
+      cultureCue = '拉美明快爽朗（情感真诚有活力、公私分明）';
+    } else if (/意大利|意裔|法国|^法裔(?!加)|西班牙|西裔|葡萄牙|南欧/.test(her)) {
       cultureCue = '欧陆温雅（从容得体、情感细腻自然）';
-    } else if (/南亚|印/.test(her)) {
+    } else if (/南亚|印度|印裔/.test(her)) {
       cultureCue = '温和理性（语速平稳、温和有原则）';
-    } else if (/美|英|加|澳|盎撒|欧美|白人|非裔/.test(her)) {
+    } else if (/美|英|加|澳|新西兰|盎撒|欧美|白人|非裔/.test(her)) {
       cultureCue = '西式低语境（主谓清晰、结论先行、正式端重私下松弛）';
     }
 
     const rhythmCues = [];
-    if (/中校|少将|少校|上校|(?:军事|防务|武装|营区|战术)主官|防务|陆战|特战|空军|海军|联队|机长|船长|安保/.test(perRole)) {
+    if (/中校|少将|少校|上校|准将|大校|(?:军事|防务|武装|营区|战术)主官|防务总|防务官|陆战|特战|空军|海军|联队|舰长|防卫营|安保主管|安保队长/.test(roleHead)) {
       rhythmCues.push('军官口吻（庄重准确、礼节分明、不背冗长括号清单）');
     }
-    if (/法律|律所|法务|律师|宪章|核算|银行|执董|财政|家族|掌舵|教授|学者|行政|秘书/.test(perRole)) {
+    if (/法律|律所|法务|律师|宪章|核算|银行|执董|财政|家族|掌舵|教授|学者|行政|秘书|总监|顾问|经纪|掮客/.test(roleHead)) {
       rhythmCues.push('专业精英口吻（端重清晰、主动破局解难、禁PPT黑话）');
     }
-    if (/医|外科|护士|(?<![弹火炸毒农药])药|护理|博士|实验室|病毒|BSL|理疗|瑜伽|中医/.test(perRole)) {
+    if (/医|外科|护士|(?<![弹火炸毒农药])药(?!品仓|械仓)|护理|博士|实验室|病毒|BSL|理疗|瑜伽|中医/.test(roleHead) && !/仓储|物流|仓库/.test(roleHead)) {
       rhythmCues.push('学者/医护口吻（客观细致、沉静平和、温雅有边界）');
     }
-    if (!rhythmCues.length && /重工|工程|电力|电网|机修|铁路|铁道|矿|木匠|铁匠|焊|施工|市政|渔|牧|农|水手|改装|匠|主厨|裁缝|酿酒|警长|警务/.test(perRole)) {
+    if (!rhythmCues.length && /重工|工程|电力|电网|机修|铁路|铁道|矿|木匠|铁匠|焊|施工|市政|渔|牧|农|水手|船长|机长|飞行员|雷达|改装|匠|主厨|裁缝|酿酒|警长|警务|仓储|物流|管事/.test(roleHead)) {
       rhythmCues.push('一线骨干口吻（聚焦物理工况与实操、朴实干脆）');
     }
 
-    const warmthCue = (rel >= 75 && /^女/.test(npc.genderAge || '') && !isMinorNpc(npc))
+    const isAdultFemale = /^女/.test(npc.genderAge || '') && !isMinorNpc(npc);
+    const warmthCue = (rel >= 75 && isAdultFemale)
       ? '高好感私下温度（公私分明、独处温和熟稔）'
       : '';
 
     let temperamentCue = '';
-    if (/(?:冷幽默|幽默|风趣|俏皮|灵动|跳脱|促狭)/.test(per)) {
+    if (/(?:冷幽默|幽默|风趣|俏皮|跳脱|促狭)/.test(per)) {
       temperamentCue = '带自然细节冷幽默，轻快不端官腔';
     } else if (/(?:豪爽|爽朗|爽直|豪迈|痛快|直爽|心直口快|耿直|火爆)/.test(per)) {
       temperamentCue = '快人快语、坦荡雷厉风行';
-    } else if (/(?:温婉|温柔|温润|柔和|害羞|怕生|慢热|恬静|淡泊)/.test(per)) {
-      temperamentCue = '语速轻缓、照顾细节、私下柔和微羞';
+    } else if (/(?:明快|干练|雷厉风行|利落|果决|飒爽|灵动)/.test(per)) {
+      temperamentCue = '节奏明快干练，言辞利落有神采';
+    } else if (/(?:温婉|温柔|温润|温和|温雅|柔和|害羞|怕生|慢热|恬静|淡泊)/.test(per)) {
+      temperamentCue = '语速轻缓、照顾细节、私下柔和细腻';
     } else if (/(?:孤高|清冷|高冷|痴迷|(?<!小)执拗|匠心|艺术)/.test(per)) {
       temperamentCue = '话少有格调、谈专业发亮、对信任者柔和反差';
     } else if (/(?:精明|老辣|见机|阔绰|大班|圆融|通透)/.test(per)) {
       temperamentCue = '人情练达、体面妥帖、善替主角兜底';
-    } else if (/(?:铁血|刚毅|果敢|沉毅|坚毅)/.test(per)) {
+    } else if (/(?:铁血|刚毅|果敢|沉毅|坚毅|冷峻|倔强)/.test(per)) {
       temperamentCue = '果决干脆、重诺护短、以成果说话';
     } else if (per) {
       temperamentCue = '公事踏实可靠，私下显露生活喜好与反差';
+    }
+
+    let intimateCue = '';
+    if (nsfwOpen && isAdultFemale) {
+      if (/(?:飒爽|统御|强势|御姐|冷幽默|干练|执董|掌舵|律所|法务|总监)/.test(`${per} ${roleHead}`)) {
+        intimateCue = '私密语态：坦率直视、可主动挑逗与把控节奏，余韵慵懒笃定';
+      } else if (/(?:清冷|克制|高冷|严谨|日裔|日本|医|科研|博士|军官|安保)/.test(`${per} ${her} ${roleHead}`)) {
+        intimateCue = '私密语态：礼数分寸与克制呼吸间的细微反差，贴耳低语，余韵细心体贴';
+      } else if (/(?:温婉|温柔|温润|温雅|害羞|慢热|恬静)/.test(per)) {
+        intimateCue = '私密语态：轻缓依恋、含蓄试探与细腻回馈，余韵安静贴近';
+      } else {
+        intimateCue = '私密语态：贴合自身鲜活脾性自然互动，拒绝千人一面模板腔';
+      }
     }
 
     if (explicitVoice) {
@@ -1109,10 +1150,10 @@
         .replace(/大白话|糙劲|甩半句实话/g, '平实干练')
         .replace(/(?:极简|乒乓|平白|冷硬极简|平直)短句/g, '平实自然语感')
         .replace(/，?砍已知定语[^，；|｜]*/g, '');
-      return [temperamentCue, cultureCue, cleanedVoice, ...rhythmCues.slice(0, 1), warmthCue].filter(Boolean).join('；');
+      return [temperamentCue, cultureCue, cleanedVoice, ...rhythmCues.slice(0, 1), warmthCue, intimateCue].filter(Boolean).join('；');
     }
 
-    return [temperamentCue, cultureCue, ...rhythmCues.slice(0, 2), warmthCue].filter(Boolean).join('；');
+    return [temperamentCue, cultureCue, ...rhythmCues.slice(0, 2), warmthCue, intimateCue].filter(Boolean).join('；');
   }
 
   function composeLegacyTraitDisplay(personality, voice, note) {
@@ -1136,6 +1177,9 @@
       },
       anatomy: '',
       stage: '',
+      originStage: '',
+      sceneCount: 0,
+      lastSceneFloor: -1,
       traits: ''
     };
   }
@@ -1186,24 +1230,102 @@
     }
   }
 
-  function mergeNsfwSubVault(prevNsfw, patch = {}) {
+  function mergeNsfwTraitsClean(prevStr, newStr) {
+    const cleanNew = String(newStr || '').replace(/⚓/g, '').trim();
+    const cleanPrev = String(prevStr || '').replace(/⚓/g, '').trim();
+    if (!cleanNew || isUnchangedToken(cleanNew)) return cleanPrev;
+    const splitClauses = (s) => String(s || '').split(/[、，,；;。]+/).map(x => x.trim()).filter(x => x.length >= 2);
+    const kept = splitClauses(cleanPrev);
+    const toBigrams = (s) => {
+      const c = s.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+      const set = new Set();
+      for (let i = 0; i < c.length - 1; i++) set.add(c.slice(i, i + 2));
+      return set;
+    };
+    const isRedundant = (cand, existing) => {
+      if (existing.includes(cand)) return 'drop_cand';
+      if (cand.includes(existing)) return 'replace_existing';
+      const ba = toBigrams(cand), bb = toBigrams(existing);
+      if (!ba.size || !bb.size) return 'keep_both';
+      let hit = 0;
+      for (const g of ba) if (bb.has(g)) hit++;
+      if (hit / Math.min(ba.size, bb.size) >= 0.70) {
+        return cand.length > existing.length ? 'replace_existing' : 'drop_cand';
+      }
+      return 'keep_both';
+    };
+    for (const cand of splitClauses(cleanNew)) {
+      let dropped = false;
+      for (let i = 0; i < kept.length; i++) {
+        const rel = isRedundant(cand, kept[i]);
+        if (rel === 'drop_cand') { dropped = true; break; }
+        if (rel === 'replace_existing') { kept[i] = cand; dropped = true; break; }
+      }
+      if (!dropped) kept.push(cand);
+    }
+    return kept.slice(0, 8).join('；');
+  }
+
+  function formatNsfwStageDisplay(ns) {
+    if (!ns) return '';
+    const latest = String(ns.stage || '').replace(/^\[初识[：:][^\]｜|]*｜累计\d+次\]\s*/, '').trim();
+    const origin = String(ns.originStage || '').trim();
+    const count = Math.max(0, Number(ns.sceneCount) || 0);
+    if (!origin && !count) return latest;
+    if (!latest) return origin ? `[初识:${origin}${count ? `｜累计${count}次` : ''}]` : `累计${count}次`;
+    if (origin && (latest.includes(origin.slice(0, Math.min(12, origin.length))) || origin.includes(latest.slice(0, Math.min(12, latest.length)))) && count <= 1) {
+      return `${latest}${count === 1 ? '（累计1次）' : ''}`;
+    }
+    const meta = [origin ? `初识:${origin}` : '', count > 0 ? `累计${count}次` : ''].filter(Boolean).join('｜');
+    return meta ? `[${meta}] ${latest}` : latest;
+  }
+
+  function mergeNsfwSubVault(prevNsfw, patch = {}, opts = {}) {
     const next = prevNsfw ? {
       parts: { ...createEmptyNsfw().parts, ...(prevNsfw.parts || {}) },
       anatomy: prevNsfw.anatomy || '',
-      stage: prevNsfw.stage || '',
+      stage: String(prevNsfw.stage || '').replace(/^\[初识[：:][^\]｜|]*｜累计\d+次\]\s*/, '').trim(),
+      originStage: prevNsfw.originStage || '',
+      sceneCount: Number(prevNsfw.sceneCount) || 0,
+      lastSceneFloor: typeof prevNsfw.lastSceneFloor === 'number' ? prevNsfw.lastSceneFloor : -1,
       traits: prevNsfw.traits || ''
     } : createEmptyNsfw();
 
+    const floor = typeof opts.floor === 'number' ? opts.floor : -1;
+    const isSceneEvent = Boolean(opts.isSceneEvent);
+    const allowPartShrink = Boolean(opts.allowPartShrink);
+    const floorDate = String(opts.floorDate || '').trim();
+
     if (patch.parts) {
       for (const p of NSFW_PART_SCHEMA) {
-        if (patch.parts[p.key] !== undefined) {
-          next.parts[p.key] = mergeField(next.parts[p.key], patch.parts[p.key]);
+        if (patch.parts[p.key] !== undefined && !isUnchangedToken(patch.parts[p.key])) {
+          const oldVal = String(next.parts[p.key] || '').trim();
+          let newVal = String(patch.parts[p.key] || '').trim();
+          const forcedFix = /^修正[：:]\s*/.test(newVal);
+          if (forcedFix) newVal = newVal.replace(/^修正[：:]\s*/, '').trim();
+          if (!forcedFix && !allowPartShrink && oldVal.length >= 30 && newVal.length < Math.floor(oldVal.length * 0.60)) {
+            continue;
+          }
+          next.parts[p.key] = mergeField(oldVal, newVal);
         }
       }
     }
     if (patch.freeformAnatomy) ingestFreeformAnatomy(next, patch.freeformAnatomy);
-    if (patch.stage !== undefined) next.stage = mergeField(next.stage, patch.stage);
-    if (patch.traits !== undefined) next.traits = mergeField(next.traits, patch.traits);
+    if (patch.stage !== undefined) {
+      const cleanStage = String(patch.stage || '').replace(/^\[初识[：:][^\]｜|]*｜累计\d+次\]\s*/, '').trim();
+      if (cleanStage && !isUnchangedToken(cleanStage)) {
+        if (!next.originStage && !opts.skipOriginInit) {
+          const firstClause = cleanStage.split(/[；;。｜|]/)[0].trim().slice(0, 36);
+          next.originStage = (floorDate && !/20\d{2}/.test(firstClause)) ? `${floorDate} ${firstClause}` : firstClause;
+        }
+        next.stage = mergeField(next.stage, cleanStage);
+      }
+    }
+    if (isSceneEvent && floor >= 0 && floor !== next.lastSceneFloor) {
+      next.sceneCount = (next.sceneCount || 0) + 1;
+      next.lastSceneFloor = floor;
+    }
+    if (patch.traits !== undefined) next.traits = mergeNsfwTraitsClean(next.traits, patch.traits);
     return next;
   }
 
@@ -1295,7 +1417,7 @@
         freeformAnatomy: [lookSplit.anatomy, p.nsfwAnatomy].filter(Boolean).join('；'),
         stage: p.nsfwStage,
         traits: p.nsfwTraits
-      });
+      }, { floor, floorDate: db._lastFloorDate || '', isSceneEvent: Boolean(p.nsfwStage && !isUnchangedToken(p.nsfwStage)) });
       if (hasNsfwContent(mergedNsfw)) db.npcs[name].nsfw = mergedNsfw;
     }
   }
@@ -2564,7 +2686,7 @@
   }
 
   // Apply structured ```Delta block lines
-  function applyDeltaBlock(db, deltaText, floor) {
+  function applyDeltaBlock(db, deltaText, floor, deltaOpts = {}) {
     const lines = String(deltaText || '').split(/\r?\n/);
     for (const rawLine of lines) {
       const line = normPipe(rawLine);
@@ -2586,8 +2708,12 @@
         const rawIdHitNpc = nTok.id ? findKeyByEntityId(db.npcs, nTok.id) : '';
         const incomingNpcName = canonicalNpcName(nTok.cleanText || '');
         const idHitNpc = (rawIdHitNpc && (!incomingNpcName || isEntityIdNameCompatible(rawIdHitNpc, incomingNpcName, 'npcs'))) ? rawIdHitNpc : '';
-        const name = idHitNpc || incomingNpcName || canonicalNpcName(parts[nameIdx]);
+        let name = idHitNpc || incomingNpcName || canonicalNpcName(parts[nameIdx]);
         if (!name) continue;
+        if (!idHitNpc && !db.npcs[name] && !name.includes('·') && name.length >= 2) {
+          const shortMatches = Object.keys(db.npcs).filter(k => k.startsWith(name + '·') || k.endsWith('·' + name));
+          if (shortMatches.length === 1) name = shortMatches[0];
+        }
         if (!db.npcs[name]) upsertNpc(db, { name }, floor);
         if (!db.npcs[name] || isMinorNpc(db.npcs[name]) || /^男/.test(db.npcs[name].genderAge || '')) continue;
 
@@ -2597,6 +2723,7 @@
           continue;
         }
         const prevNsfw = db.npcs[name].nsfw;
+        const nsfwMergeOpts = { floor, floorDate: db._lastFloorDate || '', isSceneEvent: true };
         let mergedNsfw;
         if (payloadCount >= 9) {
           mergedNsfw = mergeNsfwSubVault(prevNsfw, {
@@ -2611,15 +2738,16 @@
             },
             stage: parts[payloadStart + 7] || '',
             traits: joinTailParts(parts, payloadStart + 8, true)
-          });
+          }, nsfwMergeOpts);
         } else {
           mergedNsfw = mergeNsfwSubVault(prevNsfw, {
             freeformAnatomy: parts[payloadStart],
             stage: parts[payloadStart + 1],
             traits: joinTailParts(parts, payloadStart + 2, true)
-          });
+          }, nsfwMergeOpts);
         }
         db.npcs[name].nsfw = hasNsfwContent(mergedNsfw) ? mergedNsfw : (prevNsfw || null);
+        if (deltaOpts && deltaOpts.touchedNsfw instanceof Set) deltaOpts.touchedNsfw.add(name);
         db.npcs[name].updatedFloor = floor;
         db.npcs[name].updatedDate = db._lastFloorDate || db.npcs[name].updatedDate || '';
         continue;
@@ -3755,7 +3883,8 @@
       });
     }
 
-    // 0. Scan <details class="apoc-npcs"> for V3.1 heritage, personality/voice rows, and granular NSFW body-part rows
+    // 0. Scan <details class="apoc-npcs"> for V3.1 heritage, personality/voice rows; buffer ephemeral NSFW rows until after Delta!
+    const pendingPanelNsfw = [];
     const sceneNpcsMatch = mesText.match(/<details[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
     if (sceneNpcsMatch) {
       let curSceneNpc = null;
@@ -3793,7 +3922,11 @@
             const lbl = partM[1].trim();
             const val = partM[2].trim();
             if (/^(?:性格与语态|性格与腔调|语态与性格)$/.test(lbl)) {
-              const pvSegs = normPipe(val).split('|').map(x => x.trim()).filter(Boolean);
+              let pvSegs = normPipe(val).split('|').map(x => x.trim()).filter(Boolean);
+              if (pvSegs.length < 2 && /[；;]/.test(val)) {
+                const sp = val.split(/\s*[；;]\s*/).map(x => x.trim()).filter(Boolean);
+                if (sp.length >= 2) pvSegs = sp;
+              }
               const existingVoice = db.npcs[curSceneNpc]?.voice || '';
               const existingPer = db.npcs[curSceneNpc]?.personality || '';
               const perLocked = existingPer.split('、').filter(Boolean).length >= 2;
@@ -3813,7 +3946,7 @@
             }
             const hitPart = NSFW_PART_SCHEMA.find(p => p.labelRe.test(lbl));
             if (hitPart && !isMinorNpc(db.npcs[curSceneNpc])) {
-              upsertNpc(db, { name: curSceneNpc, nsfwParts: { [hitPart.key]: val } }, floor);
+              pendingPanelNsfw.push({ name: curSceneNpc, key: hitPart.key, val });
             }
           }
         }
@@ -3821,10 +3954,38 @@
     }
 
     // 1. Native V2.9 ~ V3.2 ```Delta / ```apoc-delta block (+ <details class="apoc-delta"> raw fallback)
+    const touchedNsfw = new Set();
     const deltaBlocks = mesText.match(/```(?:Delta|apoc-delta)\s*([\s\S]*?)```/gi) || [];
     for (const blk of deltaBlocks) {
       const inner = blk.replace(/^```(?:Delta|apoc-delta)\s*/i, '').replace(/```$/, '');
-      applyDeltaBlock(db, inner, floor);
+      applyDeltaBlock(db, inner, floor, { touchedNsfw });
+    }
+    // 1Z. Flush buffered apoc-npcs NSFW rows ONLY when no same-floor NSFW Delta row touched this NPC (or slot is empty)
+    for (const item of pendingPanelNsfw) {
+      const curNpc = db.npcs[item.name];
+      if (!curNpc || isMinorNpc(curNpc) || /^男/.test(curNpc.genderAge || '')) continue;
+      const curSlot = curNpc.nsfw?.parts?.[item.key] || '';
+      if (!touchedNsfw.has(item.name) || !curSlot) {
+        upsertNpc(db, { name: item.name, nsfwParts: { [item.key]: item.val } }, floor);
+      }
+    }
+    // 1U. Capture lightweight apoc-undercurrent rolling hook buffer (last 3 distinct hooks, <=90 chars each)
+    const ucM = mesText.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-undercurrent\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    if (ucM) {
+      const ucClean = ucM[1]
+        .replace(/<[^>]+>/g, '')
+        .replace(/^【?世界暗流】?[：:\s]*/, '')
+        .replace(/^(?:今天|今日)是?\s*20\d{2}[年./-]\d{1,2}[月./-]\d{1,2}日?(?:\s*[（(][^）)]*[）)])?[，,、；;\s]*/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (ucClean.length >= 10) {
+        if (!Array.isArray(db.recent_undercurrents)) db.recent_undercurrents = [];
+        const snippet = ucClean.slice(0, 90);
+        const dupIdx = db.recent_undercurrents.findIndex(u => u && u.text && (u.text.includes(snippet.slice(0, 20)) || snippet.includes(u.text.slice(0, 20))));
+        if (dupIdx >= 0) db.recent_undercurrents.splice(dupIdx, 1);
+        db.recent_undercurrents.push({ floor, date: db._lastFloorDate || '', text: snippet });
+        if (db.recent_undercurrents.length > 3) db.recent_undercurrents = db.recent_undercurrents.slice(-3);
+      }
     }
     // 1A. Geographic scouting fallback for V2.9/V3.0 floors that had Delta BEFORE NODE table existed
     if (!/\|\s*(?:NODE|周边节点)\s*\|/i.test(mesText)) {
@@ -4536,7 +4697,10 @@
         const rec = db[hit.table][hit.key];
         if (!matchesGuardName(hit.table, hit.key, rec, rawOp.match_name)) continue;
         if (floor > 0 && (rec.updatedFloor || 0) > floor) continue;
-        const f = rawOp.fields && typeof rawOp.fields === 'object' ? rawOp.fields : {};
+        const f = rawOp.fields && typeof rawOp.fields === 'object' ? { ...rawOp.fields } : {};
+        if (hit.table === 'npcs' && typeof f.liveNote === 'string' && f.liveNote.trim() && !(typeof f.note === 'string' && f.note.trim())) {
+          f.note = f.liveNote.trim();
+        }
         const SAFE_FIELDS_BY_TABLE = {
           npcs: ['role', 'org', 'score', 'location', 'look', 'personality', 'voice', 'note', 'status', 'heritage'],
           teams_civ: ['category', 'leader', 'count', 'location', 'duty', 'state'],
@@ -4563,6 +4727,10 @@
             rec.archived = f.archived;
             touched = true;
           }
+        }
+        if (hit.table === 'npcs' && typeof f.nsfwStage === 'string' && f.nsfwStage.trim() && !isUnchangedToken(f.nsfwStage) && !isMinorNpc(rec) && hasNsfwContent(rec.nsfw)) {
+          rec.nsfw = mergeNsfwSubVault(rec.nsfw, { stage: f.nsfwStage.trim() }, { skipOriginInit: true, isSceneEvent: false });
+          touched = true;
         }
         if (hit.table === 'npcs' && typeof f.tier === 'string' && isValidPowerTierToken(f.tier)) {
           rec.tier = normalizePowerTierValue(rec.tier, f.tier);
@@ -4719,7 +4887,7 @@
     return { applied, appliedOps, unappliedOps, logs };
   }
 
-  function runLocalDeterministicGatekeeper(db, latestMesText = '', prevUtc = null) {
+  function runLocalDeterministicGatekeeper(db, latestMesText = '', prevUtc = null, opts = {}) {
     ensureAllEntityIds(db);
     const warnings = [];
     let autoFixed = 0;
@@ -4781,6 +4949,10 @@
         missingSysBanner = true;
         warnings.push('检测到本轮发生系统/打卡结算但正文漏打 <div class="apoc-sys"> 鎏金特别标注框');
       }
+    }
+
+    if (opts && opts.mutationsOnly) {
+      return { autoFixed, missingSysBanner, unmappedSettlements: [], warnings, candidateDupPairs: [] };
     }
 
     // 4. Spot potential near-duplicate equipment, cross-table RECLASS, team, & NPC alias pairs (signature/Roman/proto/caliber/DSU filtered + per-category quota!)
@@ -4981,7 +5153,8 @@
       lines.push(`[三、npcs 活跃人物档案 (共${allActiveNpcs.length}人，当前展示${mentionedNpcs.length}人)]`);
       mentionedNpcs.forEach(n => {
         const stTag = (n.status && n.status !== '在册') ? ` | 状态:${n.status}` : '';
-        lines.push(`  [${n.id}] ${n.name} | ${n.genderAge || '-'}·${n.heritage || '-'} | 段位:${n.tier || '-'} | 职务:${n.role || '-'} | 所属:${n.org || '-'} | 驻地:${n.location || '-'} | ${n.score || '-'}${stTag}${hasNsfwContent(n.nsfw) ? ' | [私密]' : ''} | 语态:${n.voice || '-'} | 近况(${n.updatedDate || '-'}):${(n.note || '').slice(0, 100)}`);
+        const nsfwTag = hasNsfwContent(n.nsfw) ? ` | [私密${n.nsfw.stage ? '·进展:' + String(n.nsfw.stage).slice(0, 44) : ''}]` : '';
+        lines.push(`  [${n.id}] ${n.name} | ${n.genderAge || '-'}·${n.heritage || '-'} | 段位:${n.tier || '-'} | 职务:${n.role || '-'} | 所属:${n.org || '-'} | 驻地:${n.location || '-'} | ${n.score || '-'}${stTag}${nsfwTag} | 语态:${n.voice || '-'} | 近况(${n.updatedDate || '-'}):${(n.note || '').slice(0, 100)}`);
       });
     }
     if (allArchivedNpcs.length) {
@@ -6109,8 +6282,20 @@
         }
       }
       if (db._postOutbreakFloor >= 0 && nd.era === 'pre' && (nd.updatedFloor || 0) < db._postOutbreakFloor) {
-        delete db.nodes[k];
-        continue;
+        if ((nd.updatedFloor || 0) < db._postOutbreakFloor - 10) {
+          delete db.nodes[k];
+          continue;
+        }
+        const hayPre = `${k} ${nd.vector || ''} ${nd.status || ''} ${nd.assets || ''}`;
+        const expAnchorPre = parseNodeTransportDimensions(nd).explicitAnchor || '';
+        const preAnchors = detectStrategicAnchorSettlements(db);
+        const expCleanPre = expAnchorPre ? (extractCanonicalSettlementStem(expAnchorPre.replace(/^[A-Za-z0-9.]+\s*/, '').trim()) || expAnchorPre) : '';
+        const boundToOwnedAnchor = Boolean(expCleanPre) && preAnchors.some(a => a.stem === expCleanPre || (a.stem.length >= 2 && expCleanPre.startsWith(a.stem)) || (expCleanPre.length >= 2 && a.stem.includes(expCleanPre)));
+        const isTransientPre = !boundToOwnedAnchor || CANDIDATE_ONLY_NODE_RE.test(hayPre) || TRANS_OCEANIC_FAR_NODE_RE.test(hayPre) || (TRANSITIONAL_FOOTHOLD_NOUN_RE.test(k) && !/(?:机场|港口?|码头|渡口|市|镇|城|岛|半岛|港湾|海湾|海峡|都会|口岸|谷地|铁路|车站|编组站|水电站|大坝|隘口|腹地|飞地|河谷|海岸|林区|牧场)/.test(k));
+        if (isTransientPre) {
+          delete db.nodes[k];
+          continue;
+        }
       }
       const age = latestFl - (nd.updatedFloor || 0);
       if (age >= 12) {
@@ -6236,7 +6421,7 @@
       const inferredAi = extractCustomAiFromBuiltHardware(db);
       if (inferredAi) db.ai_core = sanitizeAiCoreRecord({}, inferredAi);
     }
-    runLocalDeterministicGatekeeper(db, '', null);
+    runLocalDeterministicGatekeeper(db, '', null, { mutationsOnly: true });
     ensureAllEntityIds(db);
     db.version = DB_VERSION;
     return db;
@@ -6432,12 +6617,14 @@
   }
 
   function rebuildDbFromChat(chatArr, externalAuditPatches = null) {
-    const metaPatches = externalAuditPatches || (Array.isArray(chatArr) && chatArr[0]?.chat_metadata?.apoc_audit_patches) || null;
-    const rawDb = scanRawDbRange(createEmptyDb(), chatArr, 0, metaPatches);
+    const hasHeaderObj = Array.isArray(chatArr) && chatArr[0] && typeof chatArr[0] === 'object' && chatArr[0].chat_metadata && chatArr[0].mes === undefined;
+    const metaPatches = externalAuditPatches || (hasHeaderObj && chatArr[0].chat_metadata.apoc_audit_patches) || (Array.isArray(chatArr) && chatArr[0]?.chat_metadata?.apoc_audit_patches) || null;
+    const normChat = hasHeaderObj ? chatArr.slice(1) : chatArr;
+    const rawDb = scanRawDbRange(createEmptyDb(), normChat, 0, metaPatches);
     const finalized = finalizeDbAfterScan(rawDb);
     replayDeferredPostFinalizeOps(finalized);
     if (metaPatches) {
-      const maxFl = Array.isArray(chatArr) ? chatArr.length - 1 : Infinity;
+      const maxFl = Array.isArray(normChat) ? normChat.length - 1 : Infinity;
       const scannedFloor = rawDb._lastScannedPatchIdx ?? rawDb.lastFloor ?? 0;
       if (maxFl > scannedFloor) replayPersistedAuditPatches(finalized, metaPatches, maxFl, scannedFloor);
     }
@@ -6615,7 +6802,7 @@
         : `当前标尺=${db.currentDDay}(基准D+0=2019.08.18)`;
       const breachClause = (db.daysToBreach !== null && db.daysToBreach > 0)
         ? `｜②距【2019.08.04高纬冻土钻探破土D-14】仅剩${db.daysToBreach}天(即D-Day减14天！前文【世界暗流】若曾把D-XXX直接写成距冻土破开/惊醒天数属多算14天，本轮必须纠偏按${db.daysToBreach}天推算，严禁混同！)`
-        : '';
+        : (db.daysToBreach === 0 ? '｜②当日即为【2019.08.04高纬冻土钻探破土日(D-14)】' : '');
       const todayStatusTag = db._hasDailyCheckIn
         ? `｜今日(${db.currentDate})打卡状态：${db._todayCheckedIn ? '今日额度已结算(同日内禁重复打卡)' : '今日尚未打卡(同日未明令不抢抽，跨日须含今日一并批结)'}`
         : '';
@@ -6774,6 +6961,9 @@
       const recentChron = db.chronicle.slice(-8).map(c => `[${c.id} ${c.date}] ${c.summary.slice(0, 56)}`);
       out.push(`• 关键编年脉络(共${db.chronicle.length}条)：${recentChron.join(' ｜ ')}`);
     }
+    if (Array.isArray(db.recent_undercurrents) && db.recent_undercurrents.length) {
+      out.push(`• 未决世界暗流线索(近${db.recent_undercurrents.length}条·可按需自然收束或推进)：` + db.recent_undercurrents.map(u => `${u.date ? `[${u.date}]` : ''}${u.text}`).join(' ｜ '));
+    }
 
     return out.join('\n');
   }
@@ -6798,6 +6988,74 @@
     return score;
   }
 
+  function buildPrevTurnHotContinuity(prevAiMes) {
+    const raw = String(prevAiMes || '');
+    if (!raw) return '';
+    const bits = [];
+    const barM = raw.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    if (barM) {
+      const barTxt = barM[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      if (barTxt) bits.push(`状态栏：${barTxt}`);
+    }
+    const selfM = raw.match(/<details\b[^>]*apoc-self[^>]*>([\s\S]*?)<\/details>/i);
+    if (selfM) {
+      const body = selfM[1];
+      const pick = (re, cap) => {
+        const m = body.match(re);
+        return m ? m[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, cap) : '';
+      };
+      const phys = pick(/\*\*生理与衣着\*\*[：:]\s*([^\n]+)/, 140);
+      const goal = pick(/\*\*当前阶段目标\*\*[：:]\s*([^\n]+)/, 120);
+      const sParts = [phys ? `生理衣着:${phys}` : '', goal ? `目标:${goal}` : ''].filter(Boolean);
+      if (sParts.length) bits.push(`主角即时态：${sParts.join(' ｜ ')}`);
+    }
+    const npcsM = raw.match(/<details\b[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
+    if (npcsM) {
+      const roster = [];
+      for (const line of npcsM[1].split(/\r?\n/)) {
+        const m = line.trim().match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]([^）)]*)[）)]/);
+        if (m && !/(?:外貌|性格|语态|关系|独立内心|唇舌|胸乳|胸部|乳首|乳头|腰腹|臀部|外阴|小穴|幽径|体香|气息)/.test(m[1])) {
+          const nm = canonicalNpcName(m[1]);
+          if (nm) roster.push(nm);
+        }
+      }
+      if (roster.length) bits.push(`上轮同场角色：${roster.slice(0, 8).join('、')}`);
+    }
+    const worldM = raw.match(/<details\b[^>]*apoc-world[^>]*>([\s\S]*?)<\/details>/i);
+    if (worldM) {
+      const coordM = worldM[1].match(/\*\*当前坐标\*\*[：:]\s*([^\n]+)/);
+      const sitM = worldM[1].match(/\*\*区域客观态势\*\*[：:]\s*([^\n]+)/);
+      const wParts = [
+        coordM ? `坐标:${coordM[1].replace(/<[^>]+>/g, '').trim().slice(0, 120)}` : '',
+        sitM ? `态势:${sitM[1].replace(/<[^>]+>/g, '').trim().slice(0, 140)}` : ''
+      ].filter(Boolean);
+      if (wParts.length) bits.push(`现场时空：${wParts.join(' ｜ ')}`);
+    }
+    const newsM = raw.match(/<details\b[^>]*apoc-news[^>]*>([\s\S]*?)<\/details>/i);
+    if (newsM) {
+      const commM = newsM[1].match(/\*\*实时通讯\*\*[：:]\s*([^\n]+)/);
+      if (commM && !/无新接入通讯|无新通讯/.test(commM[1])) {
+        bits.push(`上轮通讯：${commM[1].replace(/<[^>]+>/g, '').trim().slice(0, 140)}`);
+      }
+    }
+    if (!bits.length) return '';
+    return `[一B、上轮热态紧凑续接（旧面板已由正则剥离以解锁 G4 缓存，仅保留本轮承接所需即时现场）]\n` + bits.map(b => `  • ${b}`).join('\n');
+  }
+
+  function extractCoPresentNpcNames(prevAiMes) {
+    const names = new Set();
+    const npcsM = String(prevAiMes || '').match(/<details\b[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
+    if (!npcsM) return names;
+    for (const line of npcsM[1].split(/\r?\n/)) {
+      const m = line.trim().match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]/);
+      if (m && !/(?:外貌|性格|语态|关系|独立内心|唇舌|胸乳|胸部|乳首|乳头|腰腹|臀部|外阴|小穴|幽径|体香|气息)/.test(m[1])) {
+        const nm = canonicalNpcName(m[1]);
+        if (nm) names.add(nm);
+      }
+    }
+    return names;
+  }
+
   function retrieveAndAssemblePrompt(db, opts = {}) {
     if (isDbEmpty(db)) return buildStarkAiPromptSection(db).trim();
     const prevAiMes = opts.prevAiMes || '';
@@ -6807,19 +7065,22 @@
     const nsfwOpen = parsedSel.soloDegraded56 ? false : detectNsfwIntent(resolvedQuery);
     const qDomains = getDomainTags(resolvedQuery + '\n' + recentContext.slice(-800));
 
+    const coPresentNames = extractCoPresentNpcNames(prevAiMes);
+    const barLocM = prevAiMes.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    const curLocText = barLocM ? barLocM[1].replace(/<[^>]+>/g, '') : '';
     const l1 = buildL1Index(db);
     const idPfx = (r) => (r && r.id) ? `[${r.id}] ` : '';
     let fullNsfwNpcNames = new Set();
 
     const fmtNpc = (n) => {
-      const speechGuide = buildNpcSpeechGuide(n);
+      const allowAdultNsfw = nsfwOpen && !isMinorNpc(n) && fullNsfwNpcNames.has(n.name);
+      const speechGuide = buildNpcSpeechGuide(n, { nsfwOpen: allowAdultNsfw });
       let line = `  - [人物] ${idPfx(n)}${n.name}｜${n.genderAge || '-'}｜人种:${n.heritage || '依出身自然推演'}｜${n.role || '-'}｜所属:${n.org || '-'}｜${n.score || '-'}｜战力:${n.tier || 'E'}｜位置:${n.location || '-'}`;
       if (n.look) line += `\n    外貌：${n.look}`;
       if (n.personality) line += `\n    性格：${n.personality}`;
       if (speechGuide) line += `\n    语态锚点：${speechGuide}`;
       if (n.note) line += `\n    近况：${n.note}`;
       else if (!n.personality && n.trait) line += `\n    性格与近况：${n.trait}`;
-      const allowAdultNsfw = nsfwOpen && !isMinorNpc(n) && fullNsfwNpcNames.has(n.name);
       if (allowAdultNsfw && hasNsfwContent(n.nsfw)) {
         const ns = n.nsfw;
         const pLines = [];
@@ -6827,11 +7088,22 @@
           if (ns.parts && ns.parts[p.key]) pLines.push(`      · ${p.label}：${ns.parts[p.key]}`);
         }
         if (ns.anatomy) pLines.push(`      · 补充特征：${ns.anatomy}`);
-        pLines.push(`      · 亲密进展与名分锁：${ns.stage || '依当前关系推进(未亲口确立名分禁封伴侣)'}`);
+        pLines.push(`      · 亲密进展与名分锁：${formatNsfwStageDisplay(ns) || '依当前关系推进(未亲口确立名分禁封伴侣)'}`);
         if (ns.traits) pLines.push(`      · 敏感带与体位癖好：${ns.traits}`);
+        const scCnt = Number(ns.sceneCount) || 1;
+        const relN = extractRelationNum(n.score);
+        const hasTitle = /(?:正式伴侣|女友|妻子|夫人|未婚妻)/.test(`${n.score || ''} ${ns.stage || ''}`);
+        const phaseAnchor = relN < 45
+          ? '依附博弈期（低情感高依附·写出权衡与防备松动）'
+          : (scCnt <= 2
+            ? `渐熟期（累计${scCnt}次·保留些许生涩反差与偏好探索，禁当成初夜重写）`
+            : `深度默契期（累计${scCnt}次·熟稔迎合与主动互动${hasTitle ? '' : '，未定名分时保留一丝克制留白'}，禁当成初夜重写）`);
+        pLines.push(`      · 亲密阶段锚点：${phaseAnchor}`);
         line += `\n    [私密详档·已解锁]\n${pLines.join('\n')}`;
       } else if (allowAdultNsfw && /^女/.test(n.genderAge || '')) {
-        line += `\n    [待建库私密微距：若本轮实际发生亲密互动，须贴合衣着关系写透7部位并在 apoc-delta 用9槽 NSFW | NPC 建库]`;
+        const relN = extractRelationNum(n.score);
+        const initAnchor = relN < 45 ? '低关系初探（重心理权衡与边界试探，禁无故倒贴）' : '初探期（0次·重心理防线松动与试探分寸）';
+        line += `\n    [待建库私密微距：${initAnchor}；若本轮实际发生亲密互动，须贴合衣着关系写透7部位并在 apoc-delta 用9槽 NSFW | NPC 建库]`;
       }
       return line;
     };
@@ -6846,6 +7118,7 @@
     const npcList = Object.values(db.npcs).filter(n => !n.archived).map(n => {
       const aliases = [n.name, ...n.name.split('·')].filter(x => x && x.length >= 2);
       let sc = scoreRecord(`${n.name} ${n.heritage || ''} ${n.role} ${n.org} ${n.location} ${n.personality || ''} ${n.note || ''}`, aliases, resolvedQuery, recentContext, qDomains);
+      if (coPresentNames.has(n.name)) sc += 22;
       if (nsfwOpen && !isMinorNpc(n) && /^女/.test(n.genderAge || '') && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 70)) sc += 18;
       return { item: n, score: sc + (n.updatedFloor || 0) * 0.02 };
     });
@@ -6886,6 +7159,7 @@
     const siteList = Object.values(db.sites).map(s => {
       let sc = scoreRecord(`${s.siteName} ${s.zoneName} ${s.detail}`, [s.siteName, s.zoneName], resolvedQuery, recentContext, qDomains);
       if (s.stage === 'wip') sc += 16;
+      if (curLocText && s.siteName && s.siteName.length >= 2 && curLocText.includes(s.siteName.slice(0, Math.min(4, s.siteName.length)))) sc += 10;
       return { item: s, score: sc };
     });
 
@@ -6908,24 +7182,37 @@
     if (nsfwOpen) {
       const adultFemale = npcList.map(x => x.item).filter(n => !isMinorNpc(n) && /^女/.test(n.genderAge || ''));
       const mentioned = adultFemale.filter(n => [n.name, ...n.name.split('·')].some(al => al && al.length >= 2 && resolvedQuery.includes(al)));
-      const targets = mentioned.length ? mentioned : adultFemale.slice(0, 2);
-      fullNsfwNpcNames = new Set(targets.map(n => n.name));
+      const coPresentBonded = adultFemale.filter(n => coPresentNames.has(n.name) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 65));
+      const hasPluralCue = /(?:等人?|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
+      const targetMap = new Map();
+      for (const n of mentioned) targetMap.set(n.name, n);
+      if (mentioned.length === 0 || hasPluralCue) {
+        for (const n of coPresentBonded) {
+          if (targetMap.size >= 4) break;
+          targetMap.set(n.name, n);
+        }
+      }
+      if (targetMap.size === 0) {
+        for (const n of adultFemale.slice(0, 2)) targetMap.set(n.name, n);
+      }
+      fullNsfwNpcNames = new Set(targetMap.keys());
     }
 
-    // Decoupled L2 guaranteed budget with per-table caps so verbose NPCs never starve tail teams/equips/chronicle!
-    const TOTAL_SOFT_CAP = opts.maxChars || 28000;
-    const L2_GUARANTEED_MIN = opts.maxChars ? Math.min(opts.maxChars, 14000) : 15000;
+    // Decoupled L2 guaranteed budget with reserved tail floors (equips_civ & chronicle never starved!)
+    const TOTAL_SOFT_CAP = opts.maxChars || 32000;
+    const L2_GUARANTEED_MIN = opts.maxChars ? Math.min(opts.maxChars, 15000) : 18500;
     const L2_BUDGET = Math.max(L2_GUARANTEED_MIN, TOTAL_SOFT_CAP - l1.length - 300);
     const l2Sections = [];
     let usedL2Chars = 0;
 
-    const pickWithinBudget = (scoredArr, maxItems, minScore, formatter, maxSectionChars = Infinity) => {
+    const pickWithinBudget = (scoredArr, maxItems, minScore, formatter, maxSectionChars = Infinity, reserveTailChars = 0) => {
       const lines = [];
       let secChars = 0;
+      const effectiveCap = Math.max(usedL2Chars, L2_BUDGET - reserveTailChars);
       for (let i = 0; i < scoredArr.length && lines.length < maxItems; i++) {
         if (i >= 3 && scoredArr[i].score < minScore) break;
         const formatted = formatter(scoredArr[i].item);
-        if (usedL2Chars + formatted.length > L2_BUDGET) continue;
+        if (usedL2Chars + formatted.length > effectiveCap) continue;
         if (lines.length > 0 && secChars + formatted.length > maxSectionChars) continue;
         lines.push(formatted);
         usedL2Chars += formatted.length + 1;
@@ -6936,32 +7223,33 @@
 
     const totalEntities = npcList.length + teamCivList.length + teamMilList.length + equipCivList.length + equipMilList.length + siteList.length;
     const minSc = totalEntities <= 35 ? 0 : 4;
+    const TAIL_RESERVE_EQ_CHRON = 2400; // 1600 equips_civ + 800 chronicle guaranteed floor
 
-    const pickedSites = pickWithinBudget(siteList, 12, minSc, fmtSite, 4000);
+    const pickedSites = pickWithinBudget(siteList, 12, minSc, fmtSite, 3800, TAIL_RESERVE_EQ_CHRON);
     if (pickedSites.length) l2Sections.push(`▸ 相关落脚空间与进行中队列详档：\n${pickedSites.join('\n')}`);
 
-    const pickedNodes = pickWithinBudget(nodeList, 8, minSc, fmtNode, 2400);
+    const pickedNodes = pickWithinBudget(nodeList, 8, minSc, fmtNode, 2400, TAIL_RESERVE_EQ_CHRON);
     if (pickedNodes.length) l2Sections.push(`▸ 已探明周边环境与外部战略节点详档：\n${pickedNodes.join('\n')}`);
 
-    const pickedNpcs = pickWithinBudget(npcList, 12, minSc, fmtNpc, 6000);
+    const pickedNpcs = pickWithinBudget(npcList, 12, minSc, fmtNpc, nsfwOpen ? 6800 : 4500, TAIL_RESERVE_EQ_CHRON);
     if (pickedNpcs.length) {
       const nsfwHdr = nsfwOpen ? '；私密特写门禁已解锁（贴合性格文化直白写透，禁高频刷屏“酸/涨/麻/烫”四字套话、生理部位禁用“少女”二字，禁拉灯或快进到次日清晨）' : '';
       l2Sections.push(`▸ 本轮关联人物完整详档（严守场合身份修养与[人种×性格×语态]联动，句式自然完整不碎切电报短句，禁滥用方言/口癖${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
-    const pickedTeamMil = pickWithinBudget(teamMilList, 10, minSc, fmtTeamMil, 1800);
-    const pickedTeamCiv = pickWithinBudget(teamCivList, 12, minSc, fmtTeamCiv, 1800);
+    const pickedTeamMil = pickWithinBudget(teamMilList, 10, minSc, fmtTeamMil, 1800, TAIL_RESERVE_EQ_CHRON);
+    const pickedTeamCiv = pickWithinBudget(teamCivList, 12, minSc, fmtTeamCiv, 1800, TAIL_RESERVE_EQ_CHRON);
     if (pickedTeamCiv.length || pickedTeamMil.length) {
       l2Sections.push(`▸ 本轮关联民事与武装团队编制详档：\n${[...pickedTeamMil, ...pickedTeamCiv].join('\n')}`);
     }
 
-    const pickedEqMil = pickWithinBudget(equipMilList, 18, minSc, fmtEqMil, 2400);
-    const pickedEqCiv = pickWithinBudget(equipCivList, 14, minSc, fmtEqCiv, 1800);
+    const pickedEqMil = pickWithinBudget(equipMilList, 18, minSc, fmtEqMil, 2400, TAIL_RESERVE_EQ_CHRON);
+    const pickedEqCiv = pickWithinBudget(equipCivList, 14, minSc, fmtEqCiv, 2000, 800);
     if (pickedEqMil.length || pickedEqCiv.length) {
       l2Sections.push(`▸ 本轮关联军用与民用设备精确型号详档：\n${[...pickedEqMil, ...pickedEqCiv].join('\n')}`);
     }
 
-    const pickedChron = pickWithinBudget(chronList, 5, 8, fmtChron, 1000);
+    const pickedChron = pickWithinBudget(chronList, 5, 6, fmtChron, 1100, 0);
     if (pickedChron.length) l2Sections.push(`▸ 关联历史编年因果：\n${pickedChron.join('\n')}`);
 
     const selNums = parsedSel.selectedNums || [];
@@ -6977,12 +7265,16 @@
     const actionHeaderBody = `${resolvedQuery}${nsfwHiddenLinkage}${timeSkipPreview}`;
     const actionAnchor = parsedSel.expandedCardsOnly
       ? `[零、本轮玩家快捷点选行动卡精确指令（须完整串联落地执行）]：${actionHeaderBody}\n`
-      : (timeSkipPreview ? `[零、本轮跨期指令系统日历预校验]：${timeSkipPreview.trim()}\n` : '');
+      : (nsfwOpen
+        ? `[零、本轮玩家自定义亲密指令联动已激活]：${resolvedQuery}（依模块 I 与 [亲密阶段锚点] 贴合角色性格文化写实展开，非明令禁快进次日）${timeSkipPreview}\n`
+        : (timeSkipPreview ? `[零、本轮跨期指令系统日历预校验]：${timeSkipPreview.trim()}\n` : ''));
+    const hotContinuity = buildPrevTurnHotContinuity(prevAiMes);
     const starkAiSection = buildStarkAiPromptSection(db);
     return [
       actionAnchor,
       '【档案总库 · 本轮自动检索与现场拼装上下文（系统实时生成 · 严禁在回复中全量复抄旧账，仅在末尾 apoc-delta 块输出本轮新增/变更增量）】',
       l1,
+      hotContinuity,
       l2Sections.length ? `\n[二、本轮高相关调出详档（L2 Retrieved Full Dossiers · 已激活人种×性格一人一腔调微调锚点${nsfwOpen ? ' ＋ 高密度直白露骨NSFW特写锚点[禁擦边禁跨夜快进]' : ' · 日常正剧态已隔离私密栏'}）]\n` + l2Sections.join('\n\n') : '',
       starkAiSection
     ].filter(Boolean).join('\n');
@@ -7319,8 +7611,12 @@
     } else {
       const milQuota = Math.min(rankMil.length, 16);
       const civQuota = Math.min(rankCiv.length, 38 - milQuota);
-      for (const e of rankMil.slice(0, milQuota)) eqChips.push(`<span class="apoc-b-eqchip apoc-b-eq-mil">${escHtml(e.model)} × ${escHtml(e.count)}</span>`);
-      for (const e of rankCiv.slice(0, civQuota)) eqChips.push(`<span class="apoc-b-eqchip">${escHtml(e.model)} × ${escHtml(e.count)}</span>`);
+      const shortChipCnt = (s) => {
+        const str = String(s || '').trim();
+        return str.length > 18 ? str.replace(/[（(][^）)]{10,}[）)]/g, '').trim() : str;
+      };
+      for (const e of rankMil.slice(0, milQuota)) eqChips.push(`<span class="apoc-b-eqchip apoc-b-eq-mil">${escHtml(e.model)} × ${escHtml(shortChipCnt(e.count))}</span>`);
+      for (const e of rankCiv.slice(0, civQuota)) eqChips.push(`<span class="apoc-b-eqchip">${escHtml(e.model)} × ${escHtml(shortChipCnt(e.count))}</span>`);
       if (totalEq > eqChips.length) {
         eqChips.push(`<span class="apoc-b-eqchip">+ 其余 ${totalEq - eqChips.length} 项详见下方档案总库</span>`);
       }
@@ -7412,7 +7708,10 @@
         : `<span class="apoc-v-chip apoc-v-chip-gold">已锁定聚集点${activeAnchorObj.pct !== null && activeAnchorObj.pct !== undefined ? ` · ${escHtml(activeAnchorObj.pct)}%` : ''}</span>`;
 
       const shownRing = showNodes ? filteredRing : filteredRing.slice(0, 6);
-      const ringCardsHtml = shownRing.length ? `
+      const sharedClusterBannerHtml = (shownRing.length > 0 && shownRing.length < 3 && (activeBucket.coveredBy || activeBucket.coveredReason))
+        ? `<div class="apoc-b-radar-empty" style="margin-bottom:6px;padding:6px 10px;">▸ <b>共享邻域态势：</b>「${escHtml(activeAnchorObj.label)}」与邻近聚集点${activeBucket.coveredBy ? `「${escHtml(activeBucket.coveredBy.label)}」` : ''}共享周边市镇棋盘，可切换上方邻近标签查看完整海陆空环。</div>`
+        : '';
+      const ringCardsHtml = shownRing.length ? `${sharedClusterBannerHtml}
         <div class="apoc-b-grid apoc-b-radar-grid">
           ${shownRing.map(({ node: nd, spatial }) => {
             const pr = classifyNodePriority(nd, isPost);
@@ -7576,11 +7875,18 @@
 
     const resolvedTab = allTabs.some(t => t.id === reqTab) ? reqTab : (allTabs[0]?.id || 'npcs');
 
+    const splitChipDetail = (raw) => {
+      const s = String(raw || '').trim();
+      const m = s.match(/^([^（(]{1,20})\s*[（(]([^）)]{14,})[）)](.*)$/);
+      if (m) return { head: (m[1] + (m[3] || '')).trim(), note: m[2].trim() };
+      return { head: s, note: '' };
+    };
     let bodyHtml = '';
     if (resolvedTab === 'npcs') {
       bodyHtml = npcs.length ? npcs.map(n => {
         const speechHint = n.voice || buildNpcSpeechGuide(n);
         const showRecordDate = Boolean(n.updatedDate && ((db.lastFloor || 0) - (n.updatedFloor || 0)) >= 6);
+        const scSplit = splitChipDetail(n.score);
         return `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
@@ -7589,10 +7895,10 @@
             ${n.genderAge ? `<span class="apoc-v-chip">${escHtml(n.genderAge)}</span>` : ''}
             ${n.heritage ? `<span class="apoc-v-chip apoc-v-chip-teal">${escHtml(n.heritage)}</span>` : ''}
             ${n.tier ? `<span class="apoc-v-chip apoc-v-chip-gold">${escHtml(n.tier)}</span>` : ''}
-            ${n.score ? `<span class="apoc-v-chip apoc-v-chip-blue">${escHtml(n.score)}</span>` : ''}
+            ${scSplit.head ? `<span class="apoc-v-chip apoc-v-chip-blue">${escHtml(scSplit.head)}</span>` : ''}
             ${showRecordDate ? `<span class="apoc-v-chip">记录于 ${escHtml(n.updatedDate)}</span>` : ''}
           </div>
-          <div class="apoc-v-meta">职务：${escHtml(n.role || '-')} ｜ 所属：${escHtml(n.org || '-')} ｜ 位置：${escHtml(n.location || '-')}</div>
+          <div class="apoc-v-meta">职务：${escHtml(n.role || '-')} ｜ 所属：${escHtml(n.org || '-')} ｜ 位置：${escHtml(n.location || '-')}${scSplit.note ? ` ｜ 关系备注：${escHtml(scSplit.note)}` : ''}</div>
           ${n.look ? `<div class="apoc-v-row">外貌：${escHtml(n.look)}</div>` : ''}
           ${(n.personality || speechHint) ? `<div class="apoc-v-row">性格与语态：${escHtml([n.personality, speechHint].filter(Boolean).join(' ｜ '))}</div>` : ''}
           ${n.note ? `<div class="apoc-v-row">最新近况${showRecordDate ? `（${escHtml(n.updatedDate)}）` : ''}：${escHtml(n.note)}</div>` : (!n.personality && n.trait ? `<div class="apoc-v-row">性格/近况：${escHtml(n.trait)}</div>` : '')}
@@ -7604,7 +7910,7 @@
                   <div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">${escHtml(p.label)}</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.parts[p.key])}</span></div>
                 `).join('')}
                 ${n.nsfw.anatomy ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">补充生理特征</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.anatomy)}</span></div>` : ''}
-                ${n.nsfw.stage ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">进展与名分锁</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.stage)}</span></div>` : ''}
+                ${(n.nsfw.stage || n.nsfw.originStage) ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">进展与名分锁</span><span class="apoc-v-nsfw-val">${escHtml(formatNsfwStageDisplay(n.nsfw))}</span></div>` : ''}
                 ${n.nsfw.traits ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">敏感带与癖好</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.traits)}</span></div>` : ''}
               </div>
             </details>` : ''}
@@ -7617,10 +7923,10 @@
             ${t.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(t.name)}</span>
             <span class="apoc-v-chip">${escHtml(t.category)}</span>
-            <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(t.count || '专班')}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(splitChipDetail(t.count || '专班').head)}</span>
             <span class="apoc-v-chip apoc-v-chip-blue">${escHtml(t.state || '在岗')}</span>
           </div>
-          <div class="apoc-v-meta">负责人：${escHtml(t.leader || '-')} ｜ 驻地：${escHtml(t.location || '-')}</div>
+          <div class="apoc-v-meta">负责人：${escHtml(t.leader || '-')} ｜ 驻地：${escHtml(t.location || '-')}${splitChipDetail(t.count).note ? ` ｜ 编制备注：${escHtml(splitChipDetail(t.count).note)}` : ''}</div>
           ${t.duty ? `<div class="apoc-v-row">核心职能与产出：${escHtml(t.duty)}</div>` : ''}
         </div>`).join('') : '<div class="apoc-v-empty">暂无匹配民事团队</div>';
     } else if (resolvedTab === 'teams_mil') {
@@ -7630,10 +7936,10 @@
             ${t.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(t.name)}</span>
             <span class="apoc-v-chip apoc-v-chip-red">${escHtml(t.branch)}</span>
-            <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(t.strength || '在编')}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(splitChipDetail(t.strength || '在编').head)}</span>
             <span class="apoc-v-chip apoc-v-chip-blue">${escHtml(t.readiness || '战备')}</span>
           </div>
-          <div class="apoc-v-meta">主官：${escHtml(t.commander || '-')} ｜ 驻防/任务：${escHtml(t.deployment || '-')}</div>
+          <div class="apoc-v-meta">主官：${escHtml(t.commander || '-')} ｜ 驻防/任务：${escHtml(t.deployment || '-')}${splitChipDetail(t.strength).note ? ` ｜ 兵力备注：${escHtml(splitChipDetail(t.strength).note)}` : ''}</div>
           ${t.duty ? `<div class="apoc-v-row">防务职责：${escHtml(t.duty)}</div>` : ''}
           ${t.gear ? `<div class="apoc-v-row">配属重装：${escHtml(t.gear)}</div>` : ''}
         </div>`).join('') : '<div class="apoc-v-empty">暂无匹配武装团队</div>';
@@ -7643,10 +7949,10 @@
           <div class="apoc-v-head">
             ${e.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(e.model)}</span>
-            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(e.count)}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(splitChipDetail(e.count).head)}</span>
             <span class="apoc-v-chip">${escHtml(e.category)}</span>
           </div>
-          <div class="apoc-v-meta">部署位置：${escHtml(e.location || '-')} ${e.spec ? `｜ 规格：${escHtml(e.spec)}` : ''}</div>
+          <div class="apoc-v-meta">部署位置：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.spec ? `｜ 规格：${escHtml(e.spec)}` : ''}</div>
         </div>`).join('') : '<div class="apoc-v-empty">暂无匹配民用设备</div>';
     } else if (resolvedTab === 'equips_mil') {
       bodyHtml = eMil.length ? eMil.map(e => `
@@ -7654,11 +7960,11 @@
           <div class="apoc-v-head">
             ${e.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(e.model)}</span>
-            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(e.count)}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(splitChipDetail(e.count).head)}</span>
             <span class="apoc-v-chip apoc-v-chip-red">${escHtml(e.category)}</span>
             ${e.originCiv ? `<span class="apoc-v-chip apoc-v-chip-blue">民改军</span>` : ''}
           </div>
-          <div class="apoc-v-meta">部署归属：${escHtml(e.location || '-')} ${e.loadout ? `｜ 挂载参数：${escHtml(e.loadout)}` : ''}</div>
+          <div class="apoc-v-meta">部署归属：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.loadout ? `｜ 挂载参数：${escHtml(e.loadout)}` : ''}</div>
         </div>`).join('') : '<div class="apoc-v-empty">暂无匹配军用设备</div>';
     } else if (resolvedTab === 'sites') {
       bodyHtml = sites.length ? sites.map(s => `
@@ -7917,10 +8223,11 @@
     const fuzzyDeltas = [...previewSkip.matchAll(/→跨(\d+)天/g)].map(m => Number(m[1])).filter(isFinite);
     const skipDeltaDays = exactDeltaM ? Number(exactDeltaM[1]) : (fuzzyDeltas.length ? Math.max(...fuzzyDeltas) : 0);
 
-    const allowPreOutbreak = diffD0 <= 0;
-    const isCriticalWindow = (diffD0 >= -14 && diffD0 <= 15) || (diffD0 < -14 && effectiveEndD0 >= -14);
-    const allowOutbreakUrban = diffD0 >= -2 || effectiveEndD0 >= -2;
-    const allowPostWasteland = diffD0 >= 0 || effectiveEndD0 >= 0;
+    const maxD0 = Math.max(diffD0, effectiveEndD0);
+    const allowPreOutbreak = diffD0 < 0;
+    const isCriticalWindow = (diffD0 <= 15 && maxD0 >= -14);
+    const allowOutbreakUrban = maxD0 >= -2;
+    const allowPostWasteland = maxD0 >= 0;
 
     // 2. Dimension 2 — Hard Paradigm & Scale Gate (0% supernatural leakage on mortal saves!)
     const turn1NoSys = isTurn1 && /(?:无外挂系统|无系统|纯凡人)/.test(intentForScan);
@@ -8014,9 +8321,9 @@
     }
 
     if (isCriticalWindow) {
-      const d1Bonus = ((diffD0 >= -4 && diffD0 <= 15) || (diffD0 < -14 && effectiveEndD0 >= -14)) ? 18 : 10;
-      const d1Passive = (diffD0 >= -4 && diffD0 <= 15) || (diffD0 < -14 && effectiveEndD0 >= -14);
-      scorePair('D1', /(?:警报|弹窗|WEA|J-Alert|Alert Ready|封控|停航|熔断|挤兑|抢购|断网|停电|停水|8月4日|8月18日|爆发|戒严|急诊爆满|宵禁)/, d1Bonus, d1Passive);
+      const d1Cross = (diffD0 <= 15 && maxD0 >= -4) || (diffD0 < -14 && maxD0 >= -14);
+      const d1Bonus = d1Cross ? 18 : 10;
+      scorePair('D1', /(?:警报|弹窗|WEA|J-Alert|Alert Ready|封控|停航|熔断|挤兑|抢购|断网|停电|停水|8月4日|8月18日|爆发|戒严|急诊爆满|宵禁)/, d1Bonus, d1Cross);
     }
     if (allowOutbreakUrban) {
       scorePair('D2', /(?:逃生|突围|潜行|(?<!和风|中轴|居住|商业|生态)街区|楼道|消防斧|撬棍|搜刮|拾荒|便利店|药店|五金店|宠物医院|兽医|迷你仓|引怪|防咬|破门)/, diffD0 >= 0 && diffD0 <= 15 && !hasMacroSettlement ? 12 : 0);
@@ -8042,7 +8349,7 @@
     scorePair('E2', /(?:病毒|BSL|P-0|毒株|实验站|隔离实验|测序|抗体|疫苗|血清|阻断剂|PEP|(?:细胞|毒株)?培养(?:基)?|离心机|动物实验|生物安全|冻存|灭活|突变|基因)/, 0);
 
     // F1 / F2 Infected Ecology, Disasters & Tactical Combat
-    if (allowPostWasteland) {
+    if (allowPostWasteland || maxD0 >= -7) {
       scorePair('F1', /(?:丧尸|感染体|行尸|尸潮|尸群|疾行体|胀尸|酸蚀体|畸行体|暴君|核电站|化工厂|毒气|辐射|柴油菌|腐败|冻僵|尸臭|变异|进化|极寒|暴雪)/, diffD0 >= 0 ? 2 : 0);
     }
     const f2Re = /(?:交火|枪战|清剿|清场|突击|狙击|CQB|消音|亚音速|弹药基数|合成营|防卫营|特遣|火力掩护|迫击炮|近防炮|防空|巡逻防线|伏击|侦察|拉练|演习|哨兵|防线|布防|增援|炮击|无人机侦察)/;
@@ -8051,11 +8358,13 @@
     }
 
     // G1 / G2 / G3 Factions, Barter & Polity Governance
-    if (diffD0 >= 3) {
+    if (maxD0 >= 0) {
       scorePair('G1', /(?:军阀|掠夺者|帮派|官方安全区|国民警卫队|财阀避难所|教团|流民|难民|俘虏|审讯|外交|结盟|幸存者|求援|广播|电台|谈判|收编|势力和谈)/, 0);
+    }
+    if (maxD0 >= 1) {
       scorePair('G2', /(?:黑市|商队|以物易物|易物|汇率|硬通货|贸易站|前哨交易|悬赏|交易|换购|物资交换|烟酒|抗生素换)/, 0);
     }
-    if (diffD0 >= 3 && hasPolityScale) {
+    if (maxD0 >= 1 && hasPolityScale) {
       scorePair('G3', /(?:宪章|律法|法典|工分|信用点|配给|抚养比|治安|法庭|学徒|学校|民生|小镇.*人口|士气|派系|婚姻|户籍|百业|议会|人口普查|积分制|奖惩)/, diffD0 >= 30 ? 2 : 0);
     }
 
@@ -8129,6 +8438,9 @@
       convertRelativeTimeWordsUsingAnchor,
       countCompletedAiRounds,
       buildRecentWindowDigest,
+      buildPrevTurnHotContinuity,
+      formatNsfwStageDisplay,
+      mergeNsfwSubVault,
       AUDIT_INTERVAL_ROUNDS,
       buildBaseOverviewHtmlCore: (db, opts) => renderUniversalBaseOverviewHtml(db, opts),
       buildVaultHtmlCore: (db, tab, q) => renderVaultHtmlCore(db, tab, q).html
@@ -8488,7 +8800,13 @@
     latestSiteMacroSnapshot = extractLiveSituationSnapshot(latestAi) || extractLiveSituationSnapshot(latestCompletedAi);
     const trailingAiIsTruncatedReply = latestAiIdx > latestUserIdx && isIncompleteTruncatedAiFloor(latestAi);
     const actionRefAi = (trailingAiIsTruncatedReply && !draftVal && latestCompletedAi) ? latestCompletedAi : latestAi;
-    const recentSlice = chat.slice(-4).map(m => (m?.mes || '').slice(0, 1200)).join('\n');
+    const recentSlice = chat.slice(-4).map(m => {
+      const rawM = m?.mes || '';
+      const noCot = stripApocCotBlocks(rawM);
+      const barM = noCot.match(APOC_BAR_RE);
+      const worldM = noCot.match(/<details\b[^>]*apoc-world[^>]*>([\s\S]*?)<\/details>/i);
+      return [barM ? barM[0] : '', worldM ? worldM[1].slice(0, 320) : '', noCot.slice(0, 1200)].filter(Boolean).join('\n');
+    }).join('\n');
     const isEmptyContinue = genType === 'continue' && !draftVal;
     const effectiveUserQuery = isEmptyContinue ? '' : (draftVal || latestUser);
     const parsedAction = isEmptyContinue

@@ -883,6 +883,7 @@ body,
     font-size: 0.82em !important;
   }
   #sheld #chat .mes_text table :is(th, td) { padding: 5px 7px !important; min-width: 64px !important; }
+  #sheld #chat .mes_text :is(.apoc-audit-badge, .custom-apoc-audit-badge) { white-space: normal !important; line-height: 1.35 !important; }
 }
 
 /* 降速护眼 */
@@ -1264,10 +1265,11 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
 }
 
 /* 顶部仪表条与所有折叠状态栏内部：清除乱入的五彩高亮，保持清爽双色高可读层级 */
-#sheld #chat .mes_text :is(.apoc-bar, .custom-apoc-bar) :is(.hl-time, .custom-hl-time, .hl-bio, .custom-hl-bio, .hl-term, .custom-hl-term, .hl-money, .custom-hl-money) {
+#sheld #chat .mes_text :is(.apoc-bar, .custom-apoc-bar) :is(.hl-time, .custom-hl-time, .hl-bio, .custom-hl-bio, .hl-term, .custom-hl-term, .hl-money, .custom-hl-money, .hl-dlg, .custom-hl-dlg) {
   background: transparent !important;
   padding: 0 !important;
   color: #e8cb8e !important;
+  font-weight: 700 !important;
 }
 #sheld #chat .mes_text details :is(.hl-time, .custom-hl-time, .hl-bio, .custom-hl-bio, .hl-term, .custom-hl-term, .hl-money, .custom-hl-money) {
   background: transparent !important;
@@ -1802,8 +1804,8 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
   margin-bottom: 9px !important;
 }
 #sheld #chat .mes_text .apoc-v-search {
-  flex: 1 !important;
-  min-width: 0 !important;
+  flex: 1 1 170px !important;
+  min-width: 150px !important;
   background: #141c29 !important;
   color: #eef2f8 !important;
   border: 1px solid #33435c !important;
@@ -2264,14 +2266,19 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
   color: #94a3b8 !important;
   font-size: 0.94em !important;
 }
-#sheld #chat .mes_text details.apoc-b-subfold {
+#sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold) {
   margin-top: 8px !important;
   padding: 5px 9px !important;
   border-radius: 5px !important;
   background: rgba(15, 23, 42, 0.42) !important;
   border: 1px solid rgba(100, 116, 139, 0.24) !important;
 }
-#sheld #chat .mes_text details.apoc-b-subfold > summary {
+#sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold) > summary {
+  display: list-item !important;
+  background: transparent !important;
+  padding: 3px 6px !important;
+  border: none !important;
+  box-shadow: none !important;
   cursor: pointer !important;
   font-family: var(--u-sans) !important;
   font-size: 0.78em !important;
@@ -2279,12 +2286,11 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
   color: #94a3b8 !important;
   list-style: disclosure-closed inside !important;
 }
-#sheld #chat .mes_text details.apoc-b-subfold > summary::before,
-#sheld #chat .mes_text details.custom-apoc-b-subfold > summary::before {
+#sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold) > summary::before {
   content: none !important;
   display: none !important;
 }
-#sheld #chat .mes_text details.apoc-b-subfold[open] > summary {
+#sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold)[open] > summary {
   list-style: disclosure-open inside !important;
   color: #cbd5e1 !important;
 }
@@ -2441,7 +2447,7 @@ body.apoc-light #sheld #chat .mes_text table tr:nth-child(even) td { background:
 /* Fold 8 窄外屏六栏徽章防重叠微调 */
 @media (max-width: 480px) {
   #sheld #chat .mes_text details:is(.tk-wrap, .custom-tk-wrap, .npc-box, .custom-npc-box, .led, .custom-led, .dex, .custom-dex, .mem-box, .custom-mem-box) > summary {
-    padding-right: 66px !important;
+    padding-right: 5.2em !important;
     font-size: 0.88em !important;
   }
   #sheld #chat .mes_text details:is(.tk-wrap, .custom-tk-wrap, .npc-box, .custom-npc-box, .led, .custom-led, .dex, .custom-dex, .mem-box, .custom-mem-box) > summary::after {
@@ -2795,9 +2801,13 @@ body.apoc-light #sheld #chat .mes_text :is(.hl-bio, .custom-hl-bio) {
   color: #961e40 !important;
   background: rgba(168, 36, 74, 0.11) !important;
 }
-body.apoc-light #sheld #chat .mes_text :is(.apoc-bar, .custom-apoc-bar) :is(.hl-time, .custom-hl-time, .hl-bio, .custom-hl-bio, .hl-term, .custom-hl-term, .hl-money, .custom-hl-money) {
+body.apoc-light #sheld #chat .mes_text :is(.apoc-bar, .custom-apoc-bar) :is(.hl-time, .custom-hl-time, .hl-bio, .custom-hl-bio, .hl-term, .custom-hl-term, .hl-money, .custom-hl-money, .hl-dlg, .custom-hl-dlg) {
   color: #f6dc9c !important;
   background: transparent !important;
+  font-weight: 700 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-bar, .custom-apoc-bar, .sysbar, .custom-sysbar) :is(strong, b) {
+  color: #f6dc9c !important;
 }
 body.apoc-light #sheld #chat .mes_text :is(.apoc-sys, .custom-apoc-sys) :is(.hl-term, .custom-hl-term) {
   color: #7c5812 !important;
@@ -3229,4 +3239,39 @@ body.apoc-light #sheld #chat .mes_text :is(.apoc-trunc-warn, .custom-apoc-trunc-
   border-left-color: #b04426 !important;
   background: #f9ece8 !important;
   color: #6b2010 !important;
+}
+body.apoc-light #sheld #chat .mes_text ::selection {
+  background: rgba(216, 162, 74, 0.36) !important;
+  color: #18202a !important;
+}
+body.apoc-light #sheld #chat .mes_text table th :is(.hl-dlg, .custom-hl-dlg, .hl-term, .custom-hl-term, .hl-bio, .custom-hl-bio, .hl-time, .custom-hl-time, .hl-money, .custom-hl-money, strong, b) {
+  color: #f6dc9c !important;
+  background: transparent !important;
+}
+body.apoc-light #sheld #chat .mes_text details:not([class*="apoc-"]):not(.tk-wrap):not(.custom-tk-wrap):not(.npc-box):not(.custom-npc-box):not(.led):not(.custom-led):not(.dex):not(.custom-dex):not(.mem-box):not(.custom-mem-box)[open] > summary::before {
+  color: #6e5214 !important;
+}
+body.apoc-light #sheld #chat .mes[is_user="true"] .name_text {
+  color: #1c4e80 !important;
+}
+body.apoc-light #sheld #chat .mes_text font[color="#1565C0"],
+body.apoc-light #sheld #chat .mes_text font[color="#1565c0"] {
+  color: #154c8a !important;
+  background: rgba(28, 78, 128, 0.08) !important;
+}
+body.apoc-light #sheld #chat .mes :is(.timestamp, .mes_buttons, .mes_timer, .tokenCounterDisplay) {
+  color: #4a5568 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.tk-r, .custom-tk-r) b {
+  color: #2b4260 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.tk-r, .custom-tk-r):is(.tk-live, .custom-tk-live) span {
+  color: #334155 !important;
+}
+body.apoc-light #sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold) > summary {
+  color: #3b4a5c !important;
+  background: transparent !important;
+}
+body.apoc-light #sheld #chat .mes_text details:is(.apoc-b-subfold, .custom-apoc-b-subfold)[open] > summary {
+  color: #1f334d !important;
 }
