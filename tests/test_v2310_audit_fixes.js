@@ -12,11 +12,11 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.14');
-assert.strictEqual(eng.DB_VERSION, '2.3.15');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.15') && cardVersionGte(card.data.character_version, '1.2.14', '2.3.15'));
-assert.ok(card.data.description.includes('正式版 V1.2.14'), 'build_card.js must dynamically stamp CARD_VERSION into description');
-assert.ok(card.data.creator_notes.includes('Formal V1.2.14 · Engine V2.3.15'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.strictEqual(pkg.version, '1.2.15');
+assert.strictEqual(eng.DB_VERSION, '2.3.16');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.16') && cardVersionGte(card.data.character_version, '1.2.15', '2.3.16'));
+assert.ok(card.data.description.includes('正式版 V1.2.15'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.2.15 · Engine V2.3.16'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -34,7 +34,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.14/V2.3.15 build metadata, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -529,11 +529,13 @@ console.log('[OK] 1. V1.2.14/V2.3.15 build metadata, dynamic description/notes s
   const wb06c = card.data.character_book.entries.find(e => e.id === 6).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
   assert.ok(wb01c.includes('220~380') && wb33c.includes('220~380'), 'CoT length must be unified at 220~380');
-  assert.ok(wb01c.includes('主发言：') && wb06c.includes('反长篇汇报独白铁律') && wb33c.includes('200+字大段工作汇报拆成生动有来有回'), 'Anti-monologue vivid dialogue must be enforced across UID 01/06/33');
+  assert.ok(wb01c.includes('主发言：') && wb06c.includes('反“记者采访问答体”') && wb33c.includes('严禁写成「你问一句→NPC答一段」的记者采访问答体'), 'Narrative-first & anti-Q&A rules must be unified across UID 01/06/33');
+  assert.ok(!wb06c.includes('穿插主角的追问') && !wb06c.includes('不把主角写成哑巴') && !wb33c.includes('穿插追问') && !wb33c.includes('禁`**加粗**`、阿拉伯数字'), 'Forced Q&A triggers and inverted Arabic-numeral typo must stay completely eliminated');
+  assert.ok(wb33c.includes('年份/尺寸/数量一律用阿拉伯数字'), 'UID 33 must unambiguously require Arabic numerals');
   assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && wb05c.includes('核对账本') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must ban paperwork 5/6 cards and remove toxic 并肩收尾杂务 cue');
-  assert.ok(wb06c.includes('严禁跨轮照搬前文写过的开篇句式') && wb33c.includes('严禁跨轮照搬前文开篇') && wb33c.includes('严禁改名或用平台用户名') === false && wb33c.includes('禁改名或用平台用户名'), 'UID 06/33 must include anti-repetition & identity-lock guards');
+  assert.ok(wb06c.includes('严禁跨轮照搬前文写过的开篇句式') && wb33c.includes('禁跨轮抄袭开篇/过渡/收尾句') && wb33c.includes('禁改名或用平台用户名'), 'UID 06/33 must include anti-repetition & identity-lock guards');
   assert.ok(!wb06c.includes('递茶分点心') && !wb06c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must stay removed');
-  assert.ok(wb33c.length <= 1300, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
+  assert.ok(wb33c.length <= 1360, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
 
   // 13B. temperamentCue fixes: natural stoic branch + male gentle non-shy guard (no scary police wording)
   const gStoic = eng.buildNpcSpeechGuide({ name: '顾城', genderAge: '男·42', heritage: '华裔', role: '总工程师', personality: '沉稳严谨寡言', score: '关系65' });
@@ -715,4 +717,33 @@ console.log('[OK] 1. V1.2.14/V2.3.15 build metadata, dynamic description/notes s
   console.log('[OK] 14. V2.3.15 code-level root fixes (action cooldown & stale 1~3 guard, SpeechGuide un-homogenization & role fix, L2 prop stripping & stale note age, universal repetition detector & tail context) verified');
 }
 
-console.log('ALL V2.3.15 AUDIT FIX TESTS PASSED 100%!');
+// 15. V2.3.16 Narrative-First Anti-Q&A Cure, Military Officer SpeechGuide Fix, Slim Non-Cloned Voice Anchors & Compulsive Prop-Tic Stripper
+{
+  // 15A. Military directors/advisors get 军官口吻 (NOT 专业精英口吻), and bespoke voices drop cloned 42-char corporate parentheticals
+  const gMil1 = eng.buildNpcSpeechGuide({ name: '卡勒姆', genderAge: '男·40', heritage: '英国', role: '联邦陆域防务与战术实训总监', personality: '冷峻干练、日常习惯嚼无糖薄荷润喉糖提神', voice: '前皇家海军陆战队少校克制干练语感', score: '关系70' });
+  const gMil2 = eng.buildNpcSpeechGuide({ name: '亚历山大', genderAge: '男·55', heritage: '美裔', role: '联邦国防与三军联合总参谋部总顾问', personality: '目光锐利、戒烟后习惯含一片薄荷干叶提神', voice: '美式高级将领沉雄干脆现代中文语感', score: '关系80' });
+  const gMil3 = eng.buildNpcSpeechGuide({ name: '霍华德', genderAge: '男·48', heritage: '英裔', role: '海上防务与远洋护航部总监', personality: '沉稳', voice: '标准英式严谨从容语感', score: '关系75' });
+  assert.ok(gMil1.includes('军官口吻') && !gMil1.includes('专业精英口吻'), `Defense director must get 军官口吻 (got: ${gMil1})`);
+  assert.ok(gMil2.includes('军官口吻') && !gMil2.includes('专业精英口吻') && !gMil2.includes('西式低语境'), `General with 美式 voice must get 军官口吻 without redundant 西式低语境 boilerplate (got: ${gMil2})`);
+  assert.ok(gMil3.includes('军官口吻') && !gMil3.includes('不背冗长括号清单'), `Rich bespoke voice should use slim register tag without cloned parenthetical lecture (got: ${gMil3})`);
+
+  // 15B. Compulsive prop-tic stripper cleans L2 personality/voice non-destructively (keeps DB intact!)
+  assert.strictEqual(eng.stripCompulsivePropTicsForL2('冷峻干练、言简意赅、日常习惯嚼无糖薄荷润喉糖提神'), '冷峻干练、言简意赅');
+  assert.strictEqual(eng.stripCompulsivePropTicsForL2('目光锐利、戒烟后习惯含一片薄荷干叶提神、酷爱战史'), '目光锐利、酷爱战史');
+  assert.strictEqual(eng.stripCompulsivePropTicsForL2('语速明快干脆、每日必喝加肉桂冰美式'), '语速明快干脆');
+  assert.strictEqual(eng.stripCompulsivePropTicsForL2('温和有礼、逻辑严谨'), '温和有礼、逻辑严谨');
+
+  const dbTic = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbTic, [
+    'UPSERT | SITE | 青湾岛::码头 | 已落成 | 码头',
+    'UPSERT | NPC | 卡勒姆 | 男·40·英裔 | 联邦陆域防务与战术实训总监 | 防务部 | 关系70·信任90 | D | 码头 | 防弹背心，嚼薄荷糖 | 冷峻干练、日常习惯嚼无糖薄荷润喉糖提神；前皇家海军陆战队少校克制干练语感 | 在岗'
+  ].join('\n'), 2);
+  assert.ok(dbTic.npcs['卡勒姆'].personality.includes('薄荷润喉糖'), 'Stored DB personality must remain intact for [VAULT]');
+  const pTic = eng.retrieveAndAssemblePrompt(dbTic, { userQuery: '去码头见卡勒姆' });
+  assert.ok(!pTic.includes('薄荷润喉糖') && !pTic.includes('嚼薄荷糖'), 'L2 must strip both look prop and compulsive personality tic');
+  assert.ok(pTic.includes('禁强行写成主角一问一答采访体') && !pTic.includes('写活有来有回的自然口语交谈'), 'L2 NPC header must enforce anti-Q&A narrative discipline');
+
+  console.log('[OK] 15. V2.3.16 narrative-first anti-Q&A cure, military SpeechGuide fix, slim voice anchors & compulsive prop-tic stripper verified');
+}
+
+console.log('ALL V2.3.16 AUDIT FIX TESTS PASSED 100%!');

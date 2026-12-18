@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.15';
+  const DB_VERSION = '2.3.16';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
   const MAX_AUDIT_CREATES = 12;
@@ -1101,10 +1101,9 @@
     }
 
     const rhythmCues = [];
-    if (/中校|少将|少校|上校|准将|大校|(?:军事|防务|武装|营区|战术)主官|防务总|防务官|陆战|特战|空军|海军|联队|舰长|防卫营|安保主管|安保队长/.test(roleHead)) {
+    if (/(?:中校|少将|少校|上校|准将|大校|总参谋|参谋长|司令|国防|(?:军事|防务|武装|营区|战术|联防)(?:主官|总长|总监|副总监|部长|官|总顾问|部)|陆战|特战|特种(?:突击|作战|飞行)|尖刀|空军|海军|联队|舰长|防卫营|民兵|连长|营长|团长|旅长|师长|护航|战术实训|安保主管|安保队长)/.test(roleHead)) {
       rhythmCues.push('军官口吻（庄重准确、礼节分明、不背冗长括号清单）');
-    }
-    if (/法律|律所|法务|律师|司法|仲裁|法官|检察|宪章|核算|银行|执董|财政|财贸|金融|外交|新闻|传媒|统筹|家族|掌舵|教授|学者|行政|政务|秘书|总长|部长|司长|署长|局长|总监|顾问|经纪|掮客/.test(roleHead)) {
+    } else if (/法律|律所|法务|律师|司法|仲裁|法官|检察|宪章|核算|银行|执董|财政|财贸|金融|外交|新闻|传媒|统筹|家族|掌舵|教授|学者|行政|政务|秘书|总长|部长|司长|署长|局长|总监|顾问|经纪|掮客/.test(roleHead)) {
       rhythmCues.push('专业精英口吻（端重清晰、主动破局解难、禁PPT黑话）');
     }
     if (/医|外科|护士|(?<![弹火炸毒农药])药(?!品仓|械仓)|护理|博士|实验室|病毒|BSL|理疗|瑜伽|中医/.test(roleHead) && !/仓储|物流|仓库/.test(roleHead)) {
@@ -1156,14 +1155,18 @@
     }
 
     if (explicitVoice) {
-      const cleanedVoice = explicitVoice
+      const cleanedVoice = stripCompulsivePropTicsForL2(explicitVoice)
         .replace(/大白话|糙劲|甩半句实话/g, '平实干练')
         .replace(/(?:极简|乒乓|平白|冷硬极简|平直)短句/g, '平实自然语感')
         .replace(/，?砍已知定语[^，；|｜]*/g, '')
         .trim();
       if (cleanedVoice.length >= 6) {
-        // Lead with the character's bespoke voice and omit cloned generic temperamentCue to preserve unique individuality
-        return [cleanedVoice, cultureCue, ...rhythmCues.slice(0, 1), warmthCue, intimateCue].filter(Boolean).join('；');
+        // Lead with the character's bespoke voice; strip repetitive boilerplate parentheticals so L2 never clones corporate-speak wallpaper across NPCs
+        const hasCultureInVoice = /(?:日系|日本|东京|京都|港式|中式|华裔|欧美|美式|英式|英加|英裔|德系|北欧|东欧|俄|法裔|意式|欧陆|拉美|西式|南半球|苏格兰|加国|澳式|中东|阿拉伯|巴伐利亚|北美)/.test(cleanedVoice);
+        const slimCulture = hasCultureInVoice ? '' : cultureCue;
+        const slimRhythm = rhythmCues.length ? rhythmCues[0].replace(/[（(][^）)]*[）)]/g, '').trim() : '';
+        const slimWarmth = warmthCue ? '高好感私下温和熟稔' : '';
+        return [cleanedVoice, slimCulture, slimRhythm, slimWarmth, intimateCue].filter(Boolean).join('；');
       }
       return [temperamentCue, cultureCue, cleanedVoice, ...rhythmCues.slice(0, 1), warmthCue, intimateCue].filter(Boolean).join('；');
     }
@@ -7082,6 +7085,29 @@
   const EPHEMERAL_LOOK_PROP_CLAUSE_RE = /^(?:手里(?:照旧|常|习惯性?)?|手[执持握捧端托提拎夹]|怀[抱揣]|嘴里?[含嚼衔叼]|嚼着?|随身(?:揣着?|携带|惯转|带着?|常备|备着?)|胸袋(?:习惯性?)?别着?|胸前挂着?|颈间(?:常年)?(?:松)?挂着?|腰间(?:挂|别|佩)着?|[左右]手(?:稳|轻|常)?[按握持执扶搭]|常年(?:手持|手执|佩戴着?一|带着?)|俯身将|正在(?:整理|核对|打理))/;
   const EPHEMERAL_LOOK_INLINE_TAIL_RE = /(?:胸袋(?:习惯性?)?别着?|胸前挂着?|颈间(?:常年)?(?:松)?挂着?|腰间(?:挂|别|佩)着?|嘴里?[含嚼衔叼]|手[执持握捧端托提拎]|怀抱|随身(?:揣着?|携带|惯转))[^，,；;。]*$/g;
 
+  const COMPULSIVE_PROP_TIC_CLAUSE_RE = /^(?:(?:每日|每天)必(?:喝|嚼|含|抽|带)|(?:日常习惯|习惯(?:随手|站着|常|性)?|戒烟后习惯)(?:嚼|含|掏出|按|捧|拎|端|喝|一口闷|抽|转|把玩|别着|挂着))/;
+
+  function stripCompulsivePropTicsForL2(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return '';
+    const tokens = raw.split(/([、，,；;]+)/);
+    let removedAny = false;
+    const kept = [];
+    for (let i = 0; i < tokens.length; i += 2) {
+      const clause = (tokens[i] || '').trim();
+      const sep = tokens[i + 1] || '';
+      if (!clause) continue;
+      if (COMPULSIVE_PROP_TIC_CLAUSE_RE.test(clause)) {
+        removedAny = true;
+        continue;
+      }
+      kept.push({ clause, sep });
+    }
+    if (!removedAny) return raw;
+    if (!kept.length) return raw;
+    return kept.map((item, idx) => item.clause + (idx < kept.length - 1 ? (item.sep || '、') : '')).join('');
+  }
+
   function stripEphemeralLookPropsForL2(lookStr) {
     const raw = String(lookStr || '').trim();
     if (!raw) return '';
@@ -7513,7 +7539,10 @@
         const l2Look = stripEphemeralLookPropsForL2(n.look);
         if (l2Look) line += `\n    体貌基线(衣着与随身物随季节场合变化)：${l2Look}`;
       }
-      if (n.personality) line += `\n    性格：${n.personality}`;
+      if (n.personality) {
+        const l2Per = stripCompulsivePropTicsForL2(n.personality);
+        if (l2Per) line += `\n    性格：${l2Per}`;
+      }
       if (speechGuide) line += `\n    语态锚点：${speechGuide}`;
       if (n.note) {
         const ageDays = getRecordAgeDays(n.updatedDate, db.currentUtc);
@@ -7679,7 +7708,7 @@
     const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, TAIL_RESERVE_EQ_CHRON);
     if (pickedNpcs.length) {
       const nsfwHdr = nsfwOpen ? '；私密特写门禁已解锁（贴合性格文化直白写透，禁高频刷屏“酸/涨/麻/烫”四字套话、生理部位禁用“少女”二字，禁拉灯或快进到次日清晨）' : '';
-      l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：仅供核验人设、驻地与语态，未在场者勿硬拉入戏；对本轮实际在场角色贴合[人种×性格×语态]写活有来有回的自然口语交谈，句式自然完整不碎切电报短句，拒200+字大段播报独白与每场必刷固定小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
+      l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：仅供核验人设、驻地与语态，未在场者勿硬拉入戏；仅在剧情自然需要时让在场角色贴合[人种×性格×语态]开口，句式自然完整不碎切电报短句，禁强行写成主角一问一答采访体、禁成段朗读报表与每场必刷固定小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
     const pickedTeamMil = pickWithinBudget(teamMilList, 6, minSc, fmtTeamMil, 1300, TAIL_RESERVE_EQ_CHRON);
@@ -8895,6 +8924,7 @@
       buildPrevTurnHotContinuity,
       extractCoPresentNpcNames,
       stripEphemeralLookPropsForL2,
+      stripCompulsivePropTicsForL2,
       buildActionCardCooldownGuard,
       detectRecentProseRepetitions,
       extractPureProseFromAiFloor,
