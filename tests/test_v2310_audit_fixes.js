@@ -12,9 +12,11 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.13');
-assert.strictEqual(eng.DB_VERSION, '2.3.14');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.14') && cardVersionGte(card.data.character_version, '1.2.13', '2.3.14'));
+assert.strictEqual(pkg.version, '1.2.14');
+assert.strictEqual(eng.DB_VERSION, '2.3.15');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.15') && cardVersionGte(card.data.character_version, '1.2.14', '2.3.15'));
+assert.ok(card.data.description.includes('正式版 V1.2.14'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.2.14 · Engine V2.3.15'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -32,7 +34,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.13/V2.3.14 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.2.14/V2.3.15 build metadata, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -602,4 +604,115 @@ console.log('[OK] 1. V1.2.13/V2.3.14 build metadata, CCv3 parity, 35 WB ignore_b
   console.log('[OK] 13. V2.3.14 identity lock, anti-repetition, anti-monologue, de-policed cues, clean HotCont & dynamic L2 scaling verified');
 }
 
-console.log('ALL V2.3.14 AUDIT FIX TESTS PASSED 100%!');
+// 14. V2.3.15 Deep Code-Level Root Fixes (5/6 Action Cooldown + Stale 1~3 Pitch Guard, SpeechGuide Un-homogenization & Role Fix, L2 Prop Stripping + Stale Note Age, Universal Repetition Detector & Tail Scene Context)
+{
+  // 14A. Action-card history capture (survives strip-old-panels), 5/6 cooldown + same-base rotation, stale 1~3 detection
+  const dbAct = eng.createEmptyDb();
+  const actChat = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: '开局' },
+    {
+      is_user: false,
+      mes: [
+        '<div class="apoc-bar">◆ 2020.03.10 · D+205 ｜ ▸ 青湾岛·主楼</div>',
+        '```Delta',
+        'UPSERT | SITE | 青湾岛::主楼 | 已落成 | 主建筑',
+        'UPSERT | NPC | 沈清 | 女·30岁·华裔 | 行政总长 | 青湾岛 | 关系95·信任95 | E | 青湾岛行政楼 | 灰套裙，胸袋别绿色钢笔 | 沉稳干练；语速舒缓利落、措辞精准体面 | 核对完物资清单',
+        'UPSERT | NPC | 林月 | 女·24岁·华裔 | 银行主管 | 青湾岛 | 关系92·信任92 | E | 青湾岛银行 | 白衬衫，怀抱核账平板 | 明快干练；清亮轻快且直击要害 | 完成对账',
+        'UPSERT | NPC | 艾琳 | 女·38岁·欧裔 | 司法与警务部总长 | 青湾岛 | 关系88·信任90 | D | 青湾岛司法楼 | 深蓝西装，手执意式浓缩瓷杯 | 爽朗果决；语句干脆完整、结论先行 | 起草新规',
+        'UPSERT | NPC | 藤原雪 | 女·28岁·日裔 | 花坊主理人 | 青湾岛 | 关系90·信任88 | E | 青湾岛花坊 | 素雅开衫 | 温婉细致；日系含蓄清雅语调 | 打理温室',
+        'UPSERT | NPC | 海伦娜 | 女·40岁·北欧 | 生物研究站首席 | 青湾岛 | 关系82·信任86 | E | 青湾岛研究站 | 亚麻衬衫，手持咖啡保温杯 | 理性清冷；北欧平实精准语感 | 测序采样',
+        'UPSERT | NPC | 亨德里克 | 男·48岁·欧裔 | 农林牧渔与生态部总长 | 青湾岛 | 关系65·信任75 | E | 青湾岛农场 | 粗纺外套 | 务实沉稳；欧陆平实笃定语感 | 核验春耕',
+        'UPSERT | NPC | 吕克 | 男·44岁·法裔 | 警务局局长 | 青湾岛 | 关系68·信任80 | D | 青湾岛警局 | 藏蓝制服 | 沉稳幽默；双语精英从容明快语感 | 巡查港区',
+        '```',
+        '<div class="apoc-act">',
+        '```1\n去北码头查验干船坞蒸汽机车锅炉焊接与试压进度。\n```',
+        '```2\n赴东区核查电网变压器负载。\n```',
+        '```3\n回地下工坊启用母机与高熵原锭升级特种防空组件。\n```',
+        '```4\n推进两天等待货轮靠泊。\n```',
+        '```5\n傍晚在青湾岛花苑接沈清散步放松。\n```',
+        '```6\n夜里陪艾琳在海崖露台小酌彻夜缠绵。\n```',
+        '</div>'
+      ].join('\n')
+    },
+    { is_user: true, mes: '2' },
+    {
+      is_user: false,
+      mes: [
+        '<div class="apoc-bar">◆ 2020.03.11 · D+206 ｜ ▸ 青湾岛·主楼</div>',
+        '```Delta',
+        '# 无',
+        '```',
+        '<div class="apoc-act">',
+        '```1\n去北码头查验干船坞蒸汽机车锅炉试压并调配千斤顶。\n```',
+        '```2\n赴西湾检查医疗站冷链库。\n```',
+        '```3\n独返地下工坊启用母机与高熵原锭预研防空组件。\n```',
+        '```4\n推进五天至出征前夜。\n```',
+        '```5\n傍晚陪林月在海滨步道散步吹风。\n```',
+        '```6\n入夜同沈清共厨晚餐后回主卧温存。\n```',
+        '</div>'
+      ].join('\n')
+    }
+  ];
+  const dbActRebuilt = eng.rebuildDbFromChat(actChat);
+  assert.strictEqual(dbActRebuilt.recent_act_history.length, 2, 'recent_act_history must record last 2 AI turns apoc-act');
+  const guardLines = eng.buildActionCardCooldownGuard(dbActRebuilt, { curLocText: '青湾岛·主楼', selectedNums: ['2'] });
+  const guardJoined = guardLines.join('\n');
+  assert.ok(guardJoined.includes('行动卡5/6冷却锁') && guardJoined.includes('沈清') && guardJoined.includes('艾琳') && guardJoined.includes('林月'), `Cooldown must lock last 2 turns 5/6 targets (got: ${guardJoined})`);
+  assert.ok(guardJoined.includes('藤原雪') && guardJoined.includes('海伦娜'), `Rotation guard must surface same-base non-cooling candidates (got: ${guardJoined})`);
+  assert.ok(guardJoined.includes('1号') && guardJoined.includes('3号') && guardJoined.includes('[已连2轮未选·下轮必撤换]') && !guardJoined.includes('2号'), `Stale 1~3 pitch detector must flag repeated unchosen cards 1 & 3 and exclude chosen card 2 (got: ${guardJoined})`);
+  // Small early-game roster fallback (0 non-cooling candidates)
+  const dbTiny = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbTiny, 'UPSERT | NPC | 沈清 | 女·30岁·华裔 | 行政 | 青湾岛 | 关系80 | E | 青湾岛 | 套裙 | 沉稳 | 在岗', 2);
+  dbTiny.recent_act_history = [{ floor: 2, cards13: [], targets56: ['沈清'] }];
+  const tinyGuard = eng.buildActionCardCooldownGuard(dbTiny, { curLocText: '青湾岛' }).join('\n');
+  assert.ok(tinyGuard.includes('行动卡5/6防复读') && tinyGuard.includes('独处休整'), `Small roster fallback must guide graceful rotation/solo card (got: ${tinyGuard})`);
+
+  // 14B. SpeechGuide: Cabinet/Bureau executives get 专业精英口吻 (NOT 一线骨干口吻), bespoke voice leads first without cloned temperamentCue
+  const gAileen = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['艾琳']);
+  const gHendrik = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['亨德里克']);
+  const gLuc = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['吕克']);
+  assert.ok(gAileen.includes('专业精英口吻') && !gAileen.includes('一线骨干口吻'), `Judicial minister must use 专业精英口吻 (got: ${gAileen})`);
+  assert.ok(gHendrik.includes('专业精英口吻') && !gHendrik.includes('一线骨干口吻'), `Agriculture minister must use 专业精英口吻 (got: ${gHendrik})`);
+  assert.ok(gLuc.includes('专业精英口吻') && !gLuc.includes('一线骨干口吻'), `Police bureau chief must use 专业精英口吻 (got: ${gLuc})`);
+  assert.ok(gAileen.startsWith('语句干脆完整') && !gAileen.includes('直率痛快、言辞干脆鲜活'), `Rich explicitVoice must lead FIRST and omit cloned temperamentCue (got: ${gAileen})`);
+  assert.ok(gHendrik.startsWith('欧陆平实笃定语感') && !gHendrik.includes('沉稳克制、逻辑清晰'), `Rich explicitVoice must not be drowned by cloned temperamentCue (got: ${gHendrik})`);
+
+  // 14C. L2 ephemeral prop stripping (non-destructive to DB!) + >30-day stale note relabeling
+  assert.strictEqual(eng.stripEphemeralLookPropsForL2('浅灰套裙，乌黑长发低挽，胸袋别翠绿钢笔'), '浅灰套裙，乌黑长发低挽');
+  assert.strictEqual(eng.stripEphemeralLookPropsForL2('深灰外套，左手稳按黄铜怀表，眼神冷峻'), '深灰外套，眼神冷峻');
+  assert.strictEqual(eng.stripEphemeralLookPropsForL2('粗纺衬衫胸袋习惯性别着不锈钢游标卡尺，戴老花镜'), '粗纺衬衫，戴老花镜');
+  assert.strictEqual(eng.stripEphemeralLookPropsForL2('防弹背心，嚼无糖薄荷润喉糖'), '防弹背心');
+  assert.ok(dbActRebuilt.npcs['沈清'].look.includes('胸袋别绿色钢笔'), 'Stored DB look must remain untouched for [VAULT]');
+  dbActRebuilt.npcs['林月'].updatedDate = '2019.10.03';
+  const l2Prompt = eng.retrieveAndAssemblePrompt(dbActRebuilt, { userQuery: '找沈清和林月谈一下工作', prevAiMes: actChat[4].mes });
+  assert.ok(l2Prompt.includes('体貌基线(衣着与随身物随季节场合变化)') && !l2Prompt.includes('胸袋别绿色钢笔') && !l2Prompt.includes('怀抱核账平板'), 'L2 fmtNpc must strip ephemeral held props without mutating DB');
+  assert.ok(l2Prompt.includes('过往档案(2019.10.03·仅供参考，勿作今日突发新闻)：完成对账'), 'L2 fmtNpc must label >30-day-old NPC note as 过往档案');
+  assert.ok(l2Prompt.includes('近况：核对完物资清单'), 'L2 fmtNpc must keep fresh NPC note labeled 近况');
+
+  // 14D. Universal real-time repetition detector (zero hardcoded strings, ignores DB proper nouns, injects into HotCont)
+  const makeRepFloor = (dayN, topic) => [
+    '<details class="apoc-cot"><summary>c</summary>内部推演</details>',
+    `从月初至月中，海风拂过港湾，平稳跨过整整${dayN}个日夜。每逢子夜零点准时跨过，只需意识在识海深处轻轻一触，那枚淡金色日历印记便将无声馈赠稳妥沉入时间静止的虚空。`,
+    `今日你在青湾岛主楼与沈清讨论了${topic}，过程顺畅自然，众人各司其职，记录完整归档。`,
+    '下午三点十五分，太平洋标准时间。室外气温停在舒适的八摄氏度，阳光斜斜洒满石阶。',
+    '---',
+    '<div class="apoc-bar">◆ 2020.03.11 ｜ ▸ 青湾岛·主楼</div>'
+  ].join('\n');
+  const repMsgs = [makeRepFloor('十一', '发电站检修'), makeRepFloor('十六', '港口货轮调度')];
+  const detectedReps = eng.detectRecentProseRepetitions(repMsgs, dbActRebuilt);
+  assert.ok(detectedReps.length >= 3, `Repetition detector must catch repeated openings/closings across 2+ turns (got: ${JSON.stringify(detectedReps)})`);
+  assert.ok(detectedReps.some(p => p.includes('识海深处轻轻一触') || p.includes('淡金色日历印记') || p.includes('无声馈赠稳妥沉入')), `Must detect repeated check-in cliché (got: ${JSON.stringify(detectedReps)})`);
+  assert.ok(!detectedReps.some(p => p === '青湾岛主楼' || p === '青湾岛'), `Must not flag known DB place names (got: ${JSON.stringify(detectedReps)})`);
+  const repPrompt = eng.retrieveAndAssemblePrompt(dbActRebuilt, { userQuery: '巡查码头', prevAiMes: actChat[4].mes, recentAiMsgs: repMsgs });
+  assert.ok(repPrompt.includes('近5轮高频复用句式自动检出（本轮必须换新描写，严禁照搬）'), 'HotCont must surface detected prose repetitions automatically');
+
+  // 14E. extractPureProseFromAiFloor strips CoT, panels & footer cleanly so fallback recentContext reads ending scene (not head)
+  const longFloor = '<details class="apoc-cot"><summary>c</summary>CoT内容</details>\n' + '开篇跨期摘要文字。'.repeat(220) + '\n最终你抵达西区灯塔并会见轮机长老周。\n---\n<div class="apoc-bar">bar</div>';
+  const pureTail = eng.extractPureProseFromAiFloor(longFloor);
+  assert.ok(!pureTail.includes('CoT内容') && !pureTail.includes('apoc-bar') && pureTail.endsWith('最终你抵达西区灯塔并会见轮机长老周。'), 'extractPureProseFromAiFloor must preserve exact ending scene cleanly');
+
+  console.log('[OK] 14. V2.3.15 code-level root fixes (action cooldown & stale 1~3 guard, SpeechGuide un-homogenization & role fix, L2 prop stripping & stale note age, universal repetition detector & tail context) verified');
+}
+
+console.log('ALL V2.3.15 AUDIT FIX TESTS PASSED 100%!');

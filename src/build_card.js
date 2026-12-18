@@ -83,6 +83,8 @@ function toCharacterBookEntry(wiEntry) {
 
 const entriesSpec = buildEntriesSpec(css);
 const cardOut = JSON.parse(JSON.stringify(baseCard));
+cardOut.data.description = String(cardOut.data.description || '').replace(/正式版\s*V\d+\.\d+\.\d+/g, '正式版 V' + CARD_VERSION);
+cardOut.data.creator_notes = String(cardOut.data.creator_notes || '').replace(/Formal\s+V\d+\.\d+\.\d+\s*·\s*Engine\s+V\d+\.\d+\.\d+/g, 'Formal V' + CARD_VERSION + ' · Engine V' + DB_VERSION);
 cardOut.data.first_mes = opener;
 cardOut.data.character_version = FULL_VERSION;
 cardOut.name = cardOut.data.name;

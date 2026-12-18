@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.14';
+  const DB_VERSION = '2.3.15';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
   const MAX_AUDIT_CREATES = 12;
@@ -442,6 +442,7 @@
       nodes: {},      // key -> { name, vector, threat, assets, status, era, updatedFloor, updatedDate }
       _postOutbreakFloor: -1,
       recent_undercurrents: [], // [{ floor, date, text }] last 3 distinct unresolved off-screen hooks
+      recent_act_history: [],   // [{ floor, cards13: [{ num, text }], targets56: [name] }] last 3 turns' action cards (survives strip-old-panels)
       chronicle: []   // [{ id, date, place, summary, floor }]
     };
   }
@@ -985,11 +986,11 @@
     }
 
     const rawPipeSegs = raw.split(/\s*[｜|]\s*/).map(s => s.trim()).filter(Boolean);
-    const VOICE_LEAD_RE = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?|说话|语速|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻|专属语态)/;
+    const VOICE_LEAD_RE = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|语调|语气|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?|说话|语速|语句|语调|语气|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻|专属语态)/;
     const segments = [];
     for (const ps of rawPipeSegs) {
       for (const sp of ps.split(/\s*[；;]\s*/).map(s => s.trim()).filter(Boolean)) {
-        const dunVoiceM = sp.match(/^(.+?)、\s*((?:说话|语速|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
+        const dunVoiceM = sp.match(/^(.+?)、\s*((?:说话|语速|语句|语调|语气|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
         if (dunVoiceM && !/^(?:性格底色|性格|近况|最新近况|动态|背景)[：:]/.test(sp)) {
           segments.push(dunVoiceM[1].trim(), dunVoiceM[2].trim());
         } else {
@@ -998,25 +999,25 @@
       }
     }
     const dynamicTaskRe = /(?:\d{1,2}[.:月/-]\d{1,2}|[今明昨][早午晚夜日天晨]|本轮|近期|目前已|定于|计划于?|拟于|正于|正在|正核对|核对|准备接管|统筹|协助完成|圆满交付|已用定金|已打定|将.{2,20}并入|提出\d|带队|巩固.{2,14}补给|退回.{2,10}位|尚不知外情|尚处离线|留守|驻守|抢修|押运|清点|求援|中继|手台|大坝|东岸|西岸|隔离|出舱)/;
-    const pureVoiceSegRe = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?)$/;
+    const pureVoiceSegRe = /^(?:[\u4e00-\u9fa5A-Za-z/]{2,20}(?:语态|语感|语调|语气|腔调|口吻|声线)(?:[，,、][^。；\n]{1,28})?)$/;
 
     for (const seg of segments) {
       if (/^(?:性格底色|性格)[：:]/.test(seg)) {
         const pBody = seg.replace(/^(?:性格底色|性格)[：:]\s*/, '').trim();
-        const dunVM = pBody.match(/^(.+?)、\s*((?:说话|语速|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
+        const dunVM = pBody.match(/^(.+?)、\s*((?:说话|语速|语句|语调|语气|声线|措辞|口音|吐字|言谈)[^。；\n]*)$/);
         if (dunVM) {
           personality = mergePersonalityClean(personality, dunVM[1]);
           voice = voice ? `${voice}；${dunVM[2].trim()}` : dunVM[2].trim();
         } else {
           personality = mergePersonalityClean(personality, pBody);
         }
-      } else if (/^(?:语态|腔调|说话腔调|口吻|专属语态)[：:]/.test(seg)) {
-        const vBody = seg.replace(/^(?:语态|腔调|说话腔调|口吻|专属语态)[：:]\s*/, '').trim();
+      } else if (/^(?:语态|语调|语气|腔调|说话腔调|口吻|专属语态)[：:]/.test(seg)) {
+        const vBody = seg.replace(/^(?:语态|语调|语气|腔调|说话腔调|口吻|专属语态)[：:]\s*/, '').trim();
         if (vBody) voice = voice ? `${voice}；${vBody}` : vBody;
       } else if ((pureVoiceSegRe.test(seg) || VOICE_LEAD_RE.test(seg)) && !dynamicTaskRe.test(seg)) {
         voice = voice ? `${voice}；${seg}` : seg;
-        const afterVoiceM = seg.match(/(?:语态|语感|腔调|口吻|声线)[，,、]\s*(.+)$/);
-        const beforeVoiceM = seg.match(/((?:庄重|沉稳|爽朗|敦厚|温和|谦和|清朗|明快|直率|坦率|优雅|果断|硬朗|朴实|豪爽|克制){1,2})(?:现代)?(?:语态|语感|腔调|口吻)$/);
+        const afterVoiceM = seg.match(/(?:语态|语感|语调|语气|腔调|口吻|声线)[，,、]\s*(.+)$/);
+        const beforeVoiceM = seg.match(/((?:庄重|沉稳|爽朗|敦厚|温和|谦和|清朗|明快|直率|坦率|优雅|果断|硬朗|朴实|豪爽|克制){1,2})(?:现代)?(?:语态|语感|语调|语气|腔调|口吻)$/);
         if (afterVoiceM && !VOICE_DESC_IN_TRAIT_RE.test(afterVoiceM[1])) {
           personality = mergePersonalityClean(personality, afterVoiceM[1]);
         } else if (beforeVoiceM) {
@@ -1026,7 +1027,7 @@
         const nBody = seg.replace(/^(?:近况|最新近况|动态)[：:]\s*/, '').trim();
         if (nBody) note = note ? `${note}；${nBody}` : nBody;
       } else if (explicitNote !== undefined) {
-        const subVoiceM = seg.match(/^(.+?)[；;，,、]\s*((?:[\u4e00-\u9fa5A-Za-z/]{2,14}(?:语态|语感|腔调|口吻)|说话|语速|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻).*)$/);
+        const subVoiceM = seg.match(/^(.+?)[；;，,、]\s*((?:[\u4e00-\u9fa5A-Za-z/]{2,14}(?:语态|语感|语调|语气|腔调|口吻)|说话|语速|语句|语调|语气|声线|措辞|口音|吐字|言谈|语态|腔调|口语|口吻).*)$/);
         if (subVoiceM) {
           personality = mergePersonalityClean(personality, subVoiceM[1]);
           const vPart = subVoiceM[2].replace(/^(?:语态|腔调|口语|口吻|专属语态)[：:\s]*/, '').trim();
@@ -1103,7 +1104,7 @@
     if (/中校|少将|少校|上校|准将|大校|(?:军事|防务|武装|营区|战术)主官|防务总|防务官|陆战|特战|空军|海军|联队|舰长|防卫营|安保主管|安保队长/.test(roleHead)) {
       rhythmCues.push('军官口吻（庄重准确、礼节分明、不背冗长括号清单）');
     }
-    if (/法律|律所|法务|律师|宪章|核算|银行|执董|财政|家族|掌舵|教授|学者|行政|秘书|总监|顾问|经纪|掮客/.test(roleHead)) {
+    if (/法律|律所|法务|律师|司法|仲裁|法官|检察|宪章|核算|银行|执董|财政|财贸|金融|外交|新闻|传媒|统筹|家族|掌舵|教授|学者|行政|政务|秘书|总长|部长|司长|署长|局长|总监|顾问|经纪|掮客/.test(roleHead)) {
       rhythmCues.push('专业精英口吻（端重清晰、主动破局解难、禁PPT黑话）');
     }
     if (/医|外科|护士|(?<![弹火炸毒农药])药(?!品仓|械仓)|护理|博士|实验室|病毒|BSL|理疗|瑜伽|中医/.test(roleHead) && !/仓储|物流|仓库/.test(roleHead)) {
@@ -1158,7 +1159,12 @@
       const cleanedVoice = explicitVoice
         .replace(/大白话|糙劲|甩半句实话/g, '平实干练')
         .replace(/(?:极简|乒乓|平白|冷硬极简|平直)短句/g, '平实自然语感')
-        .replace(/，?砍已知定语[^，；|｜]*/g, '');
+        .replace(/，?砍已知定语[^，；|｜]*/g, '')
+        .trim();
+      if (cleanedVoice.length >= 6) {
+        // Lead with the character's bespoke voice and omit cloned generic temperamentCue to preserve unique individuality
+        return [cleanedVoice, cultureCue, ...rhythmCues.slice(0, 1), warmthCue, intimateCue].filter(Boolean).join('；');
+      }
       return [temperamentCue, cultureCue, cleanedVoice, ...rhythmCues.slice(0, 1), warmthCue, intimateCue].filter(Boolean).join('；');
     }
 
@@ -3989,12 +3995,30 @@
         .trim();
       if (ucClean.length >= 10) {
         if (!Array.isArray(db.recent_undercurrents)) db.recent_undercurrents = [];
-        const snippet = ucClean.slice(0, 90);
+        const snippet = sliceAtBoundary(ucClean, 108, 60);
         const dupIdx = db.recent_undercurrents.findIndex(u => u && u.text && (u.text.includes(snippet.slice(0, 20)) || snippet.includes(u.text.slice(0, 20))));
         if (dupIdx >= 0) db.recent_undercurrents.splice(dupIdx, 1);
         db.recent_undercurrents.push({ floor, date: db._lastFloorDate || '', text: snippet });
         if (db.recent_undercurrents.length > 3) db.recent_undercurrents = db.recent_undercurrents.slice(-3);
       }
+    }
+    // 1V. Capture rolling apoc-act card history (last 3 turns' 1~3 pitches & 5/6 adult-female targets)
+    // Necessary because strip-old-panels (minDepth=1) strips old apoc-act blocks for Gemini 4 prefix caching!
+    const actCards = parseApocActCards(mesText);
+    const actKeys = Object.keys(actCards);
+    if (actKeys.length) {
+      if (!Array.isArray(db.recent_act_history)) db.recent_act_history = [];
+      const cards13 = [];
+      for (const n of ['1', '2', '3']) {
+        if (actCards[n]) {
+          cards13.push({ num: n, text: sliceAtBoundary(actCards[n].replace(/\s+/g, ' ').trim(), 68, 42) });
+        }
+      }
+      const targets56 = matchAdultFemaleNamesInText(`${actCards['5'] || ''}\n${actCards['6'] || ''}`, db);
+      const exIdx = db.recent_act_history.findIndex(h => h && h.floor === floor);
+      if (exIdx >= 0) db.recent_act_history.splice(exIdx, 1);
+      db.recent_act_history.push({ floor, cards13, targets56 });
+      if (db.recent_act_history.length > 3) db.recent_act_history = db.recent_act_history.slice(-3);
     }
     // 1A. Geographic scouting fallback for V2.9/V3.0 floors that had Delta BEFORE NODE table existed
     if (!/\|\s*(?:NODE|周边节点)\s*\|/i.test(mesText)) {
@@ -7025,7 +7049,7 @@
     }
 
     if (db.chronicle.length) {
-      const recentChron = db.chronicle.slice(-8).map(c => `[${c.id} ${c.date}] ${c.summary.slice(0, 56)}`);
+      const recentChron = db.chronicle.slice(-8).map(c => `[${c.id} ${c.date}] ${sliceAtBoundary(c.summary, 64, 34)}`);
       out.push(`• 关键编年脉络(共${db.chronicle.length}条)：${recentChron.join(' ｜ ')}`);
     }
     if (Array.isArray(db.recent_undercurrents) && db.recent_undercurrents.length) {
@@ -7055,12 +7079,302 @@
     return score;
   }
 
+  const EPHEMERAL_LOOK_PROP_CLAUSE_RE = /^(?:手里(?:照旧|常|习惯性?)?|手[执持握捧端托提拎夹]|怀[抱揣]|嘴里?[含嚼衔叼]|嚼着?|随身(?:揣着?|携带|惯转|带着?|常备|备着?)|胸袋(?:习惯性?)?别着?|胸前挂着?|颈间(?:常年)?(?:松)?挂着?|腰间(?:挂|别|佩)着?|[左右]手(?:稳|轻|常)?[按握持执扶搭]|常年(?:手持|手执|佩戴着?一|带着?)|俯身将|正在(?:整理|核对|打理))/;
+  const EPHEMERAL_LOOK_INLINE_TAIL_RE = /(?:胸袋(?:习惯性?)?别着?|胸前挂着?|颈间(?:常年)?(?:松)?挂着?|腰间(?:挂|别|佩)着?|嘴里?[含嚼衔叼]|手[执持握捧端托提拎]|怀抱|随身(?:揣着?|携带|惯转))[^，,；;。]*$/g;
+
+  function stripEphemeralLookPropsForL2(lookStr) {
+    const raw = String(lookStr || '').trim();
+    if (!raw) return '';
+    const clauses = raw.split(/[，,；;。]+/).map(s => s.trim()).filter(Boolean);
+    const kept = [];
+    for (let c of clauses) {
+      if (EPHEMERAL_LOOK_PROP_CLAUSE_RE.test(c)) continue;
+      c = c.replace(EPHEMERAL_LOOK_INLINE_TAIL_RE, '').replace(/[、，,\s]+$/, '').trim();
+      if (c.length >= 2) kept.push(c);
+    }
+    return kept.length ? kept.join('，') : raw;
+  }
+
+  function getRecordAgeDays(dateStr, currentUtc) {
+    if (!dateStr || currentUtc === null || currentUtc === undefined) return null;
+    const dm = String(dateStr).trim().match(/^(20\d{2})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
+    if (!dm) return null;
+    const recUtc = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+    if (isNaN(recUtc)) return null;
+    return Math.floor((currentUtc - recUtc) / 86400000);
+  }
+
+  function extractPureProseFromAiFloor(mesText) {
+    let s = String(mesText || '');
+    if (!s) return '';
+    s = s.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
+    const hrIdx = s.search(/\n---\s*(?:\n|$)/);
+    if (hrIdx >= 0) s = s.slice(0, hrIdx);
+    s = s.replace(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, '');
+    s = s.replace(/<[^>]+>/g, '').replace(/\*\*+/g, '');
+    return s.trim();
+  }
+
+  function parseApocActCards(mesText) {
+    const raw = String(mesText || '');
+    if (!raw) return {};
+    const actM = raw.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-act\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    const scope = actM ? actM[1] : raw;
+    const cards = {};
+    const re = /```([1-6])\s*([\s\S]*?)```/g;
+    let m;
+    while ((m = re.exec(scope)) !== null) {
+      const txt = m[2].trim();
+      if (txt) cards[m[1]] = txt;
+    }
+    return cards;
+  }
+
+  function matchAdultFemaleNamesInText(text, db) {
+    const s = String(text || '');
+    if (!s || !db || !db.npcs) return [];
+    const allActive = Object.values(db.npcs).filter(n => n && !n.archived && n.name && n.name.length >= 2);
+    const adultFemales = allActive.filter(n => !isMinorNpc(n) && /^女/.test(n.genderAge || ''));
+    if (!adultFemales.length) return [];
+    const shortCount = new Map();
+    const getShortAlias = (nm) => {
+      if (nm.includes('·')) return nm.split('·')[0];
+      if (nm.length === 3 && /^[\u4e00-\u9fa5]{3}$/.test(nm)) return nm.slice(1);
+      return '';
+    };
+    for (const n of allActive) {
+      const al = getShortAlias(n.name);
+      if (al.length >= 2) shortCount.set(al, (shortCount.get(al) || 0) + 1);
+    }
+    const found = [];
+    for (const n of adultFemales) {
+      const al = getShortAlias(n.name);
+      const hit = s.includes(n.name) || (al.length >= 2 && (shortCount.get(al) || 0) === 1 && s.includes(al));
+      if (hit && !found.includes(n.name)) found.push(n.name);
+    }
+    return found;
+  }
+
+  function calcClauseBigramOverlap(a, b) {
+    const norm = s => String(s || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    const na = norm(a), nb = norm(b);
+    if (na.length < 4 || nb.length < 4) return 0;
+    const setA = new Set();
+    for (let i = 0; i < na.length - 1; i++) setA.add(na.slice(i, i + 2));
+    const setB = new Set();
+    for (let i = 0; i < nb.length - 1; i++) setB.add(nb.slice(i, i + 2));
+    let hit = 0;
+    for (const g of setA) if (setB.has(g)) hit++;
+    return hit / Math.max(1, Math.min(setA.size, setB.size));
+  }
+
+  function buildActionCardCooldownGuard(db, opts = {}) {
+    const hist = Array.isArray(db?.recent_act_history) ? db.recent_act_history : [];
+    if (!hist.length) return [];
+    const curLocText = String(opts.curLocText || '');
+    const selectedNums = new Set((opts.selectedNums || []).map(String));
+    const lines = [];
+
+    // 1. 5/6 card adult-female cooldown + same-base rotation candidates
+    const recent2 = hist.slice(-2);
+    const cooldown2 = [];
+    for (const h of recent2) {
+      for (const nm of (h.targets56 || [])) {
+        if (!cooldown2.includes(nm)) cooldown2.push(nm);
+      }
+    }
+    const last1Targets = (hist[hist.length - 1]?.targets56 || []);
+    if (cooldown2.length > 0) {
+      const activeTeamBlob = [
+        ...Object.values(db.teams_civ || {}).map(t => `${t.leader || ''} ${t.count || ''} ${t.duty || ''}`),
+        ...Object.values(db.teams_mil || {}).map(t => `${t.commander || ''} ${t.strength || ''}`)
+      ].join(' ');
+      const locSegM = curLocText.match(/[▸►]\s*([^｜|]+)/);
+      const rawLocSeg = (locSegM ? locSegM[1] : curLocText).trim();
+      const locSplit = rawLocSeg.split(/[·•—\-\s>＞]/)[0]
+        .replace(/^(?:加拿大|美国|中国|日本|英国|法国|德国|俄罗斯|澳大利亚)?(?:[A-Za-z]{2}省|[\u4e00-\u9fa5]{1,4}[省州县])/, '')
+        .trim();
+      const baseStem = locSplit.length >= 2
+        ? locSplit
+        : (typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(rawLocSeg) : '');
+      const eligible = Object.values(db.npcs || {}).filter(n => {
+        if (!n || n.archived || isMinorNpc(n) || !/^女/.test(n.genderAge || '')) return false;
+        if (isDormantPreOutbreakContact(n, db, activeTeamBlob)) return false;
+        const rel = extractRelationNum(n.score);
+        return rel >= 40 || hasNsfwContent(n.nsfw);
+      });
+      const last56FloorByName = new Map();
+      for (const h of hist) {
+        for (const nm of (h.targets56 || [])) last56FloorByName.set(nm, h.floor || 0);
+      }
+      const nonCooling = eligible.filter(n => !cooldown2.includes(n.name)).sort((a, b) => {
+        const aSame = baseStem && String(a.location || '').includes(baseStem) ? 1 : 0;
+        const bSame = baseStem && String(b.location || '').includes(baseStem) ? 1 : 0;
+        if (bSame !== aSame) return bSame - aSame;
+        const aRel = extractRelationNum(a.score);
+        const bRel = extractRelationNum(b.score);
+        const aTop = (aRel >= 70 || hasNsfwContent(a.nsfw)) ? 1 : 0;
+        const bTop = (bRel >= 70 || hasNsfwContent(b.nsfw)) ? 1 : 0;
+        if (bTop !== aTop) return bTop - aTop;
+        const aUsed = last56FloorByName.has(a.name) ? last56FloorByName.get(a.name) : -1;
+        const bUsed = last56FloorByName.has(b.name) ? last56FloorByName.get(b.name) : -1;
+        if (aUsed !== bUsed) return aUsed - bUsed;
+        return bRel - aRel;
+      });
+      if (nonCooling.length >= 2) {
+        const topCands = nonCooling.slice(0, 5).map(n => n.name);
+        lines.push(`行动卡5/6冷却锁（近2轮已登5/6，本轮5/6严禁重复）：${cooldown2.join('、')}｜同驻地优先轮换候选：${topCands.join('、')}（须切入脱离公文账本的鲜活私人生活场景）`);
+      } else if (nonCooling.length === 1) {
+        lines.push(`行动卡5/6冷却锁（近2轮已登5/6，本轮5/6严禁重复）：${cooldown2.join('、')}｜当前可轮换候选：${nonCooling[0].name}（另一张卡优先转入独处休整/寻访新契机，禁公文收尾）`);
+      } else if (last1Targets.length) {
+        lines.push(`行动卡5/6防复读（上轮已登5/6：${last1Targets.join('、')}；可用候选较少时优先转入独处休整/寻访新契机或彻底更换私人生活场景，禁公文收尾）`);
+      }
+    }
+
+    // 2. Unchosen 1~3 card stale-pitch detector (surfacing stripped prior pitches so the model stops repeating ignored quests)
+    const lastRec = hist[hist.length - 1];
+    const prevRecs = hist.slice(0, -1);
+    if (lastRec && Array.isArray(lastRec.cards13) && lastRec.cards13.length) {
+      const unchosen = lastRec.cards13.filter(c => c && !selectedNums.has(String(c.num)));
+      if (unchosen.length) {
+        const formatted = unchosen.map(c => {
+          const repeatedBefore = prevRecs.some(pr => (pr.cards13 || []).some(pc => calcClauseBigramOverlap(c.text, pc.text) >= 0.24));
+          const disp = sliceAtBoundary(c.text, 34, 18);
+          return `${c.num}号「${disp}」${repeatedBefore ? '[已连2轮未选·下轮必撤换]' : ''}`;
+        });
+        lines.push(`上轮未选1~3卡备查（冷落1~2轮须换新支线，禁复推）：${formatted.join('；')}`);
+      }
+    }
+    return lines;
+  }
+
+  function detectRecentProseRepetitions(recentAiMsgs, db = null) {
+    if (!Array.isArray(recentAiMsgs) || recentAiMsgs.length < 2) return [];
+    const msgs = recentAiMsgs.slice(-5).map(m => extractPureProseFromAiFloor(m)).filter(s => s.length >= 120);
+    if (msgs.length < 2) return [];
+    // Focus on narration (strip quoted dialogue) so opening/closing/transition/prop clichés stand out cleanly
+    const narrs = msgs.map(s => s.replace(/「[^「」\n]*」/g, '。').replace(/[ \t]+/g, ''));
+    const heads = narrs.map(s => s.slice(0, 480));
+    const tails = narrs.map(s => s.slice(-480));
+
+    // Build dynamic entity-name exclusion list from current save DB (100% save-agnostic, zero hardcoded nouns)
+    const entityTerms = new Set();
+    const addTerm = (t) => {
+      const clean = String(t || '').replace(/[（(][^）)]*[）)]/g, '').trim();
+      if (clean.length >= 3) entityTerms.add(clean);
+      for (const part of clean.split(/[·・\s/／\-::：]+/)) {
+        if (part.length >= 3) entityTerms.add(part);
+      }
+    };
+    if (db) {
+      for (const n of Object.values(db.npcs || {})) { addTerm(n.name); addTerm(n.org); addTerm(n.location); }
+      for (const s of Object.values(db.sites || {})) { addTerm(s.siteName); addTerm(s.zoneName); }
+      for (const nd of Object.values(db.nodes || {})) { addTerm(nd.name); }
+      for (const tc of Object.values(db.teams_civ || {})) { addTerm(tc.name); }
+      for (const tm of Object.values(db.teams_mil || {})) { addTerm(tm.name); }
+      for (const ec of Object.values(db.equips_civ || {})) { addTerm(ec.model); }
+      for (const em of Object.values(db.equips_mil || {})) { addTerm(em.model); }
+      if (db.ai_core?.name) addTerm(db.ai_core.name);
+      if (db.player_ledger?.originName) addTerm(db.player_ledger.originName);
+      if (db.player_ledger?.title) addTerm(db.player_ledger.title);
+      if (db.player_ledger?.home) addTerm(db.player_ledger.home);
+    }
+    const sortedEntities = [...entityTerms].sort((a, b) => b.length - a.length);
+    const PURE_PLACE_OR_FACILITY_RE = /^[\u4e00-\u9fa5A-Za-z0-9·-]{2,14}(?:大楼|主楼|副楼|主厅|大厅|办公楼|研究站|研究院|研究所|实验室|指挥部|指挥大楼|监听室|会议室|办公室|机房|营区|基地|医院|总院|学院|学校|银行|总署|船厂|船坞|农场|牧场|工坊|电站|水厂|电台|电视台|港|码头|机场|海岸|海峡|河谷|岛|市|省|县|镇|广场|街|航次)$/;
+
+    const isEntityOrDateNoise = (phrase) => {
+      if (/^(?:20\d{2}年|\d{1,2}月\d{1,2}日|星期[一二三四五六日天]|上午|下午|傍晚|清晨|深夜|凌晨)/.test(phrase)) return true;
+      if (PURE_PLACE_OR_FACILITY_RE.test(phrase) && !/(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着)/.test(phrase)) return true;
+      for (const ent of sortedEntities) {
+        if (ent.includes(phrase)) return true;
+      }
+      let rem = phrase;
+      for (const ent of sortedEntities) {
+        if (rem.includes(ent)) rem = rem.split(ent).join('');
+      }
+      rem = rem.replace(/[\d一二三四五六七八九十两百千万年月日点分时号层栋楼室区东西南北内外中的了着在把将与和及或]/g, '');
+      return rem.length < 4;
+    };
+
+    const K = 6;
+    const gramMap = new Map();
+    const floorClauses = narrs.map(text => text.split(/[。！？!?\n；;，,：:「」『』（）()—…《》【】\[\]]+/).map(c => c.trim()).filter(c => c.length >= K));
+    for (let fi = 0; fi < floorClauses.length; fi++) {
+      const seenInFloor = new Set();
+      for (const cl of floorClauses[fi]) {
+        for (let i = 0; i <= cl.length - K; i++) {
+          const g = cl.slice(i, i + K);
+          if (seenInFloor.has(g)) continue;
+          seenInFloor.add(g);
+          if (!gramMap.has(g)) gramMap.set(g, new Set());
+          gramMap.get(g).add(fi);
+        }
+      }
+    }
+
+    const candMap = new Map();
+    for (const [g, fSet] of gramMap.entries()) {
+      if (fSet.size < 2) continue;
+      const fArr = [...fSet];
+      const baseFi = fArr[0];
+      for (const cl of floorClauses[baseFi]) {
+        let pos = cl.indexOf(g);
+        while (pos >= 0) {
+          let end = pos + K;
+          while (end < cl.length && end - pos < 24) {
+            const nextSub = cl.slice(pos, end + 1);
+            let matchCnt = 0;
+            for (const fi of fArr) {
+              if (narrs[fi].includes(nextSub)) matchCnt++;
+            }
+            if (matchCnt >= 2) end++;
+            else break;
+          }
+          let phrase = cl.slice(pos, end)
+            .replace(/^[个份名道盏座间层台辆架艘把只张页条项次轮的了着在将把便已正而与和也还这那从向于]+/, '')
+            .replace(/[的了着在将把便已正而与和也还这那从向于一二三四五六七八九十两百千万\d]+$/, '');
+          if (phrase.length >= 6 && !isEntityOrDateNoise(phrase)) {
+            let totalF = 0, headF = 0, tailF = 0;
+            for (let fi = 0; fi < narrs.length; fi++) {
+              if (narrs[fi].includes(phrase)) totalF++;
+              if (heads[fi].includes(phrase)) headF++;
+              if (tails[fi].includes(phrase)) tailF++;
+            }
+            if (totalF >= 2) {
+              const score = totalF * 12 + (headF >= 2 ? 14 : 0) + (tailF >= 2 ? 14 : 0) + Math.min(phrase.length, 20) * 0.6;
+              const prev = candMap.get(phrase);
+              if (!prev || score > prev.score) candMap.set(phrase, { phrase, totalF, headF, tailF, score });
+            }
+          }
+          pos = cl.indexOf(g, pos + 1);
+        }
+      }
+    }
+
+    const ranked = [...candMap.values()].sort((a, b) => b.score - a.score || b.phrase.length - a.phrase.length);
+    const picked = [];
+    for (const item of ranked) {
+      if (picked.length >= 6) break;
+      const dup = picked.some(p => {
+        if (p.includes(item.phrase) || item.phrase.includes(p)) return true;
+        for (let i = 0; i <= item.phrase.length - 4; i++) {
+          if (p.includes(item.phrase.slice(i, i + 4))) return true;
+        }
+        return false;
+      });
+      if (!dup) picked.push(item.phrase);
+    }
+    return picked;
+  }
+
   function buildPrevTurnHotContinuity(prevAiMes, opts = {}) {
     const raw = String(prevAiMes || '');
-    if (!raw) return '';
     const isTimeSkip = Boolean(opts && opts.isTimeSkip);
     const resolvedQuery = String((opts && opts.resolvedQuery) || '');
     const identityLock = String((opts && opts.identityLock) || '');
+    const actionGuardLines = Array.isArray(opts && opts.actionGuardLines) ? opts.actionGuardLines : [];
+    const repetitionGuards = Array.isArray(opts && opts.repetitionGuards) ? opts.repetitionGuards : [];
+    if (!raw && !actionGuardLines.length && !repetitionGuards.length) return '';
     const bits = [];
     const barM = raw.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
     if (barM) {
@@ -7107,7 +7421,7 @@
             const cleaned = innerM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim();
             cur.inner = sliceAtBoundary(cleaned, 96, 52);
           } else if (poseM) {
-            const cleaned = poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim();
+            const cleaned = stripEphemeralLookPropsForL2(poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim());
             cur.pose = sliceAtBoundary(cleaned, 68, 36);
           }
         }
@@ -7148,6 +7462,12 @@
         bits.push(`上轮已结通讯（无新触发勿强行回拨）：${sliceAtBoundary(commM[1].replace(/<[^>]+>/g, '').trim(), 120, 65)}`);
       }
     }
+    for (const ag of actionGuardLines) {
+      if (ag) bits.push(ag);
+    }
+    if (repetitionGuards.length) {
+      bits.push(`近5轮高频复用句式自动检出（本轮必须换新描写，严禁照搬）：${repetitionGuards.map(p => `「${p}」`).join('、')}`);
+    }
     if (!bits.length) return '';
     return `[一B、上轮终场热态备查（仅同地紧接参考连续性；转场、跨期或独处自动脱钩）]\n` + bits.map(b => `  • ${b}`).join('\n');
   }
@@ -7170,7 +7490,7 @@
   function retrieveAndAssemblePrompt(db, opts = {}) {
     if (isDbEmpty(db)) return buildStarkAiPromptSection(db).trim();
     const prevAiMes = opts.prevAiMes || '';
-    const recentContext = opts.recentContext || prevAiMes.slice(0, 2500);
+    const recentContext = opts.recentContext || extractPureProseFromAiFloor(prevAiMes).slice(-1600);
     const parsedSel = opts.parsedAction || parseActionCardSelection(opts.userQuery || '', prevAiMes, db);
     const resolvedQuery = parsedSel.resolvedQuery;
     const nsfwOpen = parsedSel.soloDegraded56 ? false : detectNsfwIntent(resolvedQuery);
@@ -7189,11 +7509,19 @@
       const allowAdultNsfw = nsfwOpen && !isMinorNpc(n) && fullNsfwNpcNames.has(n.name);
       const speechGuide = buildNpcSpeechGuide(n, { nsfwOpen: allowAdultNsfw });
       let line = `  - [人物] ${idPfx(n)}${n.name}｜${n.genderAge || '-'}｜人种:${n.heritage || '依出身自然推演'}｜${n.role || '-'}｜所属:${n.org || '-'}｜${n.score || '-'}｜战力:${n.tier || 'E'}｜位置:${n.location || '-'}`;
-      if (n.look) line += `\n    外貌：${n.look}`;
+      if (n.look) {
+        const l2Look = stripEphemeralLookPropsForL2(n.look);
+        if (l2Look) line += `\n    体貌基线(衣着与随身物随季节场合变化)：${l2Look}`;
+      }
       if (n.personality) line += `\n    性格：${n.personality}`;
       if (speechGuide) line += `\n    语态锚点：${speechGuide}`;
-      if (n.note) line += `\n    近况：${n.note}`;
-      else if (!n.personality && n.trait) line += `\n    性格与近况：${n.trait}`;
+      if (n.note) {
+        const ageDays = getRecordAgeDays(n.updatedDate, db.currentUtc);
+        const noteLabel = (ageDays !== null && ageDays > 30)
+          ? `过往档案(${n.updatedDate}·仅供参考，勿作今日突发新闻)`
+          : '近况';
+        line += `\n    ${noteLabel}：${n.note}`;
+      } else if (!n.personality && n.trait) line += `\n    性格与近况：${n.trait}`;
       if (allowAdultNsfw && hasNsfwContent(n.nsfw)) {
         const ns = n.nsfw;
         const pLines = [];
@@ -7384,7 +7712,19 @@
       : (nsfwOpen
         ? `[零、本轮玩家自定义亲密指令联动已激活]：${resolvedQuery}（依模块 I 与 [亲密阶段锚点] 贴合角色性格文化写实展开，非明令禁快进次日）${timeSkipPreview}\n`
         : (timeSkipPreview ? `[零、本轮跨期指令系统日历预校验]：${timeSkipPreview.trim()}\n` : ''));
-    const hotContinuity = buildPrevTurnHotContinuity(prevAiMes, { isTimeSkip: isTimeSkipTurn, resolvedQuery, identityLock: formatPlayerIdentityLock(db) });
+    const actionGuardLines = buildActionCardCooldownGuard(db, {
+      curLocText,
+      selectedNums: selNums,
+      isTimeSkip: isTimeSkipTurn
+    });
+    const repetitionGuards = detectRecentProseRepetitions(opts.recentAiMsgs || [], db);
+    const hotContinuity = buildPrevTurnHotContinuity(prevAiMes, {
+      isTimeSkip: isTimeSkipTurn,
+      resolvedQuery,
+      identityLock: formatPlayerIdentityLock(db),
+      actionGuardLines,
+      repetitionGuards
+    });
     const starkAiSection = buildStarkAiPromptSection(db);
     return [
       actionAnchor,
@@ -8554,6 +8894,11 @@
       formatPlayerIdentityLock,
       buildPrevTurnHotContinuity,
       extractCoPresentNpcNames,
+      stripEphemeralLookPropsForL2,
+      buildActionCardCooldownGuard,
+      detectRecentProseRepetitions,
+      extractPureProseFromAiFloor,
+      parseApocActCards,
       formatNsfwStageDisplay,
       mergeNsfwSubVault,
       AUDIT_INTERVAL_ROUNDS,
@@ -8917,11 +9262,20 @@
     const actionRefAi = (trailingAiIsTruncatedReply && !draftVal && latestCompletedAi) ? latestCompletedAi : latestAi;
     const recentSlice = chat.slice(-4).map(m => {
       const rawM = m?.mes || '';
+      if (m?.is_user) return rawM.slice(-1200);
       const noCot = stripApocCotBlocks(rawM);
       const barM = noCot.match(APOC_BAR_RE);
       const worldM = noCot.match(/<details\b[^>]*apoc-world[^>]*>([\s\S]*?)<\/details>/i);
-      return [barM ? barM[0] : '', worldM ? worldM[1].slice(0, 320) : '', noCot.slice(0, 1200)].filter(Boolean).join('\n');
+      const proseTail = extractPureProseFromAiFloor(noCot).slice(-1200);
+      return [barM ? barM[0] : '', worldM ? worldM[1].slice(0, 320) : '', proseTail].filter(Boolean).join('\n');
     }).join('\n');
+    const recentAiMsgs = [];
+    for (let ri = Math.min(effectiveScanLen, chat.length) - 1; ri >= 1 && recentAiMsgs.length < 5; ri--) {
+      const rm = chat[ri];
+      if (rm && !rm.is_user && !rm.is_system && !isIncompleteTruncatedAiFloor(rm.mes || '')) {
+        recentAiMsgs.unshift(rm.mes || '');
+      }
+    }
     const isEmptyContinue = genType === 'continue' && !draftVal;
     const effectiveUserQuery = isEmptyContinue ? '' : (draftVal || latestUser);
     const parsedAction = isEmptyContinue
@@ -8937,6 +9291,7 @@
       userQuery: effectiveUserQuery,
       prevAiMes: actionRefAi,
       recentContext: recentSlice,
+      recentAiMsgs,
       parsedAction
     });
 

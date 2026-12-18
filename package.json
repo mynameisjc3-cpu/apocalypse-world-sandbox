@@ -1,7 +1,7 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.2.13",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.2.13 · Engine V2.3.14）——主角固定身份防失忆锁、自然有来有回活人对话、反跨轮复读与反公文行动卡、L1/L2 精准省费与千人千面 NSFW 子库引擎",
+  "version": "1.2.14",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.2.14 · Engine V2.3.15）——行动卡5/6冷却轮换与未选支线追踪、近5轮全自动高频复读检出、L2随身小物剥离与陈旧档案标龄、一人一真声语态引擎与主角固定身份锁",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",
