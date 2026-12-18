@@ -21,7 +21,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.11';
+  const DB_VERSION = '2.3.12';
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
   const MAX_AUDIT_CREATES = 12;
@@ -1115,21 +1115,21 @@
 
     let temperamentCue = '';
     if (/(?:冷幽默|幽默|风趣|俏皮|跳脱|促狭)/.test(per)) {
-      temperamentCue = '带自然细节冷幽默，轻快不端官腔';
+      temperamentCue = '带自然冷幽默与机敏调侃，语气轻快活络、善接话打趣不端官腔';
     } else if (/(?:豪爽|爽朗|爽直|豪迈|痛快|直爽|心直口快|耿直|火爆)/.test(per)) {
-      temperamentCue = '快人快语、坦荡雷厉风行';
+      temperamentCue = '快人快语、神采飞扬，坦荡热络且自带直率小脾气';
     } else if (/(?:明快|干练|雷厉风行|利落|果决|飒爽|灵动)/.test(per)) {
-      temperamentCue = '节奏明快干练，言辞利落有神采';
+      temperamentCue = '节奏明快有神采，言辞利落鲜活、眼神与手势灵动有反差';
     } else if (/(?:温婉|温柔|温润|温和|温雅|柔和|害羞|怕生|慢热|恬静|淡泊)/.test(per)) {
-      temperamentCue = '语速轻缓、照顾细节、私下柔和细腻';
+      temperamentCue = '语速轻缓温润、细节体贴入微，私下柔和带几分真性情与微羞';
     } else if (/(?:孤高|清冷|高冷|痴迷|(?<!小)执拗|匠心|艺术)/.test(per)) {
-      temperamentCue = '话少有格调、谈专业发亮、对信任者柔和反差';
+      temperamentCue = '平日话少有格调、一聊本行眼底发亮，对信任者流露反差温度';
     } else if (/(?:精明|老辣|见机|阔绰|大班|圆融|通透)/.test(per)) {
-      temperamentCue = '人情练达、体面妥帖、善替主角兜底';
+      temperamentCue = '人情练达、笑语从容，体面妥帖且善在玩笑间帮主角兜底';
     } else if (/(?:铁血|刚毅|果敢|沉毅|坚毅|冷峻|倔强)/.test(per)) {
-      temperamentCue = '果决干脆、重诺护短、以成果说话';
+      temperamentCue = '果决干脆、重诺护短，铁面之下藏着实在的关切与担当';
     } else if (per) {
-      temperamentCue = '公事踏实可靠，私下显露生活喜好与反差';
+      temperamentCue = '公事踏实有主见，私下鲜活有烟火气、自然流露生活喜好与反差';
     }
 
     let intimateCue = '';
@@ -7011,15 +7011,34 @@
     }
     const npcsM = raw.match(/<details\b[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
     if (npcsM) {
-      const roster = [];
+      const cards = [];
+      let cur = null;
       for (const line of npcsM[1].split(/\r?\n/)) {
-        const m = line.trim().match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]([^）)]*)[）)]/);
+        const trimL = line.trim();
+        const m = trimL.match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]([^）)]*)[）)]/);
         if (m && !/(?:外貌|性格|语态|关系|独立内心|唇舌|胸乳|胸部|乳首|乳头|腰腹|臀部|外阴|小穴|幽径|体香|气息)/.test(m[1])) {
           const nm = canonicalNpcName(m[1]);
-          if (nm) roster.push(nm);
+          if (nm) {
+            cur = { name: nm, pose: '', inner: '' };
+            cards.push(cur);
+          }
+          continue;
+        }
+        if (cur) {
+          const innerM = trimL.match(/^\-\s*\*\*独立内心\*\*[：:]\s*(.+)$/);
+          const poseM = trimL.match(/^\-\s*\*\*外貌与姿态\*\*[：:]\s*(.+)$/);
+          if (innerM) cur.inner = innerM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 72);
+          else if (poseM) cur.pose = poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 46);
         }
       }
-      if (roster.length) bits.push(`上轮同场角色：${roster.slice(0, 8).join('、')}`);
+      if (cards.length) {
+        const focal = cards.slice(0, 5).map(c => {
+          const detail = [c.pose ? `姿态:${c.pose}` : '', c.inner ? `内心:${c.inner}` : ''].filter(Boolean).join('｜');
+          return detail ? `${c.name}（${detail}）` : c.name;
+        });
+        const extraNames = cards.slice(5, 9).map(c => c.name);
+        bits.push(`上轮同场情绪与姿态续接：${focal.join('；')}${extraNames.length ? `；另同场：${extraNames.join('、')}` : ''}`);
+      }
     }
     const worldM = raw.match(/<details\b[^>]*apoc-world[^>]*>([\s\S]*?)<\/details>/i);
     if (worldM) {
@@ -7198,9 +7217,9 @@
       fullNsfwNpcNames = new Set(targetMap.keys());
     }
 
-    // Decoupled L2 guaranteed budget with reserved tail floors (equips_civ & chronicle never starved!)
-    const TOTAL_SOFT_CAP = opts.maxChars || 32000;
-    const L2_GUARANTEED_MIN = opts.maxChars ? Math.min(opts.maxChars, 15000) : 18500;
+    // Decoupled L2 guaranteed budget with generous NPC persona allowance + reserved tail floors
+    const TOTAL_SOFT_CAP = opts.maxChars || 36000;
+    const L2_GUARANTEED_MIN = opts.maxChars ? Math.min(opts.maxChars, 16000) : 20500;
     const L2_BUDGET = Math.max(L2_GUARANTEED_MIN, TOTAL_SOFT_CAP - l1.length - 300);
     const l2Sections = [];
     let usedL2Chars = 0;
@@ -7231,10 +7250,10 @@
     const pickedNodes = pickWithinBudget(nodeList, 8, minSc, fmtNode, 2400, TAIL_RESERVE_EQ_CHRON);
     if (pickedNodes.length) l2Sections.push(`▸ 已探明周边环境与外部战略节点详档：\n${pickedNodes.join('\n')}`);
 
-    const pickedNpcs = pickWithinBudget(npcList, 12, minSc, fmtNpc, nsfwOpen ? 6800 : 4500, TAIL_RESERVE_EQ_CHRON);
+    const pickedNpcs = pickWithinBudget(npcList, 12, minSc, fmtNpc, nsfwOpen ? 7600 : 6600, TAIL_RESERVE_EQ_CHRON);
     if (pickedNpcs.length) {
       const nsfwHdr = nsfwOpen ? '；私密特写门禁已解锁（贴合性格文化直白写透，禁高频刷屏“酸/涨/麻/烫”四字套话、生理部位禁用“少女”二字，禁拉灯或快进到次日清晨）' : '';
-      l2Sections.push(`▸ 本轮关联人物完整详档（严守场合身份修养与[人种×性格×语态]联动，句式自然完整不碎切电报短句，禁滥用方言/口癖${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
+      l2Sections.push(`▸ 本轮关联人物完整详档（让每位登场人物彻底活起来：充分展开有来有回的鲜活自然对白、神态小动作、性格反差与角色间互动烟火气，自然贴合[人种×性格×语态]锚点，句式自然完整不碎切电报短句，禁干瘪简报腔${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
     const pickedTeamMil = pickWithinBudget(teamMilList, 10, minSc, fmtTeamMil, 1800, TAIL_RESERVE_EQ_CHRON);

@@ -1,7 +1,7 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.2.10",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.2.10 · Engine V2.3.11）——全栈逻辑校准、十列团队自愈、Depth 1 全前缀缓存解锁、千人千面 NSFW 子库与 Fold 8 触控直填引擎",
+  "version": "1.2.11",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.2.11 · Engine V2.3.12）——高比重鲜活群像对白、丰满行动卡、Depth 1 高命中 G4 缓存与千人千面 NSFW 子库引擎",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",

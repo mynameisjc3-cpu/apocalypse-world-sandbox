@@ -12,9 +12,9 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.10');
-assert.strictEqual(eng.DB_VERSION, '2.3.11');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.11') && cardVersionGte(card.data.character_version, '1.2.10', '2.3.11'));
+assert.strictEqual(pkg.version, '1.2.11');
+assert.strictEqual(eng.DB_VERSION, '2.3.12');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.12') && cardVersionGte(card.data.character_version, '1.2.11', '2.3.12'));
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -32,7 +32,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.10/V2.3.11 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.2.11/V2.3.12 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -428,9 +428,13 @@ console.log('[OK] 1. V1.2.10/V2.3.11 build metadata, CCv3 parity, 35 WB ignore_b
   for (const e of card.data.character_book.entries.filter(x => x.id >= 7 && x.id <= 32)) {
     assert.strictEqual(e.extensions.depth, 1, `WB #${e.id} must sit at depth=1`);
   }
-  const samplePrevAi = '<div class="apoc-bar">2019.09.01 20:00｜D+14｜青岩港</div>\n<details class="apoc-self"><summary>s</summary>\n- **生理与衣着**：精神饱满｜深蓝风衣\n- **当前阶段目标**：核查灯塔发电机\n</details>\n<details class="apoc-npcs"><summary>n</summary>\n- **苏清辞**（女·28｜华裔｜主官｜D）\n</details>\n<div class="apoc-undercurrent"><b>【世界暗流】</b>海峡北侧出现不明闪烁信号灯，疑似外域货船试探靠近。</div>';
+  const samplePrevAi = '<div class="apoc-bar">2019.09.01 20:00｜D+14｜青岩港</div>\n<details class="apoc-self"><summary>s</summary>\n- **生理与衣着**：精神饱满｜深蓝风衣\n- **当前阶段目标**：核查灯塔发电机\n</details>\n<details class="apoc-npcs"><summary>n</summary>\n- **苏清辞**（女·28｜华裔｜主官｜D）\n  - **外貌与姿态**：端着热红茶靠在窗台轻笑\n  - **独立内心**：「今晚风不小，真该劝他早点歇着」\n</details>\n<div class="apoc-undercurrent"><b>【世界暗流】</b>海峡北侧出现不明闪烁信号灯，疑似外域货船试探靠近。</div>';
   const hot = eng.buildPrevTurnHotContinuity(samplePrevAi);
-  assert.ok(hot.includes('青岩港') && hot.includes('深蓝风衣') && hot.includes('苏清辞'), 'Hot continuity block must preserve compact clock, attire, and roster');
+  assert.ok(hot.includes('青岩港') && hot.includes('深蓝风衣') && hot.includes('苏清辞') && hot.includes('今晚风不小'), 'Hot continuity block must preserve compact clock, attire, roster, and inner thought');
+  const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
+  const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
+  assert.ok(wb05c.includes('55~95') && wb33c.includes('55~95') && !wb33c.includes('≤1逗号'), 'Action cards must stay rich (55~95 / 45~75 chars) without <=1 comma choke');
+  assert.ok(wb33c.includes('3200~4600字') && wb33c.includes('35%~45%'), 'Depth 0 must encourage vivid dialogue-rich prose');
 
   // 12B. NSFW P0-1 & P0-2: apoc-npcs must NOT clobber 不变 slots; stage keeps originStage + sceneCount; traits accumulate & deduplicate
   const dbNs = eng.createEmptyDb();
@@ -516,4 +520,4 @@ console.log('[OK] 1. V1.2.10/V2.3.11 build metadata, CCv3 parity, 35 WB ignore_b
   console.log('[OK] 12. V2.3.11 5-way quality & G4 cache upgrades (Config D, NSFW dual-layer, SpeechGuide, L2, router, regex, pre-era nodes) verified');
 }
 
-console.log('ALL V2.3.11 AUDIT FIX TESTS PASSED 100%!');
+console.log('ALL V2.3.12 AUDIT FIX TESTS PASSED 100%!');

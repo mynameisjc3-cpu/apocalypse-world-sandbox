@@ -14,10 +14,10 @@ const suites = [
   'test_v2310_audit_fixes.js'
 ];
 
-console.log('=== Running Apocalypse World V1.2.10 (Engine V2.3.11) Test Suites ===\n');
+console.log('=== Running Apocalypse World V1.2.11 (Engine V2.3.12) Test Suites ===\n');
 for (const file of suites) {
   console.log('>>> [' + file + ']');
   execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit' });
   console.log('');
 }
-console.log('=== ALL V1.2.10 / ENGINE V2.3.11 SUITES PASSED 100% ===');
+console.log('=== ALL V1.2.11 / ENGINE V2.3.12 SUITES PASSED 100% ===');
