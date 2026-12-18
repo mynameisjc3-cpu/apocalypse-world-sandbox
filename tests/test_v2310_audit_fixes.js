@@ -12,9 +12,9 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.12');
-assert.strictEqual(eng.DB_VERSION, '2.3.13');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.13') && cardVersionGte(card.data.character_version, '1.2.12', '2.3.13'));
+assert.strictEqual(pkg.version, '1.2.13');
+assert.strictEqual(eng.DB_VERSION, '2.3.14');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.14') && cardVersionGte(card.data.character_version, '1.2.13', '2.3.14'));
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -32,7 +32,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.12/V2.3.13 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.2.13/V2.3.14 build metadata, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -434,7 +434,7 @@ console.log('[OK] 1. V1.2.12/V2.3.13 build metadata, CCv3 parity, 35 WB ignore_b
   const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
   assert.ok(wb05c.includes('55~85') && wb33c.includes('55~85') && !wb33c.includes('≤1逗号'), 'Action cards must use 55~85 / 45~72 sweet spot without <=1 comma choke');
-  assert.ok(wb33c.includes('2200~3000字') && !wb33c.includes('35%~45%') && !wb33c.includes('4~8轮'), 'Depth 0 must use scene-adaptive natural dialogue without forced quotas');
+  assert.ok(wb33c.includes('2000~3000字') && !wb33c.includes('35%~45%') && !wb33c.includes('4~8轮'), 'Depth 0 must use natural non-quota prose anchor');
 
   // 12B. NSFW P0-1 & P0-2: apoc-npcs must NOT clobber 不变 slots; stage keeps originStage + sceneCount; traits accumulate & deduplicate
   const dbNs = eng.createEmptyDb();
@@ -520,27 +520,40 @@ console.log('[OK] 1. V1.2.12/V2.3.13 build metadata, CCv3 parity, 35 WB ignore_b
   console.log('[OK] 12. V2.3.11 5-way quality & G4 cache upgrades (Config D, NSFW dual-layer, SpeechGuide, L2, router, regex, pre-era nodes) verified');
 }
 
-// 13. V2.3.13 Anti-Chaos, Anti-OOC-Banter, Stage Hierarchy, Parser Summary Guard & Dynamic Token Budget
+// 13. V2.3.14 Protagonist Identity Lock, Anti-Repetition, Anti-Monologue, De-policed Cues, Clean HotCont Boundary & Dynamic L2
 {
   const wb01c = card.data.character_book.entries.find(e => e.id === 1).content;
   const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
   const wb06c = card.data.character_book.entries.find(e => e.id === 6).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
   assert.ok(wb01c.includes('220~380') && wb33c.includes('220~380'), 'CoT length must be unified at 220~380');
-  assert.ok(wb01c.includes('主发言：') && wb06c.includes('舞台主次分层') && wb33c.includes('常规单镜主发言严控1~2人'), 'Stage hierarchy must be enforced across UID 01/06/33');
-  assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && wb05c.includes('意式浓缩'), 'UID 05 must include dual-layer apoc-npcs, solo fallback & anti-beverage-cliche lock');
-  assert.ok(!wb06c.includes('递茶分点心') && !wb06c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must be removed');
+  assert.ok(wb01c.includes('主发言：') && wb06c.includes('反长篇汇报独白铁律') && wb33c.includes('200+字大段工作汇报拆成生动有来有回'), 'Anti-monologue vivid dialogue must be enforced across UID 01/06/33');
+  assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && wb05c.includes('核对账本') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must ban paperwork 5/6 cards and remove toxic 并肩收尾杂务 cue');
+  assert.ok(wb06c.includes('严禁跨轮照搬前文写过的开篇句式') && wb33c.includes('严禁跨轮照搬前文开篇') && wb33c.includes('严禁改名或用平台用户名') === false && wb33c.includes('禁改名或用平台用户名'), 'UID 06/33 must include anti-repetition & identity-lock guards');
+  assert.ok(!wb06c.includes('递茶分点心') && !wb06c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must stay removed');
   assert.ok(wb33c.length <= 1300, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
 
-  // 13B. temperamentCue fixes: stoic branch + male gentle non-shy guard
+  // 13B. temperamentCue fixes: natural stoic branch + male gentle non-shy guard (no scary police wording)
   const gStoic = eng.buildNpcSpeechGuide({ name: '顾城', genderAge: '男·42', heritage: '华裔', role: '总工程师', personality: '沉稳严谨寡言', score: '关系65' });
-  assert.ok(gStoic.includes('话量克制') && gStoic.includes('禁强行话痨'), 'Stoic character must use restrained branch, not banter fallback');
+  assert.ok(gStoic.includes('沉稳克制') && !gStoic.includes('话痨'), 'Stoic character must use positive restrained branch');
   const gMaleGentle = eng.buildNpcSpeechGuide({ name: '陈明', genderAge: '男·48', heritage: '华裔', role: '首席医师', personality: '温润温和', score: '关系80' });
-  assert.ok(!gMaleGentle.includes('微羞') && gMaleGentle.includes('温和克制'), 'Gentle male NPC must NEVER get 微羞 cue');
+  assert.ok(!gMaleGentle.includes('微羞') && gMaleGentle.includes('温和从容'), 'Gentle male NPC must NEVER get 微羞 cue');
   const gFemGentle = eng.buildNpcSpeechGuide({ name: '林晚', genderAge: '女·27', heritage: '华裔', role: '建筑师', personality: '温婉温和', score: '关系75' });
   assert.ok(gFemGentle.includes('自然柔和'), 'High-rel adult female gentle NPC should get warm cue');
 
-  // 13C. apoc-npcs parser ignores 同场列席 summary (even if LLM accidentally writes parens) + HotCont 3-card cap & time-skip collapse
+  // 13C. Protagonist Identity Lock: extracts from F1, auto-computes age across years, ignores ST username / hallucinated drift
+  const idChat = [
+    { is_user: false, mes: 'opener' },
+    { is_user: true, mes: '【末日大世界·生存档案】\n开局时间锚点：2017年10月21日\n【主角（你）】\n地点：北美\n陆青山，20岁，男\n身份：学生' },
+    { is_user: false, mes: '<div class="apoc-bar">◆ 2020.03.15 · D+210</div>\n<details class="apoc-self"><summary>s</summary>\n- **身份与落脚**：user123（陆先生）｜男·成年｜联邦总长｜东岛主楼\n</details>\n```Delta\nUPSERT | SITE | 东岛::主楼 | 已落成 | 主楼\n```\n<div class="apoc-act">```1\n1\n```</div>' }
+  ];
+  const dbIdLock = eng.rebuildDbFromChat(idChat);
+  const lockStr = eng.formatPlayerIdentityLock(dbIdLock);
+  assert.ok(lockStr.includes('陆青山｜男·22岁') && !lockStr.includes('user123') && lockStr.includes('联邦总长'), `Identity lock must keep canonical name + computed age 22 (got: ${lockStr})`);
+  const l1IdLock = eng.buildL1Index(dbIdLock);
+  assert.ok(l1IdLock.includes('固定身份=陆青山｜男·22岁'), 'L1 must inject protagonist canonical identity lock');
+
+  // 13D. apoc-npcs parser ignores 同场列席 summary + HotCont 3-card cap, boundary-clean clipping & time-skip collapse
   const crowdPrevAi = [
     '<div class="apoc-bar">2020.01.01 12:00｜D+136｜青岩岛</div>',
     '<details class="apoc-npcs"><summary>n</summary>',
@@ -559,14 +572,15 @@ console.log('[OK] 1. V1.2.12/V2.3.13 build metadata, CCv3 parity, 35 WB ignore_b
   const coSet = eng.extractCoPresentNpcNames(crowdPrevAi);
   assert.ok(!coSet.has('同场列席') && coSet.size === 4, `extractCoPresentNpcNames must ignore 同场列席 and cap at 4 (got ${coSet.size})`);
 
-  const hotPrior = eng.buildPrevTurnHotContinuity(crowdPrevAi, { isTimeSkip: false, resolvedQuery: '去找丁四检查航图' });
+  const hotPrior = eng.buildPrevTurnHotContinuity(crowdPrevAi, { isTimeSkip: false, resolvedQuery: '去找丁四检查航图', identityLock: lockStr });
+  assert.ok(hotPrior.includes('陆青山｜男·22岁'), 'HotCont must carry protagonist identityLock');
   assert.ok(hotPrior.includes('丁四（姿态:检查航图｜未出口心绪:「丁四的私密心事」'), 'HotCont must prioritize resolvedQuery-named NPC into top 3 and label 未出口心绪');
   assert.ok(hotPrior.includes('上轮其余同场(非必续演)：丙三') && !hotPrior.includes('丙三的私密心事'), 'HotCont must cap full pose+inner cards at 3');
   assert.ok(hotPrior.includes('无新触发勿强行回拨'), 'HotCont must guard against forced callback on closed comms');
   const hotSkip = eng.buildPrevTurnHotContinuity(crowdPrevAi, { isTimeSkip: true, resolvedQuery: '推进七天' });
   assert.ok(hotSkip.includes('跨期已散场') && !hotSkip.includes('私密心事'), 'Time-skip HotCont must collapse stale pose and inner thoughts');
 
-  // 13D. Dynamic L2 NPC scaling (regular <= 7 vs large gathering > 7) & anti-snowball ranking
+  // 13E. Dynamic L2 NPC scaling (regular <= 7 vs large gathering > 7) & anti-snowball ranking
   const dbL2 = eng.createEmptyDb();
   const deltaLines = [];
   for (let i = 1; i <= 15; i++) {
@@ -585,7 +599,7 @@ console.log('[OK] 1. V1.2.12/V2.3.13 build metadata, CCv3 parity, 35 WB ignore_b
   const bigNpcMatches = pBig.match(/  - \[人物\]/g) || [];
   assert.ok(bigNpcMatches.length > 7 && bigNpcMatches.length <= 12, `Large gathering query must scale L2 NPCs up to 8..12 (got ${bigNpcMatches.length})`);
 
-  console.log('[OK] 13. V2.3.13 anti-chaos, anti-OOC temperamentCue, stage hierarchy, parser summary guard & dynamic L2 scaling verified');
+  console.log('[OK] 13. V2.3.14 identity lock, anti-repetition, anti-monologue, de-policed cues, clean HotCont & dynamic L2 scaling verified');
 }
 
-console.log('ALL V2.3.13 AUDIT FIX TESTS PASSED 100%!');
+console.log('ALL V2.3.14 AUDIT FIX TESTS PASSED 100%!');
