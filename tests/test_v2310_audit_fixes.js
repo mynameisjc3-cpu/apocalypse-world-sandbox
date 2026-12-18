@@ -433,7 +433,7 @@ console.log('[OK] 1. V1.2.11/V2.3.12 build metadata, CCv3 parity, 35 WB ignore_b
   assert.ok(hot.includes('青岩港') && hot.includes('深蓝风衣') && hot.includes('苏清辞') && hot.includes('今晚风不小'), 'Hot continuity block must preserve compact clock, attire, roster, and inner thought');
   const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
-  assert.ok(wb05c.includes('55~95') && wb33c.includes('55~95') && !wb33c.includes('≤1逗号'), 'Action cards must stay rich (55~95 / 45~75 chars) without <=1 comma choke');
+  assert.ok(wb05c.includes('65~100') && wb33c.includes('65~100') && !wb33c.includes('≤1逗号'), 'Action cards must stay rich (65~100 / 50~80 chars) without <=1 comma choke');
   assert.ok(wb33c.includes('3200~4600字') && wb33c.includes('35%~45%'), 'Depth 0 must encourage vivid dialogue-rich prose');
 
   // 12B. NSFW P0-1 & P0-2: apoc-npcs must NOT clobber 不变 slots; stage keeps originStage + sceneCount; traits accumulate & deduplicate

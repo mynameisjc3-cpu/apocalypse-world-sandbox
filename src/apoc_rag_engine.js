@@ -7027,8 +7027,8 @@
         if (cur) {
           const innerM = trimL.match(/^\-\s*\*\*独立内心\*\*[：:]\s*(.+)$/);
           const poseM = trimL.match(/^\-\s*\*\*外貌与姿态\*\*[：:]\s*(.+)$/);
-          if (innerM) cur.inner = innerM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 72);
-          else if (poseM) cur.pose = poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 46);
+          if (innerM) cur.inner = innerM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 120);
+          else if (poseM) cur.pose = poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim().slice(0, 64);
         }
       }
       if (cards.length) {
