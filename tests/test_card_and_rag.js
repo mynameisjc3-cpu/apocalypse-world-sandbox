@@ -199,16 +199,20 @@ const voicePrompt = eng.retrieveAndAssemblePrompt(dbVoice, { userQuery: '和佐�
 assert.ok(voicePrompt.includes('【被动查表·非出场令】') && voicePrompt.includes('日系克制严谨语感'));
 console.log('[OK] 7. Natural colloquial dialogue & Heritage × Personality speech micro-tuning verified 100%');
 
-// 8. Display-Only Regex Scripts: Inline-Code Guard, P-0/D± Unwrap & apoc-div Bold (Zero Prompt Impact)
-const mdRegexScripts = (card.data.extensions.regex_scripts || []).filter(r => !r.disabled && r.markdownOnly);
+// 8. Display-Only O(N^2) Regex Retirement (Disabled -> Superseded by L8 Single-Pass O(N) DOM Highlighter) & Fallback Regex Integrity
+const allMdRegexScripts = (card.data.extensions.regex_scripts || []).filter(r => r.markdownOnly && !r.promptOnly && r.id !== 'apoc-world-hide-cot-display-20261204');
 const newFmtIds = ['apoc-fmt-unwrap-inline-tokens-20261216', 'apoc-fmt-div-inline-bold-20261216'];
+assert.strictEqual(allMdRegexScripts.length, 7, 'Card must retain all 7 legacy markdownOnly display regexes as disabled fallbacks');
+for (const r of allMdRegexScripts) {
+  assert.strictEqual(r.disabled, true, `O(N^2) display regex ${r.id} must be disabled by default (superseded by L8 O(N) DOM highlighter)`);
+}
 for (const id of newFmtIds) {
-  const s = mdRegexScripts.find(r => r.id === id);
+  const s = allMdRegexScripts.find(r => r.id === id);
   assert.ok(s && s.markdownOnly === true && s.promptOnly === false, `Display script ${id} must be markdownOnly without promptOnly`);
 }
 function runMdRegexes(input) {
   let out = input;
-  for (const r of mdRegexScripts) {
+  for (const r of allMdRegexScripts) {
     const m = r.findRegex.match(/(\/?)(.+)\1([a-z]*)/i);
     assert.ok(m, `Invalid regex syntax on ${r.id}`);
     out = out.replace(new RegExp(m[2], m[3]), r.replaceString);
@@ -230,4 +234,4 @@ assert.ok(renderedDiv.includes('<span class="hl-bio">P-0β</span>') && !rendered
 const sampleFence = '```Delta\nUPSERT | NPC | `P-0β` | `D+13` | <div class="apoc-undercurrent">**raw**</div>\n```';
 assert.strictEqual(runMdRegexes(sampleFence), sampleFence, 'Fenced code blocks must remain untouched');
 assert.strictEqual(runMdRegexes(card.data.first_mes), card.data.first_mes, 'HTML opener first_mes must remain untouched');
-console.log('[OK] 8. Display-only inline-code regex guard & apoc-div bold normalization verified 100%');
+console.log('[OK] 8. Legacy O(N^2) display regex retirement (disabled by default) & fallback integrity verified 100%');

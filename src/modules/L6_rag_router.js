@@ -404,7 +404,118 @@
     return (n.updatedFloor || 0) <= db._postOutbreakFloor + 15 && /(?:律所|律师|税务|地产|中介|经纪|银行|投行|基金|离岸|商业洽购|大客户|外聘)/.test(`${n.location || ''} ${n.role || ''}`);
   }
 
-  // L1 Master Directory (Relaxed 2-tier elastic folding + deterministic D-Day calendar lock + grouped dormant contacts)
+  // Deterministic Step-Aligned Frozen L1 Baseline Snapshot (injected inside cached prefix after Floor 1!)
+  // 100% turn-invariant across all 12 rounds between stepped cache jumps -> rides Gemini Helium's 95% implicit cache ($0.075/1M)!
+  function buildFrozenL1Baseline(baselineDb, opts = {}) {
+    if (!baselineDb || isDbEmpty(baselineDb)) return '';
+    ensureAllEntityIds(baselineDb);
+    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
+    const parseIdOrd = r => {
+      const m = String(r?.id || '').match(/\d+/);
+      return m ? parseInt(m[0], 10) : 999999;
+    };
+    const byIdAsc = (a, b) => (parseIdOrd(a) - parseIdOrd(b)) || String(a.name || a.model || a.zoneName || '').localeCompare(String(b.name || b.model || b.zoneName || ''));
+    const cutFloor = typeof opts.cutFloor === 'number' ? opts.cutFloor : (baselineDb.lastFloor || 0);
+    const baseDate = baselineDb.currentDate ? `·${baselineDb.currentDate}` : '';
+    const out = [`【阶梯冻结档案基线 · Frozen L1 Baseline（截至第 ${cutFloor} 楼${baseDate} · 缓存前缀常驻，此后新增/变动与当日历法见文末 @D1 增量）】`];
+
+    const idLockStr = formatPlayerIdentityLock(baselineDb);
+    if (idLockStr) out.push(`• 主角基准身份：${idLockStr}`);
+
+    const activeTeamBlob = [
+      ...Object.values(baselineDb.teams_civ || {}).map(t => `${t.leader || ''} ${t.count || ''} ${t.duty || ''}`),
+      ...Object.values(baselineDb.teams_mil || {}).map(t => `${t.commander || ''} ${t.strength || ''}`)
+    ].join(' ');
+    const allActiveNpcs = Object.values(baselineDb.npcs || {}).filter(n => n && !n.archived).sort(byIdAsc);
+    if (allActiveNpcs.length) {
+      const coreNpcs = [];
+      const dormantNpcs = [];
+      for (const n of allActiveNpcs) {
+        if (isDormantPreOutbreakContact(n, baselineDb, activeTeamBlob)) dormantNpcs.push(n);
+        else coreNpcs.push(n);
+      }
+      if (coreNpcs.length) {
+        const fmtBaseNpc = (n) => {
+          const cleanRole = String(n.role || '').split(/[（(]/)[0].trim().slice(0, 11).replace(/[、，,/]+$/, '');
+          const rawLoc = n.location ? n.location.split(/[（(]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 10) : '';
+          const cleanScore = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '').trim();
+          const shortPer = n.personality ? stripCompulsivePropTicsForL2(n.personality).split(/[、，,；;｜|]/)[0].trim().slice(0, 6) : '';
+          const meta = [n.genderAge, n.heritage, n.tier, cleanRole, shortPer, rawLoc ? '@' + rawLoc : '', cleanScore].filter(Boolean).join('·');
+          return `${idTag(n)}${n.name}(${meta || '在册'})`;
+        };
+        out.push(`• 基线人物全册(${coreNpcs.length}人)：${coreNpcs.map(fmtBaseNpc).join('；')}`);
+      }
+      if (dormantNpcs.length) {
+        out.push(`• 基线灾前旧识(${dormantNpcs.length}人)：${dormantNpcs.map(n => `${idTag(n)}${n.name}`).join('、')}`);
+      }
+    }
+
+    const tCiv = Object.values(baselineDb.teams_civ || {}).sort(byIdAsc);
+    if (tCiv.length) {
+      out.push(`• 基线民事团队(${tCiv.length}支)：` + tCiv.map(t => `${idTag(t)}${t.name}[${t.leader || '-'}·${String(t.count || '-').split(/[（(]/)[0].trim()}]`).join('；'));
+    }
+    const tMil = Object.values(baselineDb.teams_mil || {}).sort(byIdAsc);
+    if (tMil.length) {
+      out.push(`• 基线武装团队(${tMil.length}支)：` + tMil.map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
+    }
+
+    const eCiv = Object.values(baselineDb.equips_civ || {}).sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || byIdAsc(a, b));
+    if (eCiv.length) {
+      const cap = 36;
+      const shown = eCiv.slice(0, cap).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
+      const tail = eCiv.length > cap ? `；［另有储备民用设备 ${eCiv.length - cap} 项由L2按需调出］` : '';
+      out.push(`• 基线民用设备(${eCiv.length}项)：${shown}${tail}`);
+    }
+    const eMil = Object.values(baselineDb.equips_mil || {}).sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true) || byIdAsc(a, b));
+    if (eMil.length) {
+      const cap = 36;
+      const shown = eMil.slice(0, cap).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；');
+      const tail = eMil.length > cap ? `；［另有储备军械 ${eMil.length - cap} 项由L2按需调出］` : '';
+      out.push(`• 基线军用设备(${eMil.length}项)：${shown}${tail}`);
+    }
+
+    const builtSites = Object.values(baselineDb.sites || {}).filter(s => s && s.stage === 'built').sort(byIdAsc);
+    if (builtSites.length) {
+      const bySite = new Map();
+      for (const s of builtSites) {
+        const sn = s.siteName || '未名据点';
+        if (!bySite.has(sn)) bySite.set(sn, []);
+        const cleanZn = String(s.zoneName || '').replace(/[（(]100%竣工(?:交付)?[）)]/g, '').trim();
+        bySite.get(sn).push(`${idTag(s)}${cleanZn}`);
+      }
+      out.push(`• 基线已落成空间(${builtSites.length}处)：` + [...bySite.entries()].map(([sn, zs]) => `${sn}::${zs.join('/')}`).join('；'));
+    }
+
+    const isPost = baselineDb._postOutbreakFloor >= 0;
+    const radar = analyzeSettlementPerimeterRadar(baselineDb);
+    if (radar.anchors.length) {
+      for (const a of radar.anchors) {
+        const bucket = radar.byAnchor.get(a.key);
+        const linked = (bucket ? bucket.nodes : []).slice().sort((x, y) => {
+          const rDiff = classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank;
+          if (rDiff !== 0) return rDiff;
+          return byIdAsc(x.node, y.node);
+        });
+        if (!linked.length) continue;
+        const shown = linked.slice(0, 8).map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；');
+        const rem = linked.length > 8 ? `；［外围另有${linked.length - 8}处］` : '';
+        out.push(`• 基线棋盘「${a.label}」(${linked.length}处)：${shown}${rem}`);
+      }
+    } else {
+      const flatNodes = Object.values(baselineDb.nodes || {}).sort(byIdAsc);
+      if (flatNodes.length) {
+        out.push(`• 基线周边节点(${flatNodes.length}处)：` + flatNodes.slice(0, 20).map(n => `${idTag(n)}${n.name}[${n.status || '已探明'}]`).join('；'));
+      }
+    }
+
+    if (Array.isArray(baselineDb.chronicle) && baselineDb.chronicle.length) {
+      const tailChron = baselineDb.chronicle.slice(-6).map(c => `[${c.id} ${c.date}] ${sliceAtBoundary(c.summary, 52, 28)}`);
+      out.push(`• 基线编年锚点(共${baselineDb.chronicle.length}条)：${tailChron.join(' ｜ ')}`);
+    }
+    return out.join('\n');
+  }
+
+  // L1 Master Directory (Supports Step-Aligned Frozen L1 Delta mode when baseline is cached in prefix!)
   function buildL1Index(db, opts = {}) {
     if (isDbEmpty(db)) return '';
     const isPost = db._postOutbreakFloor >= 0;
@@ -412,7 +523,16 @@
     const resolvedQuery = String(opts.resolvedQuery || '');
     const coPresentSet = opts.coPresentNames instanceof Set ? opts.coPresentNames : new Set();
     const focusBlob = `${curLocText}\n${resolvedQuery}`;
-    const out = ['[一、全局常驻总目录（L1 Macro Directory · 100%全量清册，严禁遗忘存在性、严禁篡改人物已锁定性别/年龄/人种或合并型号/团队）]'];
+    const frozenBase = opts.frozenBaselineDb || null;
+    const frozenCutFloor = typeof opts.frozenBaselineCutFloor === 'number'
+      ? opts.frozenBaselineCutFloor
+      : (frozenBase ? (frozenBase.lastFloor || 0) : -1);
+    const isDeltaMode = Boolean(frozenBase && !isDbEmpty(frozenBase));
+
+    const out = [isDeltaMode
+      ? `[一、全局动态台账增量（L1 Window Delta · 第 ${frozenCutFloor} 楼基线已冻结于缓存前缀，此处仅列实时历法/在途队列与第 ${frozenCutFloor} 楼后的新增变动）]`
+      : '[一、全局常驻总目录（L1 Macro Directory · 100%全量清册，严禁遗忘存在性、严禁篡改人物已锁定性别/年龄/人种或合并型号/团队）]'
+    ];
 
     if (db.currentDate) {
       const daysToD0 = db.currentUtc !== null ? Math.round((D0_UTC_MS - db.currentUtc) / 86400000) : null;
@@ -449,6 +569,99 @@
         plParts.push(`${db._hasStorageSpace ? '空间/核心底账' : '核心物资底账'}=${db.player_ledger.keyReserves}`);
       }
       out.push(`• 主角核心台账锁(严禁姓名年龄漂移、算术漂移或漏扣已动用底牌)：${plParts.join(' ｜ ')}`);
+    }
+
+    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
+    ensureAllEntityIds(db);
+
+    // Fast Delta Mode when Frozen L1 Baseline is already byte-locked inside the cached prefix!
+    if (isDeltaMode) {
+      const baseNpcs = frozenBase.npcs || {};
+      const deltaNpcs = Object.values(db.npcs || {}).filter(n => {
+        if (!n || n.archived) return false;
+        const bn = baseNpcs[n.name];
+        if (!bn || bn.archived) return true;
+        return (n.updatedFloor || 0) > frozenCutFloor || bn.score !== n.score || bn.location !== n.location || bn.role !== n.role || bn.tier !== n.tier;
+      });
+      if (deltaNpcs.length) {
+        const fmtDNpc = (n) => {
+          const cleanRole = String(n.role || '').split(/[（(]/)[0].trim().slice(0, 11);
+          const rawLoc = n.location ? n.location.split(/[（(]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 10) : '';
+          const cleanScore = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '').trim();
+          const tag = !baseNpcs[n.name] ? '新' : '变';
+          return `${idTag(n)}${n.name}[${tag}·${[cleanRole, rawLoc ? '@' + rawLoc : '', cleanScore].filter(Boolean).join('·')}]`;
+        };
+        out.push(`• 近期新增/变动人物(${deltaNpcs.length}人·其余见基线全册)：${deltaNpcs.slice(0, 24).map(fmtDNpc).join('；')}`);
+      }
+
+      const diffMap = (curMap, baseMap, sigFn) => Object.entries(curMap || {})
+        .filter(([k, r]) => r && (!baseMap?.[k] || (r.updatedFloor || 0) > frozenCutFloor || sigFn(r) !== sigFn(baseMap[k])))
+        .map(([, r]) => r);
+
+      const dTCiv = diffMap(db.teams_civ, frozenBase.teams_civ, r => `${r.leader}|${r.count}|${r.state}`);
+      const dTMil = diffMap(db.teams_mil, frozenBase.teams_mil, r => `${r.commander}|${r.strength}|${r.deployment}|${r.readiness}`);
+      if (dTCiv.length) out.push(`• 近期变动民事团队(${dTCiv.length}支)：` + dTCiv.slice(0, 12).map(t => `${idTag(t)}${t.name}[${t.leader || '-'}·${String(t.count || '-').split(/[（(]/)[0].trim()}·${String(t.state || '在岗').split(/[（(]/)[0].trim()}]`).join('；'));
+      if (dTMil.length) out.push(`• 近期变动武装团队(${dTMil.length}支)：` + dTMil.slice(0, 12).map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
+
+      const dECiv = diffMap(db.equips_civ, frozenBase.equips_civ, r => `${r.count}|${r.location}`);
+      const dEMil = diffMap(db.equips_mil, frozenBase.equips_mil, r => `${r.count}|${r.location}`);
+      if (dECiv.length) out.push(`• 近期新增/变动民用设备(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+      if (dEMil.length) out.push(`• 近期新增/变动军用设备(${dEMil.length}项)：` + dEMil.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+
+      const sitesAll = Object.values(db.sites || {});
+      const dBuiltSites = diffMap(
+        Object.fromEntries(Object.entries(db.sites || {}).filter(([, s]) => s && s.stage === 'built')),
+        frozenBase.sites,
+        r => `${r.stage}|${r.detail}`
+      );
+      if (dBuiltSites.length) {
+        out.push(`• 近期新落成空间(${dBuiltSites.length}处)：` + dBuiltSites.slice(0, 14).map(s => `${idTag(s)}${s.siteName}::${s.zoneName}`).join('；'));
+      }
+      const wipZones = sitesAll.filter(s => s && s.stage === 'wip').map(s => {
+        const pctTag = (s.pct !== null && s.pct !== undefined) ? `${s.pct}%` : '进行中';
+        const winTag = s.targetWindow ? `·${s.targetWindow}` : '';
+        return `${idTag(s)}${s.zoneName}[${pctTag}${winTag}]`;
+      });
+      if (wipZones.length) out.push(`• 进行中队列(${wipZones.length}项·竣工核销请带[#ID]，未交付严禁提前写入已落成实景)：${wipZones.join('；')}`);
+
+      const dNodes = diffMap(db.nodes, frozenBase.nodes, r => `${r.status}|${r.threat}|${r.vector}`);
+      if (dNodes.length) {
+        out.push(`• 近期新增/变动周边节点(${dNodes.length}处)：` + dNodes.slice(0, 12).map(n => `${idTag(n)}${n.name}[${n.status || '已探明'}]`).join('；'));
+      }
+      const radarNow = analyzeSettlementPerimeterRadar(db);
+      for (const a of radarNow.anchors) {
+        const bucket = radarNow.byAnchor.get(a.key);
+        const linked = bucket ? bucket.nodes : [];
+        if (!linked.length && !(bucket?.coveredBy || bucket?.coveredReason)) {
+          out.push(`• [待测绘] 核心聚集点「${a.label}」周边海陆空棋盘待补齐：请于本轮 apoc-delta 依真实世界地理输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 距${a.stem}<方位>约X公里·耗时"）`);
+        }
+      }
+
+      if (typeof collectUnifiedTasks === 'function') {
+        const unified = collectUnifiedTasks(db);
+        const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda');
+        if (coreTasks.length) {
+          const fmtTaskList = coreTasks.slice(0, 14).map(t => {
+            const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+            const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
+            const st = t.status === '待决请示' ? '⚡待决请示' : (t.progress || '进行中');
+            const dt = t.updatedDate ? `·更新${t.updatedDate}` : '';
+            const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
+            return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
+          });
+          out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日未点选亦须按流逝日自动推进并写Delta TASK/SITE·结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
+        }
+      }
+
+      const baseChronLen = Array.isArray(frozenBase.chronicle) ? frozenBase.chronicle.length : 0;
+      const newChron = (db.chronicle || []).slice(Math.max(baseChronLen, (db.chronicle || []).length - 5));
+      if (newChron.length) {
+        out.push(`• 近期编年脉络(累计${db.chronicle.length}条)：` + newChron.map(c => `[${c.id} ${c.date}] ${sliceAtBoundary(c.summary, 60, 32)}`).join(' ｜ '));
+      }
+      if (Array.isArray(db.recent_undercurrents) && db.recent_undercurrents.length) {
+        out.push(`• 未决世界暗流线索(近${db.recent_undercurrents.length}条·属屏外伏笔，未经电台/侦察实证前主角与在场NPC严禁未卜先知)：` + db.recent_undercurrents.map(u => `${u.date ? `[${u.date}]` : ''}${u.text}`).join(' ｜ '));
+      }
+      return out.join('\n');
     }
 
     const activeTeamBlob = [
@@ -525,9 +738,6 @@
         out.push(`• 灾前旧识/暂未通联备查(${dormantNpcs.length}人)：` + dormantNpcs.map(n => `${n.id ? '[' + n.id + ']' : ''}${n.name}[${String(n.role || '旧识').split(/[（(]/)[0].slice(0, 12)}]`).join('、'));
       }
     }
-
-    ensureAllEntityIds(db);
-    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
 
     const tCiv = Object.values(db.teams_civ);
     if (tCiv.length) {
@@ -659,7 +869,7 @@
         } else if (bucket?.coveredBy || bucket?.coveredReason) {
           out.push(`• 核心聚集点「${a.label}」(${stageTag})与邻近已测绘聚集点${bucket.coveredBy ? `「${bucket.coveredBy.label}」` : ''}共享周边海陆空市镇棋盘（无需重复新建周边NODE）`);
         } else {
-          out.push(`• [待测绘] 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：请于本轮 apoc-delta 依真实世界地理输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 距${a.stem}X公里·方位·耗时"），补齐四周海/水路、陆/铁道与空域邻近市镇与机场（禁测绘过渡工坊）`);
+          out.push(`• [待测绘] 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：请于本轮 apoc-delta 依真实世界地理输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 距${a.stem}<方位>约X公里·耗时"），补齐四周海/水路、陆/铁道与空域邻近市镇与机场（禁测绘过渡工坊）`);
         }
       }
       if (foldedAnchorSummaries.length) {
@@ -885,7 +1095,7 @@
       if (!n || n.archived || isMinorNpc(n) || !isAdultFemaleGenderAge(n.genderAge)) return false;
       if (isDormantPreOutbreakContact(n, db, activeTeamBlob)) return false;
       const rel = extractRelationNum(n.score);
-      return rel >= 40 || hasNsfwContent(n.nsfw);
+      return rel >= 45 || hasNsfwContent(n.nsfw);
     });
     const last56FloorByName = new Map();
     for (const h of hist) {
@@ -985,11 +1195,32 @@
       if (db.player_ledger?.home) addTerm(db.player_ledger.home);
     }
     const sortedEntities = [...entityTerms].sort((a, b) => b.length - a.length);
-    const PURE_PLACE_OR_FACILITY_RE = /^[\u4e00-\u9fa5A-Za-z0-9·-]{2,14}(?:大楼|主楼|副楼|主厅|大厅|办公楼|研究站|研究院|研究所|实验室|指挥部|指挥大楼|监听室|会议室|办公室|机房|营区|基地|医院|总院|学院|学校|银行|总署|船厂|船坞|农场|牧场|工坊|电站|水厂|电台|电视台|港|码头|机场|海岸|海峡|河谷|岛|市|省|县|镇|广场|街|航次)$/;
+    const PURE_PLACE_OR_FACILITY_RE = /^[\u4e00-\u9fa5A-Za-z0-9·-]{2,18}(?:高楼|大楼|主楼|副楼|主厅|大厅|办公楼|研究站|研究院|研究所|实验室|指挥部|指挥大楼|监听室|会议室|办公室|机房|营区|基地|医院|总院|学院|学校|银行|总署|船厂|船坞|农场|牧场|工坊|电站|水厂|电台|电视台|港口?|枢纽|码头|机场|海岸|海峡|河谷|岛|市|省|县|镇|广场|街|航次|民兵|哨所|防线|战区|营地|厂区|车间|仓库|车站|镇区|城区|辖区|实控)(?:[一二三四五六七八九十\d]+[层栋号]|[东西南北中][翼区段侧]|内部?|外围?)?$/;
+    const QTY_HEADCOUNT_NOISE_RE = /^(?:\d+(?:\.\d+)?|[一二三四五六七八九十两百千万]+)\s*(?:名|个|位|人|层|栋|座|辆|架|艘|台|套|支|批|把|发|吨|公斤|公里|米|英亩|兆瓦|千瓦|万|亿)/;
+    const TRANSLIT_NAME_RE = /^[\u4e00-\u9fa5·]{2,9}$/;
+    const FOREIGN_SYLLABLE_RE = /[阿艾安奥巴贝比博布伯查达德迪杜多尔法菲弗福盖格哈赫霍加杰金卡凯克科拉兰雷里利林卢鲁罗洛马迈麦梅蒙米摩莫姆穆纳内尼诺帕佩皮普奇乔丘萨塞森沙斯苏塔泰特托瓦维威温沃西希夏亚伊尤约翰泽祖]/g;
+    const isForeignTranslitWord = (w) => {
+      if (!w || w.length < 2 || w.length > 9 || !TRANSLIT_NAME_RE.test(w)) return false;
+      const hits = (w.match(FOREIGN_SYLLABLE_RE) || []).length;
+      return hits >= Math.ceil(w.length * 0.65);
+    };
+    const CLICHE_STYLE_HINT_RE = /(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着|寂静|虚空|识海|午夜|子夜|微触|印记|馈赠|海风|夜风|摄氏度|航标灯|路灯|一触|跨过)/;
 
     const isEntityOrDateNoise = (phrase) => {
-      if (/^(?:20\d{2}年|\d{1,2}月\d{1,2}日|星期[一二三四五六日天]|上午|下午|傍晚|清晨|深夜|凌晨)/.test(phrase)) return true;
-      if (PURE_PLACE_OR_FACILITY_RE.test(phrase) && !/(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着)/.test(phrase)) return true;
+      if (/^(?:20\d{2}年|\d{1,2}月\d{1,2}日|[一二三四五六七八九十]{1,2}月[一二三四五六七八九十]{1,3}日|星期[一二三四五六日天]|上午|下午|傍晚|清晨|深夜|凌晨)/.test(phrase)) return true;
+      if (!CLICHE_STYLE_HINT_RE.test(phrase)) {
+        if (QTY_HEADCOUNT_NOISE_RE.test(phrase)) return true;
+        if (PURE_PLACE_OR_FACILITY_RE.test(phrase)) return true;
+        // Reject proper-noun / foreign place-name conjunctions (e.g. "奇卡穆斯与麦克布莱德" or sliced "穆斯与麦克布莱德")
+        const conjParts = phrase.split(/[与和及、]/).filter(Boolean);
+        if (conjParts.length >= 2 && conjParts.every(p => isForeignTranslitWord(p) || sortedEntities.some(e => e.includes(p) || p.includes(e)))) {
+          return true;
+        }
+        const strippedConj = phrase.replace(/[与和及、·\s]/g, '');
+        if (strippedConj.length >= 4 && ((strippedConj.match(FOREIGN_SYLLABLE_RE) || []).length / strippedConj.length) >= 0.72) {
+          return true;
+        }
+      }
       for (const ent of sortedEntities) {
         if (ent.includes(phrase)) return true;
       }
@@ -997,7 +1228,7 @@
       for (const ent of sortedEntities) {
         if (rem.includes(ent)) rem = rem.split(ent).join('');
       }
-      rem = rem.replace(/[\d一二三四五六七八九十两百千万年月日点分时号层栋楼室区东西南北内外中的了着在把将与和及或]/g, '');
+      rem = rem.replace(/[\d一二三四五六七八九十两百千万年月日点分时号层栋楼室区东西南北内外中的了着在把将与和及或名个位人]/g, '');
       return rem.length < 4;
     };
 
@@ -1045,7 +1276,8 @@
               if (heads[fi].includes(phrase)) headF++;
               if (tails[fi].includes(phrase)) tailF++;
             }
-            if (totalF >= 2) {
+            // 2-floor matches must occur in opening/closing 480-char windows (catching templates without flagging active mid-body plot nouns!); mid-body requires >=3 floors
+            if (headF >= 2 || tailF >= 2 || totalF >= 3) {
               const score = totalF * 12 + (headF >= 2 ? 14 : 0) + (tailF >= 2 ? 14 : 0) + Math.min(phrase.length, 20) * 0.6;
               const prev = candMap.get(phrase);
               if (!prev || score > prev.score) candMap.set(phrase, { phrase, totalF, headF, tailF, score });
@@ -1233,7 +1465,14 @@
     const isTimeSkipTurn = Boolean(timeSkipPreview);
     const barLocM = prevAiMes.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
     const curLocText = barLocM ? barLocM[1].replace(/<[^>]+>/g, '') : '';
-    const l1 = buildL1Index(db, { curLocText, resolvedQuery, coPresentNames });
+    const l1 = buildL1Index(db, {
+      curLocText,
+      resolvedQuery,
+      coPresentNames,
+      frozenBaselineDb: opts.frozenBaselineDb || null,
+      frozenBaselineCutFloor: opts.frozenBaselineCutFloor
+    });
+    const hasFrozenL1 = Boolean(opts.frozenBaselineDb && !isDbEmpty(opts.frozenBaselineDb));
     const idPfx = (r) => (r && r.id) ? `[${r.id}] ` : '';
     let fullNsfwNpcNames = new Set();
 
@@ -1316,9 +1555,17 @@
     const curPlaceStem = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(rawCurLocSeg) : rawCurLocSeg.split(/[·•—\-\s>＞]/)[0].trim();
     const homePrimaryStem = (db.player_ledger?.home || '').split(/[·•\s]/)[0].slice(0, 4);
 
+    const hasPluralCueGlobal = /(?:等人?|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
+    const hasTechOrMilQuery = /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图|港口|舰|矿|产线|远征|调兵|采购|扩建|修|造|查|巡|视察|检阅|汇报|开会|部署|出动|搜刮|突围|交易|部队|战备|武器|军火|弹药|厨房|主厨|食堂|口粮|罐头)/.test(resolvedQuery);
+    const isPure1v1Nsfw = nsfwOpen && !hasPluralCueGlobal && !hasTechOrMilQuery;
+    const LEISURE_ONLY_DOMAINS = new Set(['dom_food', 'dom_tcm', 'dom_art']);
+    const onlyLeisureDomains = [...activeDomains].every(d => LEISURE_ONLY_DOMAINS.has(d));
+    const isCasualSoloTurn = !nsfwOpen && !isTimeSkipTurn && onlyLeisureDomains && !hasTechOrMilQuery && !/(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
+    const effNonNpcBgDomains = (isCasualSoloTurn || isPure1v1Nsfw) ? null : bgDomains;
+
     const npcList = Object.values(db.npcs).filter(n => !n.archived).map(n => {
       const aliases = allAliasLookup.get(n.name) || [n.name, n.id].filter(Boolean);
-      let sc = scoreRecord(`${n.name} ${n.heritage || ''} ${n.role} ${n.org} ${n.location} ${n.personality || ''} ${n.note || ''}`, aliases, resolvedQuery, recentContext, activeDomains, bgDomains);
+      let sc = scoreRecord(`${n.name} ${n.heritage || ''} ${n.role} ${n.org} ${n.location} ${n.personality || ''} ${n.note || ''}`, aliases, resolvedQuery, recentContext, activeDomains, isCasualSoloTurn ? null : bgDomains);
       if (coPresentNames.has(n.name)) sc += isTimeSkipTurn ? 9 : 16;
       const npcLocCore = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(n.location || '') : '';
       if (npcLocCore && npcLocCore.length >= 2 && resolvedQuery.includes(npcLocCore)) {
@@ -1340,12 +1587,12 @@
 
     const teamCivList = Object.values(db.teams_civ).map(t => ({
       item: t,
-      score: scoreRecord(`${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`, buildTeamKeyTokens(t, t.leader), resolvedQuery, recentContext, activeDomains, bgDomains)
+      score: scoreRecord(`${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`, buildTeamKeyTokens(t, t.leader), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const teamMilList = Object.values(db.teams_mil).map(t => ({
       item: t,
-      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, buildTeamKeyTokens(t, t.commander), resolvedQuery, recentContext, activeDomains, bgDomains)
+      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, buildTeamKeyTokens(t, t.commander), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const extractCanonicalLeaderNames = (raw) => String(raw || '')
@@ -1371,31 +1618,37 @@
 
     const equipCivList = Object.values(db.equips_civ).map(e => ({
       item: e,
-      score: scoreRecord(`${e.model} ${e.category} ${e.spec} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, bgDomains)
+      score: scoreRecord(`${e.model} ${e.category} ${e.spec} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const equipMilList = Object.values(db.equips_mil).map(e => ({
       item: e,
-      score: scoreRecord(`${e.model} ${e.category} ${e.loadout} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, bgDomains)
+      score: scoreRecord(`${e.model} ${e.category} ${e.loadout} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const siteList = Object.values(db.sites).map(s => {
-      let sc = scoreRecord(`${s.siteName} ${s.zoneName} ${s.detail}`, [s.id, s.siteName, s.zoneName], resolvedQuery, recentContext, activeDomains, bgDomains);
-      if (s.stage === 'wip') sc += 16;
+      const sCore = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(s.siteName || '') : '';
+      const zClean = String(s.zoneName || '').split(/[（(]/)[0].trim();
+      const siteTokens = [...new Set([s.id, s.siteName, sCore, s.zoneName, zClean].filter(x => x && x.length >= 2))];
+      let sc = scoreRecord(`${s.siteName} ${s.zoneName} ${s.detail}`, siteTokens, resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains);
+      if (s.stage === 'wip' && !isCasualSoloTurn && !isPure1v1Nsfw) sc += 14;
       if (curLocText && s.siteName && s.siteName.length >= 2 && curLocText.includes(s.siteName.slice(0, Math.min(4, s.siteName.length)))) sc += 10;
       return { item: s, score: sc };
     });
 
     const nodeList = Object.values(db.nodes || {}).map(n => {
-      let sc = scoreRecord(`${n.name} ${n.vector} ${n.threat} ${n.assets} ${n.status}`, [n.id, n.name], resolvedQuery, recentContext, activeDomains, bgDomains);
+      const nCore = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(n.name || '') : '';
+      const nClean = String(n.name || '').replace(/(?:深水枢纽|工业码头|商业中心|深水港|枢纽|外港|港口|码头|机场|市镇|小镇|镇区|城区)+$/, '').trim();
+      const nodeTokens = [...new Set([n.id, n.name, nCore, nClean.length >= 3 ? nClean : ''].filter(x => x && x.length >= 2))];
+      let sc = scoreRecord(`${n.name} ${n.vector} ${n.threat} ${n.assets} ${n.status}`, nodeTokens, resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains);
       const pr = classifyNodePriority(n, db._postOutbreakFloor >= 0).rank;
-      if (pr <= 2) sc += 14;
+      if (pr <= 2 && !isCasualSoloTurn && !isPure1v1Nsfw) sc += 10;
       return { item: n, score: sc };
     });
 
     const chronList = db.chronicle.map(c => ({
       item: c,
-      score: scoreRecord(`${c.date} ${c.place} ${c.summary}`, [c.place, c.id], resolvedQuery, recentContext, activeDomains, bgDomains)
+      score: scoreRecord(`${c.date} ${c.place} ${c.summary}`, [c.place, c.id], resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const sortDesc = arr => arr.sort((a, b) => b.score - a.score);
@@ -1475,23 +1728,28 @@
     });
     const starkAiSection = buildStarkAiPromptSection(db);
 
-    // Balanced L2 budget with 4-tier monotonic tail reserves (prevents Sites/Nodes/NPCs from starving Teams & Military Equipment!)
+    // Intent-Adaptive L2 Budget (eliminates casual/1v1-NSFW noise & maximizes Gemini Helium 95% cache savings!)
     const hasExplicitMax = typeof opts.maxChars === 'number' && opts.maxChars > 0;
-    const TOTAL_SOFT_CAP = hasExplicitMax ? opts.maxChars : 30000;
+    const TOTAL_SOFT_CAP = hasExplicitMax ? opts.maxChars : (hasFrozenL1 ? 16500 : 28000);
     const fixedOverheadChars = l1.length + actionAnchor.length + hotContinuity.length + starkAiSection.length + 300;
-    const L2_MIN = 8800;
+    const intentL2Ceiling = isCasualSoloTurn ? 4200 : (isPure1v1Nsfw ? 6200 : 11200);
+    const L2_MIN = isCasualSoloTurn ? 3200 : (isPure1v1Nsfw ? 5200 : 8400);
     const L2_BUDGET = hasExplicitMax
       ? Math.max(0, TOTAL_SOFT_CAP - fixedOverheadChars)
-      : Math.max(L2_MIN, TOTAL_SOFT_CAP - fixedOverheadChars);
+      : Math.min(intentL2Ceiling, Math.max(L2_MIN, TOTAL_SOFT_CAP - fixedOverheadChars));
     const l2Sections = [];
     let usedL2Chars = 0;
 
-    const pickWithinBudget = (scoredArr, maxItems, minScore, formatter, maxSectionChars = Infinity, reserveTailChars = 0) => {
+    const totalEntities = npcList.length + teamCivList.length + teamMilList.length + equipCivList.length + equipMilList.length + siteList.length;
+    const isSmallSave = totalEntities <= 35;
+
+    const pickWithinBudget = (scoredArr, maxItems, minScore, formatter, maxSectionChars = Infinity, reserveTailChars = 0, minBackfill = 0) => {
       const lines = [];
       let secChars = 0;
       const effectiveCap = Math.max(usedL2Chars, L2_BUDGET - reserveTailChars);
+      const guaranteedFloor = isSmallSave ? 3 : minBackfill;
       for (let i = 0; i < scoredArr.length && lines.length < maxItems; i++) {
-        if (i >= 3 && scoredArr[i].score < minScore) break;
+        if (i >= guaranteedFloor && scoredArr[i].score < minScore) break;
         const formatted = formatter(scoredArr[i].item);
         if (usedL2Chars + formatted.length > effectiveCap) continue;
         if (lines.length > 0 && secChars + formatted.length > maxSectionChars) continue;
@@ -1502,45 +1760,45 @@
       return lines;
     };
 
-    const totalEntities = npcList.length + teamCivList.length + teamMilList.length + equipCivList.length + equipMilList.length + siteList.length;
-    const minSc = totalEntities <= 35 ? 0 : 4;
-    const isLargeGathering = /(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|检阅)/.test(resolvedQuery);
-    const npcMax = isLargeGathering ? 12 : 7;
-    const npcMinSc = isLargeGathering ? minSc : (totalEntities <= 20 ? 0 : 10);
+    const minSc = isSmallSave ? 0 : (isCasualSoloTurn ? 9 : 6);
+    const nonNpcMinSc = isSmallSave ? 0 : (isPure1v1Nsfw ? 14 : (isCasualSoloTurn ? 12 : minSc));
+    const isLargeGathering = !isPure1v1Nsfw && /(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
+    const npcMax = isLargeGathering ? 12 : (isPure1v1Nsfw ? 4 : (isCasualSoloTurn ? 4 : 7));
+    const npcMinSc = isLargeGathering ? minSc : (totalEntities <= 20 ? 0 : (isCasualSoloTurn ? 12 : 10));
     const tightL2 = L2_BUDGET <= 9600;
     const npcBudget = isLargeGathering
       ? (nsfwOpen ? 7200 : 6000)
-      : (nsfwOpen ? 5800 : (tightL2 ? 3200 : 4400));
-    const RES_AFTER_NPCS   = Math.min(3800, Math.floor(L2_BUDGET * 0.44)); // Guaranteed floor for teams + eq_mil + eq_civ + chron
-    const RES_AFTER_TEAMS  = Math.min(2650, Math.floor(L2_BUDGET * 0.31)); // Guaranteed floor for eq_mil + eq_civ + chron
-    const RES_AFTER_EQ_MIL = Math.min(1500, Math.floor(L2_BUDGET * 0.18)); // Guaranteed floor for eq_civ + chron
-    const RES_AFTER_EQ_CIV = Math.min(600,  Math.floor(L2_BUDGET * 0.07)); // Guaranteed floor for chron
+      : (isPure1v1Nsfw ? 4600 : (nsfwOpen ? 5800 : (isCasualSoloTurn ? 2200 : (tightL2 ? 3200 : 4400))));
+    const RES_AFTER_NPCS   = (isCasualSoloTurn || isPure1v1Nsfw) ? Math.min(1200, Math.floor(L2_BUDGET * 0.22)) : Math.min(3600, Math.floor(L2_BUDGET * 0.42));
+    const RES_AFTER_TEAMS  = (isCasualSoloTurn || isPure1v1Nsfw) ? Math.min(700, Math.floor(L2_BUDGET * 0.14)) : Math.min(2500, Math.floor(L2_BUDGET * 0.30));
+    const RES_AFTER_EQ_MIL = (isCasualSoloTurn || isPure1v1Nsfw) ? Math.min(350, Math.floor(L2_BUDGET * 0.08)) : Math.min(1400, Math.floor(L2_BUDGET * 0.17));
+    const RES_AFTER_EQ_CIV = (isCasualSoloTurn || isPure1v1Nsfw) ? 200 : Math.min(550, Math.floor(L2_BUDGET * 0.07));
 
-    const pickedSites = pickWithinBudget(siteList, 7, minSc, fmtSite, tightL2 ? 1500 : 2000, RES_AFTER_NPCS);
+    const pickedSites = pickWithinBudget(siteList, isCasualSoloTurn || isPure1v1Nsfw ? 3 : 7, nonNpcMinSc, fmtSite, tightL2 ? 1300 : 1850, RES_AFTER_NPCS, 1);
     if (pickedSites.length) l2Sections.push(`▸ 相关落脚空间与进行中队列详档：\n${pickedSites.join('\n')}`);
 
-    const pickedNodes = pickWithinBudget(nodeList, 6, minSc, fmtNode, tightL2 ? 1050 : 1400, RES_AFTER_NPCS);
+    const pickedNodes = pickWithinBudget(nodeList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 6, nonNpcMinSc, fmtNode, tightL2 ? 950 : 1350, RES_AFTER_NPCS, 0);
     if (pickedNodes.length) l2Sections.push(`▸ 已探明周边环境与外部战略节点详档：\n${pickedNodes.join('\n')}`);
 
-    const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, RES_AFTER_NPCS);
+    const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, RES_AFTER_NPCS, isPure1v1Nsfw ? 1 : 0);
     if (pickedNpcs.length) {
       const nsfwHdr = nsfwOpen ? '；私密微距已解锁（禁刷“酸/涨/麻/烫”与生理部位“少女”二字）' : '';
       l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：未在场勿硬拉入戏；在场对白贴合[人种×性格×语态]，禁成段朗读报表或必刷小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
-    const pickedTeamMil = pickWithinBudget(teamMilList, 6, minSc, fmtTeamMil, tightL2 ? 800 : 1250, RES_AFTER_TEAMS);
-    const pickedTeamCiv = pickWithinBudget(teamCivList, 7, minSc, fmtTeamCiv, tightL2 ? 800 : 1200, RES_AFTER_TEAMS);
+    const pickedTeamMil = pickWithinBudget(teamMilList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 6, nonNpcMinSc, fmtTeamMil, tightL2 ? 800 : 1200, RES_AFTER_TEAMS, 0);
+    const pickedTeamCiv = pickWithinBudget(teamCivList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 7, nonNpcMinSc, fmtTeamCiv, tightL2 ? 800 : 1150, RES_AFTER_TEAMS, 0);
     if (pickedTeamCiv.length || pickedTeamMil.length) {
       l2Sections.push(`▸ 本轮关联民事与武装团队编制详档：\n${[...pickedTeamMil, ...pickedTeamCiv].join('\n')}`);
     }
 
-    const pickedEqMil = pickWithinBudget(equipMilList, 11, minSc, fmtEqMil, tightL2 ? 1150 : 1600, RES_AFTER_EQ_MIL);
-    const pickedEqCiv = pickWithinBudget(equipCivList, 9, minSc, fmtEqCiv, tightL2 ? 1050 : 1350, RES_AFTER_EQ_CIV);
+    const pickedEqMil = pickWithinBudget(equipMilList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 10, nonNpcMinSc, fmtEqMil, tightL2 ? 1100 : 1550, RES_AFTER_EQ_MIL, 0);
+    const pickedEqCiv = pickWithinBudget(equipCivList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 9, nonNpcMinSc, fmtEqCiv, tightL2 ? 1000 : 1300, RES_AFTER_EQ_CIV, 0);
     if (pickedEqMil.length || pickedEqCiv.length) {
       l2Sections.push(`▸ 本轮关联军用与民用设备精确型号详档：\n${[...pickedEqMil, ...pickedEqCiv].join('\n')}`);
     }
 
-    const pickedChron = pickWithinBudget(chronList, 4, 6, fmtChron, 700, 0);
+    const pickedChron = pickWithinBudget(chronList, 4, isCasualSoloTurn ? 12 : 6, fmtChron, 650, 0, 0);
     if (pickedChron.length) l2Sections.push(`▸ 关联历史编年因果：\n${pickedChron.join('\n')}`);
 
     const assembledOut = [
@@ -1752,9 +2010,26 @@
 
     const firstTailConvIdx = convIndices.length > 0 ? convIndices[0] : 0;
     const preservedSystemMsgs = tail.slice(0, firstTailConvIdx).filter(m => m && m.role === 'system');
+    const cutMeta = {
+      pinnedEnd,
+      dropConvCount,
+      keptConvMsgs: convIndices.length - dropConvCount,
+      totalTailConvMsgs: convIndices.length,
+      tailCutIdx
+    };
+    let frozenText = typeof opts.frozenL1Text === 'string' ? opts.frozenL1Text.trim() : '';
+    if (!frozenText && typeof opts.buildFrozenL1ForCut === 'function') {
+      try {
+        frozenText = String(opts.buildFrozenL1ForCut(cutMeta) || '').trim();
+      } catch (_) {
+        frozenText = '';
+      }
+    }
+    const frozenMsgs = frozenText ? [{ role: 'system', content: frozenText }] : [];
     const rebuilt = [
       ...apiChat.slice(0, pinnedEnd),
       ...preservedSystemMsgs,
+      ...frozenMsgs,
       ...tail.slice(tailCutIdx)
     ];
     apiChat.splice(0, apiChat.length, ...rebuilt);
@@ -1762,7 +2037,8 @@
       trimmed: true,
       dropped: dropConvCount,
       anchorConvOffset: dropConvCount,
-      keptConvMsgs: convIndices.length - dropConvCount
+      keptConvMsgs: convIndices.length - dropConvCount,
+      frozenL1Injected: frozenMsgs.length > 0
     };
   }
 
@@ -2022,9 +2298,10 @@
     candidates.sort((a, b) => b.sc - a.sc);
     const activeCands = candidates.filter(c => c.actHits > 0);
     const passiveCands = candidates.filter(c => !(c.actHits > 0));
+    const isCasualFreeRest = !nsfwActive && !isTurn1 && !previewSkip && activeCands.length === 0 && rawUser.length >= 6 && !/^\s*[1-6]/.test(rawUser);
     const maxActiveSlots = nsfwActive ? 3 : 5;
     const maxTotalDomainSlots = nsfwActive ? 3 : 5;
-    const maxPassiveFill = nsfwActive ? 0 : 2;
+    const maxPassiveFill = (nsfwActive || isCasualFreeRest) ? 0 : 2;
     let domainPicked = 0;
     for (let i = 0; i < activeCands.length && domainPicked < maxActiveSlots; i++) {
       routeSet.add(activeCands[i].code);
@@ -2057,6 +2334,7 @@
       resolveUserQueryWithActionCard,
       detectNsfwIntent,
       isDormantPreOutbreakContact,
+      buildFrozenL1Baseline,
       buildL1Index,
       scoreRecord,
       getRecordAgeDays,

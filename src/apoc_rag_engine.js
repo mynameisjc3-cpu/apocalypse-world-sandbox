@@ -12,6 +12,7 @@ const L4 = require('./modules/L4_delta_scanner.js');
 const L5 = require('./modules/L5_healer_auditor.js');
 const L6 = require('./modules/L6_rag_router.js');
 const L7 = require('./modules/L7_ui_views.js');
+const L8 = require('./modules/L8_runtime.js');
 
 module.exports = Object.assign(
   {},
@@ -22,8 +23,9 @@ module.exports = Object.assign(
   L5,
   L6,
   L7,
+  L8,
   {
-    MODULAR_ENGINE_VERSION: '2.4.1-Modular',
+    MODULAR_ENGINE_VERSION: '2.5.0-Modular',
     MODULES_MANIFEST: manifest
   }
 );

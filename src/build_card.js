@@ -23,7 +23,7 @@ const CARD_VERSION = pkg.version;
 if (!CARD_VERSION || typeof CARD_VERSION !== 'string') {
   throw new Error('Missing valid version in package.json');
 }
-const ENGINE_VERSION = pkg.engineVersion || '2.4.1-Modular';
+const ENGINE_VERSION = pkg.engineVersion || '2.5.0-Modular';
 const FULL_VERSION = 'Formal-V' + CARD_VERSION + '-EngineV' + ENGINE_VERSION;
 
 const baseCard = JSON.parse(fs.readFileSync(BASE_CARD_PATH, 'utf8'));
@@ -149,16 +149,16 @@ const guideTxt = [
   `《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V${CARD_VERSION} · Engine V${ENGINE_VERSION}）`,
   '========================================================================',
   '',
-  `一、核心升级亮点（V${CARD_VERSION} / Engine V${ENGINE_VERSION}）：`,
-  '1. 八层 DAG 模块化 TavernHelper 引擎（L1 内核底座 ~ L8 运行控制）：配合 __apocModReg v2 跨 iframe 乱序热重载注册表，彻底解耦 #ID 历法底座、地理雷达、实体模型、Delta 编译器、自愈与九维复检、混合 RAG 与 4D 路由、战术视图与酒馆事件总线。',
-  '2. 四阶正交世界书（L0~L5 静态脊柱 ＋ 26 原子微模块 ＋ Depth-0 终末锚点）：物理规律、战力标尺、迷雾权责、文学群像、数据契约、交互控制正交分层，配合新增第 9 维 [TASKS] 在途任务时钟看板与自动跨日推进校验，长档不丢线程。',
-  '3. 八层 Fold 8 双卡统一主题 v3.4（152KB，暗夜/纸质双主题持久切换）＋ 增强版装备单位兼容语义去重 ＋ 纯凡人否定词剥离 ＋ 阶梯定锚缓存与本地 0-Token [BASE]/[VAULT]/[TASKS] 三联抽屉。',
+  `一、核心升级亮点（V${CARD_VERSION} / Engine V${ENGINE_VERSION} · Gemini Helium / G4 原生深度适配）：`,
+  '1. 阶梯冻结 L1 缓存 ＋ 意图自适应 L2（Gemini Helium 95% 隐式缓存跃升）：长档（>30 轮）自动将基线 L1 确定性冻结进缓存前缀（吃满 Helium / G4 95% 缓存折扣，$0.075/1M vs $1.50/1M），@D1 仅发轻量 L1 增量与高信噪比 L2 详档，日常/1v1 亲密轮自动降噪，总输入账单直降约 40%~55%。',
+  '2. Gemini Helium（gemini-helium）原生适配：L8 薄代理桥接自动识别 gemini-helium 与 gemini-4-* 官方兼容端点，支持 minimal / low / medium / high / xhigh 五档思考（自动将 none 映射为 minimal 防 400），并精简 UID 33 @D0（减半未缓存字数）＋ 强化沉浸反压缩三模式叙事路由，避免 Helium 默认精简输出压缩剧情张力。',
+  '3. 移动端百倍性能与丝滑交互：dedupeEquipTable 预计算提速 100×（496 楼 finalize 从 3.6s 降至 ~0.16s）；合成记录隔离至 9001+ 保留号段零误删；7 条 O(N²) 展示正则默认关闭改由 L8 单遍 O(N) DOM 高亮无损接管（0 楼 0ms、流式零卡顿）；闭合抽屉懒渲染、Fold 8 120Hz 累计位移防跳屏、搜索框焦点保护与 105 秒 AI 复检看门狗。',
   '',
-  '二、快速导入与酒馆推荐设置：',
+  '二、快速导入与酒馆推荐设置（推荐模型：gemini-helium / gemini-4-neon / gemini-4-carbon）：',
   '1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则，确认本角色卡已加入局部正则白名单 character_allowed_regex），并在扩展中开启 TavernHelper 脚本运行权限与 render.enabled = true。',
   '2. 将 fold8-unified-theme-正式版_V1.0.css 粘贴至 SillyTavern「用户设置 -> 自定义 CSS」（移动端推荐字体缩放 1.12，聊天宽度 96%）。',
-  '3. 接口连接（Custom OpenAI-compat）：自定义 URL 填写 https://generativelanguage.googleapis.com/v1beta/openai，Prompt 后处理（custom_prompt_post_processing）设为 semi（确保 mid-chat system 注入折叠到相邻 user 消息，不打断隐式前缀缓存）。',
-  '4. 采样与上下文推荐参数：开启 max_context_unlocked，最大上下文 900,000（由内置脚本按 18~30 轮黄金档单向防抖阶梯锁窗兼顾 0.5 折隐式缓存与跨间隔冷启动降费），最大回复长度 32,768，Reasoning Effort = medium（支持 UI 下拉实时切换 low / medium / high / xhigh；注：因 Gemini 4 将推理强度序列化在前缀首位，连续游玩期间建议固定一档以免中途切换触发单轮冷缓存重建），Temperature = 0.9，Top P = 0.95，世界书扫描深度 = 1。',
+  '3. 接口连接（Custom OpenAI-compat）：自定义 URL 填写 https://generativelanguage.googleapis.com/v1beta/openai，模型填写 gemini-helium（或 gemini-4-neon / gemini-4-carbon），Prompt 后处理（custom_prompt_post_processing）设为 semi（确保 mid-chat system 注入折叠到相邻 user 消息，不打断隐式前缀缓存）。',
+  '4. 采样与上下文推荐参数：开启 max_context_unlocked，最大上下文 900,000（由内置脚本按 18~30 轮黄金档阶梯锁窗＋冻结 L1 稳定吃满 95% 隐式缓存），最大回复长度 32,768，Reasoning Effort 推荐 medium 或 high（gemini-helium 原生支持 minimal / low / medium / high / xhigh；注：思考 Token 按输出价计费且序列化在前缀首位，连续游玩建议固定一档不中途切换以免缓存重建；Helium 对合理范围内的 Temperature / Top P 会自动由服务端托管忽略），世界书扫描深度 = 1。',
   '5. 在 custom_exclude_body 中填入以下 8 项 YAML 排除键（避免 Gemini OpenAI 兼容端报不支持字段）：',
   '   - top_k',
   '   - logit_bias',

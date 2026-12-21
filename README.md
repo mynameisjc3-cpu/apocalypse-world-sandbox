@@ -1,4 +1,4 @@
-# 末日大世界 · Apocalypse World（Formal V1.3.1 · Engine V2.4.1-Modular）
+# 末日大世界 · Apocalypse World（Formal V1.4.0 · Engine V2.5.0-Modular）
 
 一张真正从零生长的 **SillyTavern 高自由度写实丧尸末日沙盒角色卡**。
 
@@ -43,9 +43,9 @@
 - 只有当你选择尖端工程科技路线，并在剧情里**真正建好服务器机房、完成通电上线**后，才会解锁专属的离线 AI 辅助面板。你可以自由给它起任何名字（如「天枢」「星期五」「雅典娜」等）并设定汇报性格，让它每轮在后台帮你做基地遥测巡检与工程量化排程——同时严守「对外零社交接口」物理保密铁律，在未获你亲口解密前对一切外部 NPC 100% 隐形禁言，绝不破壁连麦外人。
 
 ### 6. 📱 专为手机/折叠屏长文阅读与省钱长玩打磨
-- **手机输入不跳屏 + 护眼大字号主题**：配套 CSS 针对移动端（尤其是 Galaxy Z Fold 等折叠屏与 Android SillyDroid）做了全宽排版与柔和色彩分层，并专门修复了手机软键盘弹收、打字与流式生成时聊天框突然往上乱跳的痛点。
+- **手机输入不跳屏 + 单遍 O(N) 高亮 + 懒渲染抽屉**：配套 CSS 针对移动端（尤其是 Galaxy Z Fold 等折叠屏与 Android SillyDroid）做了全宽排版与柔和色彩分层；7 条 O(N²) 展示正则改由引擎单遍 O(N) DOM 高亮接管（0 楼 0ms、流式不卡顿），配合闭合抽屉懒渲染、120Hz 累计位移防跳屏与搜索框焦点保护。
 - **静默打卡不尴尬**：若开启签到/系统面板类能力，日常打卡默认为纯心念静默入库，随时随地一念完成，不必刻意找偏僻房间锁门；只有把大件物资凭空取出来放到地上时才需避开旁人视线与监控。
-- **长玩省费不卡顿**：针对 Gemini 隐式缓存做了分段锁窗优化，永久保留你的开局生存档案，并让连续 12 轮对话共享高度稳定的上下文前缀（`STEP_JUMP_MSGS = 24`）——长档游玩响应依然轻快，API 费用可省下一半以上。
+- **Gemini Helium / G4 阶梯冻结 L1 缓存省费**：长档（>30 轮）自动将基线 L1 确定性冻结进缓存前缀（吃满 95% 隐式缓存折扣，`$0.075/1M` vs `$1.50/1M`），`@D1` 仅发送轻量增量与高信噪比 L2，并针对 `gemini-helium` 的精简输出特性加入正向三模式沉浸锚点，长档既省费一半以上又不缩水文笔。
 
 ---
 
@@ -59,11 +59,12 @@
    在扩展中启用 `TavernHelper`，确保前端渲染开关 `render.enabled = true`（用于渲染第 0 层交互式开局终端），并允许本角色卡内置脚本运行（用于驱动自动世界账本、本地 `[BASE]` / `[VAULT]` 面板及防跳屏优化）。
 3. **粘贴配套阅读主题 CSS**
    打开 [`release/fold8-unified-theme-正式版_V1.0.css`](./release/fold8-unified-theme-正式版_V1.0.css)，将内容复制粘贴到 SillyTavern 的 `用户设置 (Power User) -> 自定义 CSS` 中（手机/折叠屏推荐搭配字体缩放 `1.12`、聊天宽度 `96%`）。
-4. **推荐模型与参数设置（以 Gemini 系列为例）**
-   - **最大上下文（Context Size）**：开启解锁最大上下文（`max_context_unlocked = true`），拉到 `900,000` tokens（由卡内脚本自动按 **18~30 轮**、即 `36~60` 条消息的 Golden Tier 分段控窗，每 `12` 轮 / `STEP_JUMP_MSGS = 24` 条消息滑窗一次并永久保留第 1 楼开局档案，稳定吃满缓存折扣）。
+4. **推荐模型与参数设置（以 Gemini Helium / Gemini 4 系列为例）**
+   - **推荐模型**：`gemini-helium`（高性价比主力，95% 隐式缓存折扣）或 `gemini-4-neon` / `gemini-4-carbon`。
+   - **最大上下文（Context Size）**：开启解锁最大上下文（`max_context_unlocked = true`），拉到 `900,000` tokens（由卡内脚本自动按 **18~30 轮**、即 `36~60` 条消息的 Golden Tier 分段控窗，长档自动冻结 L1 基线进入缓存前缀，每 `12` 轮 / `STEP_JUMP_MSGS = 24` 条消息滑窗一次并永久保留第 1 楼开局档案，稳定吃满 95% 缓存折扣）。
    - **单次回复长度（Max Response Tokens）**：建议 `32,768` tokens，保证长篇正文与底部状态栏完整闭合。
-   - **世界书扫描深度**：设为 **`世界书扫描深度 = 1`**（`world_info_depth = 1`），仅扫描当轮路由种子与最新消息；26 个选择性微模块统一部署于 `@Depth 1` 并配合 `strip-old-panels` `minDepth = 1` 与 `@Depth 1` 紧凑热态续接块，最大化 Gemini 4 隐式前缀缓存命中率。
-   - **思考与采样**：思考强度（Reasoning Effort）支持 `low / medium / high / xhigh`（建议 `medium`，内置桥接会自动同步 SillyTavern 下拉档位；**注意**：因 Gemini 4 将 `thinking_config` 序列化在前缀首位，连续游玩期间建议锁定一档，避免中途切换触发单轮冷缓存重建），温度 `0.9`，`Top P = 0.95`。
+   - **世界书扫描深度**：设为 **`世界书扫描深度 = 1`**（`world_info_depth = 1`），仅扫描当轮路由种子与最新消息；26 个选择性微模块统一部署于 `@Depth 1` 并配合 `strip-old-panels` `minDepth = 1` 与精简 `@Depth 0` 锚点，最大化 Gemini Helium / G4 隐式前缀缓存命中率。
+   - **思考与采样**：思考强度（Reasoning Effort）在 `gemini-helium` 上原生支持 `minimal / low / medium / high / xhigh`（推荐 `medium` 或 `high`，内置桥接会自动同步 SillyTavern 下拉档位并将 `none` 安全映射为 `minimal` 防报 400；**注意**：因推理强度序列化在前缀首位，连续游玩期间建议锁定一档，避免中途切换触发单轮冷缓存重建；`gemini-helium` 会自动托管忽略合理范围内的 `Temperature / Top P`，其他模型建议温度 `0.9`、`Top P = 0.95`）。
    - **Custom（OpenAI 兼容）端点配置（Gemini 官方兼容接口）**：
      - 接口来源选 `Custom (OpenAI-compatible)`，URL 填写：`https://generativelanguage.googleapis.com/v1beta/openai`
      - 提示词后处理：`custom_prompt_post_processing = semi`

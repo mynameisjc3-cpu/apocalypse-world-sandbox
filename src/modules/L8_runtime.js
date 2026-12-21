@@ -95,9 +95,294 @@
   }
   const reg = ensureReg();
 
+  function isGeminiCompatModel(modelName) {
+    return /^(?:models\/)?gemini-(?:[34]|helium|neon|carbon|hydrogen)/i.test(String(modelName || '').trim());
+  }
+
+  function mapStEffortToGemini4(rawEffort, modelName = '') {
+    const e = String(rawEffort || '').trim().toLowerCase();
+    const isHeliumOrG4 = /(?:helium|neon|carbon|hydrogen|gemini-4)/i.test(String(modelName || ''));
+    if (e === 'min' || e === 'minimal') return 'minimal';
+    if (e === 'none' || e === 'off' || e === 'disabled') return isHeliumOrG4 ? 'minimal' : 'none';
+    if (e === 'low') return 'low';
+    if (e === 'high') return 'high';
+    if (e === 'max' || e === 'xhigh') return 'xhigh';
+    return 'medium'; // 'medium' or 'auto' or empty -> sweet-spot 'medium'
+  }
+
+  // Deterministic stepped cut calculator mirroring L6 applySteppedCacheWindowToApiChat (STEP_BASE_MSGS=36, STEP_JUMP_MSGS=24)
+  function computeSteppedCutChatIdx(chatArr, ratchetDropConv = 0, baseKeep = 36, stepJump = 24) {
+    if (!Array.isArray(chatArr) || chatArr.length <= baseKeep + stepJump + 3) return 0;
+    const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
+    let pinnedChatEnd = 1;
+    for (let i = 0; i < Math.min(chatArr.length, 6); i++) {
+      const m = chatArr[i];
+      if (m && m.is_user && DOSSIER_ANCHOR_RE.test(String(m.mes || ''))) {
+        pinnedChatEnd = i + 1;
+        break;
+      }
+    }
+    if (pinnedChatEnd === 1 && chatArr.length >= 2 && !chatArr[0]?.is_user && chatArr[1]?.is_user) {
+      pinnedChatEnd = 2;
+    }
+    const convChatIndices = [];
+    for (let i = pinnedChatEnd; i < chatArr.length; i++) {
+      const m = chatArr[i];
+      if (m && !m.is_system) convChatIndices.push(i);
+    }
+    let dropConvCount = 0;
+    if (convChatIndices.length > baseKeep + stepJump) {
+      const excess = convChatIndices.length - baseKeep;
+      const steps = Math.floor((excess - 1) / stepJump);
+      dropConvCount = steps * stepJump;
+    }
+    if (ratchetDropConv > dropConvCount && ratchetDropConv < convChatIndices.length - 20) {
+      dropConvCount = ratchetDropConv;
+    }
+    if (dropConvCount <= 0 || dropConvCount >= convChatIndices.length) return 0;
+    if (chatArr[pinnedChatEnd - 1]?.is_user && chatArr[convChatIndices[dropConvCount]]?.is_user && dropConvCount + 1 < convChatIndices.length) {
+      dropConvCount += 1;
+    }
+    return convChatIndices[dropConvCount] || 0;
+  }
+
+  // Single-pass O(N) DOM TextNode Highlighter (replaces 7 O(N^2) markdownOnly regexes -> <2ms on 40KB, 0ms on Floor 0!)
+  const HL_UNWRAP_CODE_RE = /^(?:P-0[αβ]?(?:病毒|毒株)?(?:\s*(?:→|->|~|\/|、|与|和)\s*P-0[αβ]?(?:病毒|毒株)?)*|D[-−+]\d{1,4}(?:\s*(?:~|—|-|–|\/|→)\s*D[-−+]\d{1,4})*|(?:[EDCBAS]|SS|SSS|UR)[+-]?(?=\s*级?$))$/;
+  const HL_INLINE_RE = /((?:「(?:[^「」\n]|「[^「」\n]{1,120}」){1,800}」))|((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命)\s*)D[-−+]\d{1,4}\b(?!\s*[片粒滴毫克μgIU层栋室座区号型]))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君级?(?:巨兽)?))/g;
+  const HL_INNER_RE = /((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命)\s*)D[-−+]\d{1,4}\b(?!\s*[片粒滴毫克μgIU层栋室座区号型]))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君级?(?:巨兽)?))/g;
+  const HL_SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'A', 'SUMMARY', 'TEXTAREA', 'INPUT', 'BUTTON', 'SVG']);
+  const HL_SKIP_CLASS_RE = /\b(?:hl-dlg|hl-money|hl-time|hl-term|hl-bio|(?:custom-)?apoc-(?:cot|delta|act|task-root|base-overview-root|vault-root|trunc-warn))\b/;
+
+  function appendHighlightedTextTokens(parentFrag, text, docRef, innerOnly) {
+    const rx = innerOnly ? HL_INNER_RE : HL_INLINE_RE;
+    rx.lastIndex = 0;
+    let last = 0;
+    let m;
+    let hitCount = 0;
+    while ((m = rx.exec(text)) !== null) {
+      if (m.index > last) {
+        parentFrag.appendChild(docRef.createTextNode(text.slice(last, m.index)));
+      }
+      hitCount++;
+      const span = docRef.createElement('span');
+      if (!innerOnly && m[1]) {
+        span.className = 'hl-dlg';
+        const innerFrag = docRef.createDocumentFragment ? docRef.createDocumentFragment() : span;
+        const innerHits = appendHighlightedTextTokens(innerFrag, m[1], docRef, true);
+        if (innerHits > 0) {
+          if (innerFrag !== span) span.appendChild(innerFrag);
+        } else {
+          span.textContent = m[1];
+        }
+      } else {
+        const cls = innerOnly
+          ? (m[1] ? 'hl-money' : m[2] ? 'hl-time' : m[3] ? 'hl-term' : 'hl-bio')
+          : (m[2] ? 'hl-money' : m[3] ? 'hl-time' : m[4] ? 'hl-term' : 'hl-bio');
+        span.className = cls;
+        span.textContent = m[0];
+      }
+      parentFrag.appendChild(span);
+      last = m.index + m[0].length;
+    }
+    if (hitCount > 0 && last < text.length) {
+      parentFrag.appendChild(docRef.createTextNode(text.slice(last)));
+    }
+    return hitCount;
+  }
+
+  function highlightApocStoryDom(rootEl, docRef) {
+    if (!rootEl || !docRef || typeof docRef.createElement !== 'function') return 0;
+    const rawLen = (rootEl.textContent || '').length;
+    const childCnt = rootEl.childElementCount || (rootEl.children ? rootEl.children.length : 0);
+    const sig = `${rawLen}:${childCnt}`;
+    if (rootEl._apocHlSig === sig) return 0;
+
+    let changes = 0;
+    // Step A: Unwrap single-token backticked P-0 / D±N / tier-only inline <code> (skipping <pre> blocks)
+    if (typeof rootEl.querySelectorAll === 'function') {
+      const codes = Array.from(rootEl.querySelectorAll('code') || []);
+      for (const codeEl of codes) {
+        if (!codeEl || !codeEl.parentNode) continue;
+        if (typeof codeEl.closest === 'function' && codeEl.closest('pre, .apoc-cot, .apoc-delta, .apoc-act, .apoc-vault-root, .apoc-base-overview-root, .apoc-task-root')) continue;
+        if (codeEl.parentNode.tagName === 'PRE') continue;
+        const txt = String(codeEl.textContent || '');
+        const nextTxt = codeEl.nextSibling && codeEl.nextSibling.nodeType === 3 ? String(codeEl.nextSibling.nodeValue || '') : '';
+        const isTierWithSuffix = /^(?:[EDCBAS]|SS|SSS|UR)[+-]?$/.test(txt) && /^\s*级/.test(nextTxt);
+        const isUnwrapTarget = isTierWithSuffix || (HL_UNWRAP_CODE_RE.test(txt) && !/^(?:[EDCBAS]|SS|SSS|UR)[+-]?$/.test(txt));
+        if (isUnwrapTarget) {
+          codeEl.parentNode.replaceChild(docRef.createTextNode(txt), codeEl);
+          changes++;
+        }
+      }
+      if (changes > 0 && typeof rootEl.normalize === 'function') {
+        try { rootEl.normalize(); } catch (_) {}
+      }
+
+      // Step B: Render raw **bold** inside apoc-undercurrent / apoc-sys / apoc-bar div blocks
+      const divs = Array.from(rootEl.querySelectorAll('.apoc-undercurrent, .custom-apoc-undercurrent, .apoc-sys, .custom-apoc-sys, .apoc-bar, .custom-apoc-bar') || []);
+      for (const dv of divs) {
+        const divTexts = [];
+        const collectDivText = (node) => {
+          if (!node || !node.childNodes) return;
+          for (let i = 0; i < node.childNodes.length; i++) {
+            const ch = node.childNodes[i];
+            if (ch.nodeType === 3) {
+              if (String(ch.nodeValue || '').includes('**')) divTexts.push(ch);
+            } else if (ch.nodeType === 1 && !HL_SKIP_TAGS.has(String(ch.tagName || '').toUpperCase())) {
+              collectDivText(ch);
+            }
+          }
+        };
+        collectDivText(dv);
+        for (const tn of divTexts) {
+          const val = String(tn.nodeValue || '');
+          const boldRe = /\*\*([^*\n]+?)\*\*/g;
+          let last = 0, bm, matched = false;
+          const frag = typeof docRef.createDocumentFragment === 'function' ? docRef.createDocumentFragment() : null;
+          if (!frag) continue;
+          while ((bm = boldRe.exec(val)) !== null) {
+            matched = true;
+            if (bm.index > last) frag.appendChild(docRef.createTextNode(val.slice(last, bm.index)));
+            const strong = docRef.createElement('strong');
+            strong.textContent = bm[1];
+            frag.appendChild(strong);
+            last = bm.index + bm[0].length;
+          }
+          if (matched && tn.parentNode) {
+            if (last < val.length) frag.appendChild(docRef.createTextNode(val.slice(last)));
+            tn.parentNode.replaceChild(frag, tn);
+            changes++;
+          }
+        }
+      }
+    }
+
+    // Step C: Linear O(N) TextNode traversal highlighting dialogue (including across inline <code>/<em> splits!), money, D±N/dates, 【】/『』, and P-0/infected terms
+    const BLOCK_TAGS = new Set(['P', 'LI', 'DIV', 'BLOCKQUOTE', 'DD', 'TD', 'TH']);
+    const highlightBlockInline = (blockEl) => {
+      const nodes = [];
+      const collect = (node) => {
+        if (!node || !node.childNodes) return;
+        for (let i = 0; i < node.childNodes.length; i++) {
+          const ch = node.childNodes[i];
+          if (ch.nodeType === 3) {
+            if (String(ch.nodeValue || '').length >= 1) nodes.push(ch);
+          } else if (ch.nodeType === 1) {
+            const tag = String(ch.tagName || '').toUpperCase();
+            if (HL_SKIP_TAGS.has(tag)) continue;
+            const cls = typeof ch.className === 'string' ? ch.className : '';
+            if (cls && HL_SKIP_CLASS_RE.test(cls)) continue;
+            if (BLOCK_TAGS.has(tag)) {
+              highlightBlockInline(ch);
+            } else {
+              collect(ch);
+            }
+          }
+        }
+      };
+      collect(blockEl);
+      if (!nodes.length) return;
+
+      // Fast check: do any unmatched 「...」 span across multiple text nodes (e.g. split by inline <code>)?
+      let totalOpen = 0, totalClose = 0, hasSplitQuote = false;
+      let runningDepth = 0;
+      for (const tn of nodes) {
+        const s = String(tn.nodeValue || '');
+        for (let i = 0; i < s.length; i++) {
+          const c = s[i];
+          if (c === '「') { totalOpen++; runningDepth++; }
+          else if (c === '」' && runningDepth > 0) { totalClose++; runningDepth--; }
+        }
+        if (runningDepth > 0) hasSplitQuote = true;
+      }
+      const useCrossNodeDlg = hasSplitQuote && totalOpen > 0 && totalOpen === totalClose;
+
+      if (!useCrossNodeDlg) {
+        for (const tn of nodes) {
+          if (!tn.parentNode) continue;
+          const val = String(tn.nodeValue || '');
+          if (val.length < 2) continue;
+          const frag = typeof docRef.createDocumentFragment === 'function' ? docRef.createDocumentFragment() : null;
+          if (!frag) continue;
+          const hits = appendHighlightedTextTokens(frag, val, docRef, false);
+          if (hits > 0) {
+            tn.parentNode.replaceChild(frag, tn);
+            changes += hits;
+          }
+        }
+        return;
+      }
+
+      // Cross-node O(N) state machine for dialogues containing inline <code>/<em>/<b> elements
+      let dlgDepth = 0;
+      for (const tn of nodes) {
+        if (!tn.parentNode) continue;
+        const val = String(tn.nodeValue || '');
+        if (!val) continue;
+        const frag = typeof docRef.createDocumentFragment === 'function' ? docRef.createDocumentFragment() : null;
+        if (!frag) continue;
+        let segStart = 0;
+        let mutated = false;
+        const flushSegment = (segText, inDlg) => {
+          if (!segText) return;
+          if (inDlg) {
+            mutated = true;
+            const span = docRef.createElement('span');
+            span.className = 'hl-dlg';
+            const innerFrag = docRef.createDocumentFragment ? docRef.createDocumentFragment() : span;
+            const ih = appendHighlightedTextTokens(innerFrag, segText, docRef, true);
+            if (ih > 0) {
+              if (innerFrag !== span) span.appendChild(innerFrag);
+            } else {
+              span.textContent = segText;
+            }
+            frag.appendChild(span);
+          } else {
+            const h = appendHighlightedTextTokens(frag, segText, docRef, true);
+            if (h > 0) mutated = true;
+            else frag.appendChild(docRef.createTextNode(segText));
+          }
+        };
+        for (let i = 0; i < val.length; i++) {
+          const ch = val[i];
+          if (ch === '「') {
+            if (dlgDepth === 0 && i > segStart) {
+              flushSegment(val.slice(segStart, i), false);
+              segStart = i;
+            }
+            dlgDepth++;
+          } else if (ch === '」' && dlgDepth > 0) {
+            dlgDepth--;
+            if (dlgDepth === 0) {
+              flushSegment(val.slice(segStart, i + 1), true);
+              segStart = i + 1;
+            }
+          }
+        }
+        if (segStart < val.length) {
+          flushSegment(val.slice(segStart), dlgDepth > 0);
+        }
+        if (mutated) {
+          tn.parentNode.replaceChild(frag, tn);
+          changes++;
+        }
+      }
+    };
+    highlightBlockInline(rootEl);
+
+    rootEl._apocHlSig = `${(rootEl.textContent || '').length}:${rootEl.childElementCount || (rootEl.children ? rootEl.children.length : 0)}`;
+    return changes;
+  }
+
   function factory(deps, hostRoot) {
     if (!hostRoot || !hostRoot.SillyTavern || !hostRoot.document) {
-      return { headless: true };
+      return {
+        headless: true,
+        isGeminiCompatModel,
+        mapStEffortToGemini4,
+        computeSteppedCutChatIdx,
+        highlightApocStoryDom
+      };
     }
     const {
       RUNTIME_KEY,
@@ -129,6 +414,7 @@
       replayDeferredPostFinalizeOps,
       parseActionCardSelection,
       extractPureProseFromAiFloor,
+      buildFrozenL1Baseline,
       retrieveAndAssemblePrompt,
       resetSteppedWindowRatchet,
       applySteppedCacheWindowToApiChat,
@@ -162,9 +448,16 @@
   let activeDb = createEmptyDb();
   let lastRawCheckpoint = null;
   let lastScannedCount = 0;
+  let prevRawCheckpoint = null;
+  let prevScannedCount = 0;
+  let prevIncrementalPrefixFp = '';
+  let cachedFrozenBaseline = { key: '', cutFloor: -1, db: null, text: '' };
   let lastAiFingerprint = '';
   let lastIncrementalPrefixFp = '';
   let lastChatId = '';
+  let lastChatChangedAt = 0;
+  let lastChatChangedId = '';
+  let recentlyAbortedAuditAt = 0;
   let activeTab = 'npcs';
   let searchFilter = '';
   let showFullBaseHardware = true;
@@ -254,6 +547,7 @@
       periodicAuditTimer = null;
     }
     if (!isAuditorInFlight) return;
+    recentlyAbortedAuditAt = Date.now();
     const th = getTavernHelperApi();
     if (activeAuditGenId && th && typeof th.stopGenerationById === 'function') {
       try { th.stopGenerationById(activeAuditGenId); } catch (_) {}
@@ -271,7 +565,7 @@
   }
   let followBottomExpireTimer = null;
   let streamFollowRaf = null;
-  let lastTouchY = null;
+  let touchStartY = null;
 
   let trackedClientW = 0;
   let trackedClientH = 0;
@@ -401,9 +695,12 @@
     let aiCount = 0;
     let lastAiIdx = -1;
     let prevAiIdx = -1;
+    let rollingHash = 0;
     for (let i = bound - 1; i >= 0; i--) {
       if (chat[i] && !chat[i].is_user) {
         aiCount++;
+        const len = String(chat[i].mes || '').length;
+        rollingHash = ((rollingHash * 31) ^ (len + i * 17)) | 0;
         if (lastAiIdx < 0) lastAiIdx = i;
         else if (prevAiIdx < 0) prevAiIdx = i;
       }
@@ -415,7 +712,7 @@
     const userDossierFp = (u1 || u2)
       ? `::u1[${computeAuditMsgFp(u1)}]:u2[${computeAuditMsgFp(u2)}]`
       : '';
-    return `${aiCount}:${lastAiIdx}:${lastMes.length}:${lastMes.slice(-48)}:${prevAiIdx}:${prevMes.length}${userDossierFp}`;
+    return `${aiCount}:${rollingHash}:${lastAiIdx}:${lastMes.length}:${lastMes.slice(-48)}:${prevAiIdx}:${prevMes.length}${userDossierFp}`;
   }
 
   function isAuditPatchEntryValidForChat(entry, fk, chatArr) {
@@ -502,10 +799,27 @@
         effectiveScanLen > lastScannedCount &&
         `${curChatId}::${computeAiOnlyFingerprint(chat, lastScannedCount)}::p[${computePatchesFp(activePatchesObj, chat.slice(0, lastScannedCount))}]` === lastIncrementalPrefixFp;
 
+      const canRollbackFastPath =
+        !forceRebuild &&
+        !prunedStalePatches &&
+        !metaVerMismatch &&
+        isRollbackGen &&
+        prevRawCheckpoint &&
+        curChatId === lastChatId &&
+        effectiveScanLen === prevScannedCount &&
+        `${curChatId}::${computeAiOnlyFingerprint(chat, effectiveScanLen)}::p[${computePatchesFp(activePatchesObj, chat.slice(0, effectiveScanLen))}]` === prevIncrementalPrefixFp;
+
       const maxValidFloor = effectiveScanLen - 1;
 
       let scannedPatchFloor = 0;
-      if (canIncremental) {
+      if (canRollbackFastPath) {
+        const rbClone = cloneDbDeep(prevRawCheckpoint);
+        scannedPatchFloor = rbClone._lastScannedPatchIdx ?? rbClone.lastFloor ?? 0;
+        activeDb = finalizeDbAfterScan(rbClone);
+      } else if (canIncremental) {
+        prevRawCheckpoint = cloneDbDeep(lastRawCheckpoint);
+        prevScannedCount = lastScannedCount;
+        prevIncrementalPrefixFp = lastIncrementalPrefixFp;
         scanRawDbRange(lastRawCheckpoint, chat.slice(0, effectiveScanLen), lastScannedCount, activePatchesObj);
         scannedPatchFloor = lastRawCheckpoint._lastScannedPatchIdx ?? lastRawCheckpoint.lastFloor ?? 0;
         activeDb = finalizeDbAfterScan(cloneDbDeep(lastRawCheckpoint));
@@ -513,6 +827,11 @@
         const freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0, activePatchesObj);
         scannedPatchFloor = freshRaw._lastScannedPatchIdx ?? freshRaw.lastFloor ?? 0;
         if (!isRollbackGen) {
+          if (lastRawCheckpoint && curChatId === lastChatId && effectiveScanLen > lastScannedCount) {
+            prevRawCheckpoint = cloneDbDeep(lastRawCheckpoint);
+            prevScannedCount = lastScannedCount;
+            prevIncrementalPrefixFp = lastIncrementalPrefixFp;
+          }
           lastRawCheckpoint = freshRaw;
           activeDb = finalizeDbAfterScan(cloneDbDeep(freshRaw));
         } else {
@@ -599,7 +918,8 @@
 
     latestSiteMacroSnapshot = extractLiveSituationSnapshot(latestAi) || extractLiveSituationSnapshot(latestCompletedAi);
     const trailingAiIsTruncatedReply = latestAiIdx > latestUserIdx && isIncompleteTruncatedAiFloor(latestAi);
-    const actionRefAi = (trailingAiIsTruncatedReply && !draftVal && latestCompletedAi) ? latestCompletedAi : latestAi;
+    const anyLatestAiTruncated = Boolean(latestAi && isIncompleteTruncatedAiFloor(latestAi));
+    const actionRefAi = (anyLatestAiTruncated && latestCompletedAi) ? latestCompletedAi : latestAi;
     const recentSlice = chat.slice(-4).map(m => {
       const rawM = m?.mes || '';
       if (m?.is_user) return rawM.slice(-1200);
@@ -629,12 +949,37 @@
       parsedAction
     });
 
+    // Step-Aligned Frozen L1 Cache: for long saves (>30 rounds), deterministically freeze the baseline DB at the exact stepped window cut floor!
+    let frozenBaselineDb = null;
+    let frozenBaselineCutFloor = -1;
+    if (typeof buildFrozenL1Baseline === 'function' && chat.length > 62) {
+      const curRatchet = typeof deps.getSteppedWindowRatchet === 'function' ? deps.getSteppedWindowRatchet() : null;
+      const cutChatIdx = computeSteppedCutChatIdx(chat, curRatchet ? (curRatchet.dropConvCount || 0) : 0);
+      if (cutChatIdx > 2 && cutChatIdx < effectiveScanLen) {
+        const cutSlice = chat.slice(0, cutChatIdx);
+        const cutFp = `${curChatId}::cut[${cutChatIdx}]::${computeAiOnlyFingerprint(cutSlice)}::p[${computePatchesFp(activePatchesObj, cutSlice)}]`;
+        if (cachedFrozenBaseline.key !== cutFp) {
+          const baseRaw = scanRawDbRange(createEmptyDb(), cutSlice, 0, activePatchesObj);
+          const baseFinal = finalizeDbAfterScan(baseRaw);
+          replayDeferredPostFinalizeOps(baseFinal);
+          const baseText = buildFrozenL1Baseline(baseFinal, { cutFloor: cutChatIdx - 1 });
+          cachedFrozenBaseline = { key: cutFp, cutFloor: cutChatIdx - 1, db: baseFinal, text: baseText };
+        }
+        if (cachedFrozenBaseline.db && cachedFrozenBaseline.text) {
+          frozenBaselineDb = cachedFrozenBaseline.db;
+          frozenBaselineCutFloor = cachedFrozenBaseline.cutFloor;
+        }
+      }
+    }
+
     const assembled = retrieveAndAssemblePrompt(activeDb, {
       userQuery: effectiveUserQuery,
       prevAiMes: actionRefAi,
       recentContext: recentSlice,
       recentAiMsgs,
-      parsedAction
+      parsedAction,
+      frozenBaselineDb,
+      frozenBaselineCutFloor
     });
 
     try {
@@ -697,6 +1042,14 @@
         targetMsg.mes = rb.prevMes;
         const sw = targetMsg.swipes;
         if (Array.isArray(sw) && typeof sw[curSid] === 'string') sw[curSid] = rb.prevMes;
+        if (!/<div\b[^>]*apoc-sys/i.test(rb.prevMes)) {
+          const mesDom = doc.querySelector && doc.querySelector(`#chat .mes[mesid="${rb.floor}"] .mes_text`);
+          if (mesDom && typeof mesDom.querySelectorAll === 'function') {
+            Array.from(mesDom.querySelectorAll('.apoc-sys, .custom-apoc-sys') || []).forEach(n => {
+              if (n && typeof n.remove === 'function') n.remove();
+            });
+          }
+        }
         if (typeof ctx.saveChat === 'function') {
           try { await ctx.saveChat(); } catch (_) {}
         }
@@ -790,18 +1143,34 @@
     }
     renderFrontendUi(true);
 
+    let auditWatchdogTimer = null;
     try {
-      const rawResp = await th.generateRaw({
-        generation_id: genId,
-        ordered_prompts: orderedPrompts,
-        max_chat_history: 0,
-        should_stream: false,
-        should_silence: true
+      const AUDIT_TIMEOUT_MS = 105000;
+      const watchdogPromise = new Promise((_, reject) => {
+        auditWatchdogTimer = setHostTimeout(() => {
+          if (activeAuditGenId === genId && th && typeof th.stopGenerationById === 'function') {
+            try { th.stopGenerationById(genId); } catch (_) {}
+          }
+          reject(new Error('audit_watchdog_timeout'));
+        }, AUDIT_TIMEOUT_MS);
       });
+      const rawResp = await Promise.race([
+        th.generateRaw({
+          generation_id: genId,
+          ordered_prompts: orderedPrompts,
+          max_chat_history: 0,
+          should_stream: false,
+          should_silence: true
+        }),
+        watchdogPromise
+      ]);
+      clearHostTimeout(auditWatchdogTimer);
+      auditWatchdogTimer = null;
 
       if (disposed || !isAuditorInFlight || activeAuditGenId !== genId || isGenerating) return;
       const liveCtx = getStContext();
       if (liveCtx.chatId !== ctx.chatId || !liveCtx.chat?.[targetFloor]) return;
+      if (String(liveCtx.chat[targetFloor].mes || '') !== latestMes) return;
 
       lastAuditedTurnKey = turnKey;
       const parsed = parseAuditorJsonResponse(rawResp);
@@ -821,11 +1190,11 @@
 
       const completedRoundsNow = countCompletedAiRounds(liveCtx.chat);
       const isDeepMode = mode === 'deep';
-      if (liveCtx.chatMetadata && !isDeepMode) {
-        liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
-      }
 
       if (!hasOps && !needsBanner) {
+        if (liveCtx.chatMetadata && !isDeepMode) {
+          liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+        }
         auditUiState = {
           state: 'ok',
           badge: isDeepMode ? '✓ 全库深度核算 · 零误差' : `✓ ${AUDIT_INTERVAL_ROUNDS}轮核算 · 零误差`,
@@ -852,6 +1221,22 @@
       const origMes = liveCtx.chat[targetFloor].mes;
       const origSwipeId = liveCtx.chat[targetFloor].swipe_id ?? 0;
 
+      // Capture entity name guards BEFORE applyVerifiedAuditOps removes/merges them!
+      const preGuardNamesById = new Map();
+      if (hasOps) {
+        for (const opObj of parsed.ops) {
+          for (const idv of [opObj?.id, opObj?.keep_id, opObj?.drop_id].filter(Boolean)) {
+            if (!preGuardNamesById.has(idv)) {
+              const hit = findRecordAcrossTablesById(activeDb, idv);
+              if (hit && hit.key && activeDb[hit.table]?.[hit.key]) {
+                const rec = activeDb[hit.table][hit.key];
+                preGuardNamesById.set(idv, rec.model || rec.name || (rec.siteName && rec.zoneName ? `${rec.siteName}::${rec.zoneName}` : hit.key));
+              }
+            }
+          }
+        }
+      }
+
       let appliedCount = 0;
       let appliedLogs = [];
       if (hasOps) {
@@ -860,10 +1245,15 @@
         appliedLogs = res.logs;
         if (appliedCount > 0 && Array.isArray(res.appliedOps) && res.appliedOps.length) {
           const taggedOps = res.appliedOps.map(opObj => {
-            if (!lastRawCheckpoint || !opObj || opObj.phase === 'post_finalize') return opObj;
-            const ids = [opObj.id, opObj.keep_id, opObj.drop_id].filter(Boolean);
+            if (!opObj) return opObj;
+            let nextOp = opObj;
+            if (opObj.id && !opObj.match_name && preGuardNamesById.has(opObj.id)) {
+              nextOp = { ...nextOp, match_name: preGuardNamesById.get(opObj.id) };
+            }
+            if (!lastRawCheckpoint || nextOp.phase === 'post_finalize') return nextOp;
+            const ids = [nextOp.id, nextOp.keep_id, nextOp.drop_id].filter(Boolean);
             const missingInRaw = ids.length > 0 && ids.some(idv => !findRecordAcrossTablesById(lastRawCheckpoint, idv));
-            return missingInRaw ? { ...opObj, phase: 'post_finalize' } : opObj;
+            return missingInRaw ? { ...nextOp, phase: 'post_finalize' } : nextOp;
           });
           const curEntry = liveCtx.chatMetadata.apoc_audit_patches[fkStr];
           const prevFloorOps = Array.isArray(curEntry) ? curEntry : (Array.isArray(curEntry?.ops) ? curEntry.ops : []);
@@ -919,6 +1309,9 @@
       }
 
       if (appliedCount > 0 || bannerInjected) {
+        if (liveCtx.chatMetadata && !isDeepMode) {
+          liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+        }
         liveCtx.chatMetadata.apoc_audit_rollback = {
           isFloorSlice: true,
           floor: targetFloor,
@@ -946,9 +1339,9 @@
         syncDatabaseAndPrompt(true);
       } else {
         auditUiState = {
-          state: 'ok',
-          badge: '✓ 已复检 · 零误差',
-          summary: parsed.summary || '账本核对无误',
+          state: 'warn',
+          badge: '! 复检建议未落地',
+          summary: 'AI 提出的修正未通过本地 #ID 校验（已安全跳过，未改动账本）',
           canUndo: Boolean(liveCtx.chatMetadata?.apoc_audit_rollback)
         };
         liveCtx.chatMetadata.apoc_last_audit_ui = auditUiState;
@@ -956,15 +1349,20 @@
       }
     } catch (err) {
       if (!disposed && activeAuditGenId === genId) {
+        const isTimeout = err && err.message === 'audit_watchdog_timeout';
         console.warn('[ApocAudit] background audit skipped/aborted:', err?.message || err);
         auditUiState = {
-          state: 'idle',
-          badge: '✓ 本地 #ID 硬检生效',
-          summary: '本轮已由本地 #ID 守门员完成确定性校验',
+          state: isTimeout ? 'warn' : 'idle',
+          badge: isTimeout ? '! 复检超时已释放' : '✓ 本地 #ID 硬检生效',
+          summary: isTimeout ? '后台 AI 复检超过 105 秒已自动释放锁，正常游玩不受影响' : '本轮已由本地 #ID 守门员完成确定性校验',
           canUndo: Boolean(getStContext()?.chatMetadata?.apoc_audit_rollback)
         };
       }
     } finally {
+      if (auditWatchdogTimer) {
+        clearHostTimeout(auditWatchdogTimer);
+        auditWatchdogTimer = null;
+      }
       if (activeAuditGenId === genId) {
         isAuditorInFlight = false;
         activeAuditGenId = '';
@@ -1444,6 +1842,9 @@
       if (i >= allAiMes.length - 2) {
         normalizePanelOrder(el);
       }
+      if (i >= allAiMes.length - 4) {
+        highlightApocStoryDom(el, doc);
+      }
     });
 
     if (!isDbEmpty(activeDb)) {
@@ -1475,9 +1876,21 @@
         truncWarn.remove();
       }
 
-      const nextTaskHtml = buildTaskBoardHtml(activeDb);
+      const bindLazyDrawerToggle = (drawerEl) => {
+        if (!drawerEl || drawerEl._apocLazyToggleBound || typeof drawerEl.addEventListener !== 'function') return;
+        drawerEl._apocLazyToggleBound = true;
+        drawerEl.addEventListener('toggle', () => {
+          if (!disposed && drawerEl.open && drawerEl.dataset && drawerEl.dataset.apocLazy === '1') {
+            renderFrontendUi(true);
+          }
+        });
+      };
+
+      const unifiedTasks = typeof deps.collectUnifiedTasks === 'function' ? deps.collectUnifiedTasks(activeDb) : null;
+      const activeTaskCnt = unifiedTasks ? (unifiedTasks.active || []).length : 0;
+      const completedTaskCnt = unifiedTasks ? (unifiedTasks.completed || []).length : 0;
       let taskDrawer = latestEl.querySelector('.apoc-task-root');
-      if (nextTaskHtml) {
+      if (activeTaskCnt > 0 || completedTaskCnt > 0) {
         const wasTaskOpen = taskDrawer ? taskDrawer.open : false;
         if (!taskDrawer) {
           taskDrawer = doc.createElement('details');
@@ -1485,11 +1898,23 @@
           if (anchor && anchor.parentElement === latestEl) latestEl.insertBefore(taskDrawer, anchor);
           else latestEl.appendChild(taskDrawer);
         }
+        bindLazyDrawerToggle(taskDrawer);
         taskDrawer.open = wasTaskOpen;
-        if (taskDrawer._apocLastHtml !== nextTaskHtml) {
-          taskDrawer.innerHTML = nextTaskHtml;
-          taskDrawer._apocLastHtml = nextTaskHtml;
-          bindTaskDrawerControls(taskDrawer);
+        if (wasTaskOpen) {
+          const nextTaskHtml = buildTaskBoardHtml(activeDb);
+          if (taskDrawer._apocLastHtml !== nextTaskHtml) {
+            taskDrawer.innerHTML = nextTaskHtml;
+            taskDrawer._apocLastHtml = nextTaskHtml;
+            if (taskDrawer.dataset) taskDrawer.dataset.apocLazy = '0';
+            bindTaskDrawerControls(taskDrawer);
+          }
+        } else {
+          const lazyTaskHtml = `<summary>全局任务与在途工程追踪 [TASK] · ${activeTaskCnt} 项在途${completedTaskCnt ? ` / ${completedTaskCnt} 项已结` : ''}</summary>`;
+          if (taskDrawer._apocLastHtml !== lazyTaskHtml) {
+            taskDrawer.innerHTML = lazyTaskHtml;
+            taskDrawer._apocLastHtml = lazyTaskHtml;
+            if (taskDrawer.dataset) taskDrawer.dataset.apocLazy = '1';
+          }
         }
       } else if (taskDrawer) {
         taskDrawer.remove();
@@ -1503,12 +1928,27 @@
         if (anchor && anchor.parentElement === latestEl) latestEl.insertBefore(baseDrawer, anchor);
         else latestEl.appendChild(baseDrawer);
       }
+      bindLazyDrawerToggle(baseDrawer);
       baseDrawer.open = wasBaseOpen;
-      const nextBaseHtml = buildBaseOverviewHtml(activeDb);
-      if (baseDrawer._apocLastHtml !== nextBaseHtml) {
-        baseDrawer.innerHTML = nextBaseHtml;
-        baseDrawer._apocLastHtml = nextBaseHtml;
-        bindBaseDrawerControls(baseDrawer);
+      if (wasBaseOpen) {
+        const nextBaseHtml = buildBaseOverviewHtml(activeDb);
+        if (baseDrawer._apocLastHtml !== nextBaseHtml) {
+          baseDrawer.innerHTML = nextBaseHtml;
+          baseDrawer._apocLastHtml = nextBaseHtml;
+          if (baseDrawer.dataset) baseDrawer.dataset.apocLazy = '0';
+          bindBaseDrawerControls(baseDrawer);
+        }
+      } else {
+        const sitesArr = Object.values(activeDb.sites || {});
+        const bCnt = sitesArr.filter(s => s && s.stage === 'built').length;
+        const wCnt = sitesArr.filter(s => s && s.stage === 'wip').length;
+        const nCnt = Object.keys(activeDb.nodes || {}).length;
+        const lazyBaseHtml = `<summary>全局态势与周边棋盘 [BASE] · ${bCnt}实景 / ${wCnt}在建 / ${nCnt}节点 · ${auditUiState.badge || ''}</summary>`;
+        if (baseDrawer._apocLastHtml !== lazyBaseHtml) {
+          baseDrawer.innerHTML = lazyBaseHtml;
+          baseDrawer._apocLastHtml = lazyBaseHtml;
+          if (baseDrawer.dataset) baseDrawer.dataset.apocLazy = '1';
+        }
       }
 
       let drawer = latestEl.querySelector('.apoc-vault-root');
@@ -1519,12 +1959,36 @@
         if (anchor && anchor.parentElement === latestEl) latestEl.insertBefore(drawer, anchor);
         else latestEl.appendChild(drawer);
       }
+      bindLazyDrawerToggle(drawer);
       drawer.open = wasOpen;
-      const nextVaultHtml = buildVaultHtml(activeDb);
-      if (drawer._apocLastHtml !== nextVaultHtml) {
-        drawer.innerHTML = nextVaultHtml;
-        drawer._apocLastHtml = nextVaultHtml;
-        bindVaultDrawerControls(drawer, latestEl);
+      const searchFocusedInVault = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
+      if (wasOpen) {
+        if (searchFocusedInVault) {
+          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
+          activeTab = res.resolvedTab;
+          const listEl = drawer.querySelector('.apoc-v-list');
+          if (listEl) listEl.innerHTML = res.bodyHtml;
+          drawer._apocLastHtml = res.html;
+          if (drawer.dataset) drawer.dataset.apocLazy = '0';
+        } else {
+          const nextVaultHtml = buildVaultHtml(activeDb);
+          if (drawer._apocLastHtml !== nextVaultHtml) {
+            drawer.innerHTML = nextVaultHtml;
+            drawer._apocLastHtml = nextVaultHtml;
+            if (drawer.dataset) drawer.dataset.apocLazy = '0';
+            bindVaultDrawerControls(drawer, latestEl);
+          }
+        }
+      } else {
+        const npcCnt = Object.values(activeDb.npcs || {}).filter(n => n && !n.archived).length;
+        const teamCnt = Object.keys(activeDb.teams_civ || {}).length + Object.keys(activeDb.teams_mil || {}).length;
+        const eqCnt = Object.keys(activeDb.equips_civ || {}).length + Object.keys(activeDb.equips_mil || {}).length;
+        const lazyVaultHtml = `<summary>八表档案检索图鉴 [VAULT] · 人物${npcCnt} / 团队${teamCnt} / 设备${eqCnt} / 纪事${(activeDb.chronicle || []).length}</summary>`;
+        if (drawer._apocLastHtml !== lazyVaultHtml) {
+          drawer.innerHTML = lazyVaultHtml;
+          drawer._apocLastHtml = lazyVaultHtml;
+          if (drawer.dataset) drawer.dataset.apocLazy = '1';
+        }
       }
 
       normalizePanelOrder(latestEl);
@@ -1655,8 +2119,21 @@
   };
   bindStEvent(evTypes.STREAM_TOKEN_RECEIVED || 'stream_token_received', onStreamToken);
 
+  const isAuditMessageList = (msgs) => {
+    if (!Array.isArray(msgs) || msgs.length === 0 || msgs.length > 6) return false;
+    return msgs.some(m => {
+      const txt = typeof m?.content === 'string' ? m.content : '';
+      return /九维账本|后台书记员|apoc_ledger_audit|仅输出严格\s*JSON/.test(txt);
+    });
+  };
+
   const onGenStopped = () => {
     if (isAuditorInFlight) return;
+    if (recentlyAbortedAuditAt && (Date.now() - recentlyAbortedAuditAt) < 2500) {
+      if (!isGenerating || (activeMainGenStartedAt && (Date.now() - activeMainGenStartedAt) < 1200)) {
+        return;
+      }
+    }
     lastTurnWasStopped = true;
     isGenerating = false;
     activeMainGenType = '';
@@ -1715,10 +2192,13 @@
 
   const promptReadyEv = evTypes.CHAT_COMPLETION_PROMPT_READY || 'chat_completion_prompt_ready';
   const onPromptReady = (eventData) => {
-    if (disposed || isAuditorInFlight || !eventData || eventData.dryRun === true || !Array.isArray(eventData.chat)) return;
+    if (disposed || !eventData || eventData.dryRun === true || !Array.isArray(eventData.chat)) return;
+    if (isAuditorInFlight && isAuditMessageList(eventData.chat)) return;
     const ctx = getStContext();
     if (!isApocCharacter(ctx)) return;
-    applySteppedCacheWindowToApiChat(eventData.chat);
+    applySteppedCacheWindowToApiChat(eventData.chat, {
+      buildFrozenL1ForCut: () => (cachedFrozenBaseline && cachedFrozenBaseline.text ? cachedFrozenBaseline.text : '')
+    });
   };
   bindStEvent(promptReadyEv, onPromptReady);
 
@@ -1735,11 +2215,17 @@
     scheduleRender(true);
   };
   const onChatChanged = () => {
+    const nextChatId = String(getStContext()?.chatId || '');
+    const nowTs = Date.now();
+    if (nextChatId && nextChatId === lastChatChangedId && (nowTs - lastChatChangedAt) < 180) {
+      return;
+    }
+    lastChatChangedId = nextChatId;
+    lastChatChangedAt = nowTs;
     abortActiveAudit();
     clearHostTimeout(periodicAuditTimer);
     periodicAuditTimer = null;
     if (lastChatId) ratchetByChatId.set(lastChatId, { ...deps.getSteppedWindowRatchet() });
-    const nextChatId = String(getStContext()?.chatId || '');
     if (nextChatId && ratchetByChatId.has(nextChatId)) {
       deps.setSteppedWindowRatchet({ ...ratchetByChatId.get(nextChatId) });
     } else {
@@ -1747,6 +2233,10 @@
     }
     lastRawCheckpoint = null;
     lastScannedCount = 0;
+    prevRawCheckpoint = null;
+    prevScannedCount = 0;
+    prevIncrementalPrefixFp = '';
+    cachedFrozenBaseline = { key: '', cutFloor: -1, db: null, text: '' };
     lastAiFingerprint = '';
     lastIncrementalPrefixFp = '';
     lastAuditedTurnKey = '';
@@ -1784,18 +2274,26 @@
   const onChatWheel = (ev) => {
     if (ev && ev.deltaY < -2) cancelFollowBottom();
   };
+  // Cumulative touch-scroll delta fixes 120Hz displays (e.g. Fold 8) where per-frame dy is only 4~8px!
   const onChatTouchStart = (ev) => {
-    if (ev?.touches?.length === 1) lastTouchY = ev.touches[0].clientY;
+    if (ev?.touches?.length === 1) touchStartY = ev.touches[0].clientY;
   };
   const onChatTouchMove = (ev) => {
-    if (lastTouchY !== null && ev?.touches?.length === 1) {
-      const dy = ev.touches[0].clientY - lastTouchY;
-      if (dy > 10) cancelFollowBottom();
-      lastTouchY = ev.touches[0].clientY;
+    if (touchStartY !== null && ev?.touches?.length === 1) {
+      const curY = ev.touches[0].clientY;
+      const cumDy = curY - touchStartY;
+      if (cumDy > 14) cancelFollowBottom();
+      else if (curY < touchStartY) touchStartY = curY;
     }
   };
   const onChatTouchCancel = () => {
-    lastTouchY = null;
+    touchStartY = null;
+  };
+  const isFocusInsideChatInput = () => {
+    const ae = doc && doc.activeElement;
+    if (!ae || !boundChatScrollNode || typeof boundChatScrollNode.contains !== 'function') return false;
+    const tag = String(ae.tagName || '').toUpperCase();
+    return (tag === 'INPUT' || tag === 'TEXTAREA') && boundChatScrollNode.contains(ae);
   };
   const onChatScroll = () => {
     if (disposed || !boundChatScrollNode) return;
@@ -1875,7 +2373,10 @@
         const maxTop = Math.max(0, newScrollH - newH);
 
         let enforceTop = null;
-        if (followBottomActive) {
+        if (isFocusInsideChatInput()) {
+          // Pause bottom-snap while user is typing in [VAULT] search input (prevents Android soft-keyboard jump!)
+          savedBottomGap = Math.max(0, newScrollH - newH - boundChatScrollNode.scrollTop);
+        } else if (followBottomActive) {
           enforceTop = maxTop;
           savedBottomGap = 0;
         } else if (heightChanged && !widthChanged && Math.abs(newScrollH - trackedScrollH) < 36) {
@@ -1913,103 +2414,106 @@
     }
   }
 
-  // Live Gemini 4 Reasoning-Effort Dropdown Bridge for Google Official OpenAI-Compatible Endpoint
-  // Ensures SillyTavern's UI Reasoning Effort dropdown (low/medium/high/max) dynamically syncs to reasoning_effort
-  let baseHostFetch = typeof host.fetch === 'function' ? host.fetch : null;
-  while (baseHostFetch && baseHostFetch.__apocIsDisposed && typeof baseHostFetch.__apocOrigFetch === 'function') {
-    baseHostFetch = baseHostFetch.__apocOrigFetch;
-  }
-  const origHostFetch = baseHostFetch;
-  let patchedFetchFn = null;
-  function mapStEffortToGemini4(rawEffort) {
-    const e = String(rawEffort || '').trim().toLowerCase();
-    if (e === 'none' || e === 'off' || e === 'disabled') return 'none';
-    if (e === 'min' || e === 'minimal' || e === 'low') return 'low';
-    if (e === 'high') return 'high';
-    if (e === 'max' || e === 'xhigh') return 'xhigh';
-    return 'medium'; // 'medium' or 'auto' or empty -> sweet-spot 'medium'
-  }
-  if (origHostFetch) {
-    patchedFetchFn = async function apocGemini4CompatFetch(input, init) {
-      if (disposed || !isApocCharacter(getStContext())) {
-        return origHostFetch.call(this, input, init);
-      }
-      let isGeminiCustom = false;
-      try {
-        const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        if (init && typeof init.body === 'string' && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr)) {
-          const payload = JSON.parse(init.body);
-          if (
-            payload &&
-            payload.chat_completion_source === 'custom' &&
-            /generativelanguage\.googleapis\.com\/v1beta\/openai/i.test(String(payload.custom_url || '')) &&
-            /^(?:models\/)?gemini-[34]/i.test(String(payload.model || ''))
-          ) {
-            isGeminiCustom = true;
-            const uiEffort = isAuditorInFlight
-              ? ((activeAuditMode === 'deep' || activeAuditMode === 'periodic5') ? 'medium' : 'low')
-              : (payload.reasoning_effort || getStContext()?.chatCompletionSettings?.reasoning_effort || 'medium');
-            if (isAuditorInFlight) {
-              payload.max_tokens = Math.max(Number(payload.max_tokens) || 0, 16384);
-            }
-            const mappedEffort = mapStEffortToGemini4(uiEffort);
-            const rawInc = String(payload.custom_include_body || '').trim();
-            if (rawInc.startsWith('{')) {
-              try {
-                const incObj = JSON.parse(rawInc);
-                if (incObj && typeof incObj === 'object' && !Array.isArray(incObj)) {
-                  incObj.reasoning_effort = mappedEffort;
-                  payload.custom_include_body = JSON.stringify(incObj);
-                }
-              } catch (_) {
-                payload.custom_include_body = `reasoning_effort: ${mappedEffort}`;
-              }
-            } else {
-              const prevInc = rawInc
-                .split(/\r?\n/)
-                .filter(l => l.trim() && !/^\s*reasoning_effort\s*:/.test(l));
-              prevInc.push(`reasoning_effort: ${mappedEffort}`);
-              payload.custom_include_body = prevInc.join('\n');
-            }
-            if (!payload.custom_prompt_post_processing) {
-              payload.custom_prompt_post_processing = 'semi';
-            }
-            const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'verbosity'];
-            const curEx = new Set(
-              String(payload.custom_exclude_body || '')
-                .split(/[\r\n,]+/)
-                .map(x => x.replace(/^\s*-\s*/, '').trim())
-                .filter(Boolean)
-            );
-            for (const k of reqExcludes) {
-              curEx.add(k);
-              delete payload[k];
-            }
-            payload.custom_exclude_body = [...curEx].map(k => `- ${k}`).join('\n');
-            init = Object.assign({}, init, { body: JSON.stringify(payload) });
+  // Live Gemini 4 / Helium Reasoning-Effort Dropdown Bridge via non-leaking thin trampoline
+  // Supports gemini-helium, gemini-4-neon/carbon/hydrogen, gemini-3* on Official Google OpenAI-Compatible Endpoint
+  const myFetchDelegate = async function apocGemini4CompatFetch(origFetch, input, init) {
+    if (disposed || !isApocCharacter(getStContext())) {
+      return origFetch.call(this, input, init);
+    }
+    let isGeminiCustom = false;
+    try {
+      const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      if (init && typeof init.body === 'string' && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr)) {
+        const payload = JSON.parse(init.body);
+        if (
+          payload &&
+          payload.chat_completion_source === 'custom' &&
+          /generativelanguage\.googleapis\.com\/v1beta\/openai/i.test(String(payload.custom_url || '')) &&
+          isGeminiCompatModel(payload.model)
+        ) {
+          isGeminiCustom = true;
+          const isAuditReq = isAuditorInFlight && (
+            (activeAuditGenId && payload.generation_id === activeAuditGenId) ||
+            isAuditMessageList(payload.messages)
+          );
+          const uiEffort = isAuditReq
+            ? ((activeAuditMode === 'deep' || activeAuditMode === 'periodic5') ? 'medium' : 'low')
+            : (payload.reasoning_effort || getStContext()?.chatCompletionSettings?.reasoning_effort || 'medium');
+          if (isAuditReq) {
+            payload.max_tokens = Math.max(Number(payload.max_tokens) || 0, 16384);
           }
-        }
-      } catch (_) {}
-      const resp = await origHostFetch.call(this, input, init);
-      try {
-        const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-        if (!resp.ok && isGeminiCustom && (resp.status === 401 || resp.status === 403) && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr)) {
-          const cloned = resp.clone();
-          cloned.text().then(txt => {
-            if (/API_KEY_INVALID|API key not valid|UNAUTHENTICATED|401|403/i.test(txt) && host.toastr?.warning) {
-              host.toastr.warning('请点开顶部【插头图标 → Custom → API Key】，粘贴一次你的 Google AI Studio 密钥并点 Connect，即可启用 Gemini 4 思考档位直连！', '需在 Custom 填入一次 Google 密钥', { timeOut: 9000 });
+          const mappedEffort = mapStEffortToGemini4(uiEffort, payload.model);
+          const rawInc = String(payload.custom_include_body || '').trim();
+          if (rawInc.startsWith('{')) {
+            try {
+              const incObj = JSON.parse(rawInc);
+              if (incObj && typeof incObj === 'object' && !Array.isArray(incObj)) {
+                incObj.reasoning_effort = mappedEffort;
+                payload.custom_include_body = JSON.stringify(incObj);
+              }
+            } catch (_) {
+              payload.custom_include_body = `reasoning_effort: ${mappedEffort}`;
             }
-          }).catch(() => {});
+          } else {
+            const prevInc = rawInc
+              .split(/\r?\n/)
+              .filter(l => l.trim() && !/^\s*reasoning_effort\s*:/.test(l));
+            prevInc.push(`reasoning_effort: ${mappedEffort}`);
+            payload.custom_include_body = prevInc.join('\n');
+          }
+          if (!payload.custom_prompt_post_processing) {
+            payload.custom_prompt_post_processing = 'semi';
+          }
+          const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'verbosity'];
+          const curEx = new Set(
+            String(payload.custom_exclude_body || '')
+              .split(/[\r\n,]+/)
+              .map(x => x.replace(/^\s*-\s*/, '').trim())
+              .filter(Boolean)
+          );
+          for (const k of reqExcludes) {
+            curEx.add(k);
+            delete payload[k];
+          }
+          payload.custom_exclude_body = [...curEx].map(k => `- ${k}`).join('\n');
+          init = Object.assign({}, init, { body: JSON.stringify(payload) });
         }
-      } catch (_) {}
-      return resp;
-    };
-    patchedFetchFn.__apocOrigFetch = origHostFetch;
-    Object.defineProperty(patchedFetchFn, '__apocIsDisposed', {
-      get: () => disposed,
-      configurable: true
-    });
-    host.fetch = patchedFetchFn;
+      }
+    } catch (_) {}
+    const resp = await origFetch.call(this, input, init);
+    try {
+      const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+      if (!resp.ok && isGeminiCustom && (resp.status === 401 || resp.status === 403) && /\/api\/backends\/chat-completions\/generate\b/.test(urlStr)) {
+        const cloned = resp.clone();
+        cloned.text().then(txt => {
+          if (/API_KEY_INVALID|API key not valid|UNAUTHENTICATED|401|403/i.test(txt) && host.toastr?.warning) {
+            host.toastr.warning('请点开顶部【插头图标 → Custom → API Key】，粘贴一次你的 Google AI Studio 密钥并点 Connect，即可启用 Gemini Helium / G4 思考档位直连！', '需在 Custom 填入一次 Google 密钥', { timeOut: 9000 });
+          }
+        }).catch(() => {});
+      }
+    } catch (_) {}
+    return resp;
+  };
+  if (typeof host.fetch === 'function') {
+    if (!host.__apocFetchTrampoline) {
+      let baseHostFetch = host.fetch;
+      while (baseHostFetch && baseHostFetch.__apocIsDisposed && typeof baseHostFetch.__apocOrigFetch === 'function') {
+        baseHostFetch = baseHostFetch.__apocOrigFetch;
+      }
+      const origTrampolineFetch = baseHostFetch;
+      const trampoline = function apocFetchTrampoline(input, init) {
+        const del = host.__apocFetchDelegate;
+        if (typeof del === 'function') {
+          return del.call(this, origTrampolineFetch, input, init);
+        }
+        return origTrampolineFetch.call(this, input, init);
+      };
+      trampoline.__apocOrigFetch = origTrampolineFetch;
+      trampoline.__apocIsTrampoline = true;
+      host.__apocFetchTrampoline = trampoline;
+      host.fetch = trampoline;
+    }
+    host.__apocFetchDelegate = myFetchDelegate;
   }
 
   ensureChatDomBound();
@@ -2083,10 +2587,8 @@
         }
       } catch (_) {}
     }
-    if (patchedFetchFn && origHostFetch) {
-      if (host.fetch === patchedFetchFn) {
-        host.fetch = origHostFetch;
-      }
+    if (host.__apocFetchDelegate === myFetchDelegate) {
+      host.__apocFetchDelegate = null;
     }
     if (apocManagedLightClass && doc && doc.body && doc.body.classList) {
       try { doc.body.classList.remove('apoc-light'); } catch (_) {}
@@ -2107,13 +2609,14 @@
 
   host[RUNTIME_KEY] = {
     version: DB_VERSION,
-    engineRelease: '2.4.1-modular',
+    engineRelease: '2.5.0-modular',
     layers: typeof host.Array === 'function' ? host.Array.from(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']) : ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'],
     dispose,
     getDb: () => activeDb,
     rescan: () => syncDatabaseAndPrompt(true),
     audit: (mode = 'deep') => runAsyncAiLedgerAudit(mode),
     undoAudit: () => undoLastAuditPatch(),
+    highlightStoryDom: (el) => highlightApocStoryDom(el, doc),
     getTavernHelper: () => getTavernHelperApi()
   };
   if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
@@ -2122,7 +2625,7 @@
   }
   syncApocBodyTheme(isApocCharacter(getStContext()));
   scheduleRender();
-  return { dispose };
+  return { dispose, isGeminiCompatModel, mapStEffortToGemini4, computeSteppedCutChatIdx, highlightApocStoryDom };
   }
 
   if (isNode) {

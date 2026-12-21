@@ -12,12 +12,12 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, 8-layer modular scripts, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.3.1');
-assert.strictEqual(pkg.engineVersion, '2.4.1-Modular');
-assert.strictEqual(eng.DB_VERSION, '2.3.16');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.16') && cardVersionGte(card.data.character_version, '1.3.1', '2.4.1'));
-assert.ok(card.data.description.includes('正式版 V1.3.1'), 'build_card.js must dynamically stamp CARD_VERSION into description');
-assert.ok(card.data.creator_notes.includes('Formal V1.3.1 · Engine V2.4.1-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.strictEqual(pkg.version, '1.4.0');
+assert.strictEqual(pkg.engineVersion, '2.5.0-Modular');
+assert.strictEqual(eng.DB_VERSION, '2.5.0');
+assert.ok(semverGte(eng.DB_VERSION, '2.5.0') && cardVersionGte(card.data.character_version, '1.4.0', '2.5.0'));
+assert.ok(card.data.description.includes('正式版 V1.4.0'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.4.0 · Engine V2.5.0-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
 assert.strictEqual((card.data.extensions.tavern_helper.scripts || []).length, 8, 'Modular release card must embed all 8 L1..L8 TavernHelper scripts');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
@@ -36,7 +36,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.3.1/V2.4.1-Modular build metadata, 8-layer scripts, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.4.0/V2.5.0-Modular build metadata, 8-layer scripts, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -536,7 +536,7 @@ console.log('[OK] 1. V1.3.1/V2.4.1-Modular build metadata, 8-layer scripts, dyna
   const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
   const wb06c = card.data.character_book.entries.find(e => e.id === 6).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
-  assert.ok(wb06c.includes('200~420') && wb33c.includes('200~420'), 'CoT length must be unified at 200~420 across UID 06/33');
+  assert.ok(wb06c.includes('120~260') && wb33c.includes('120~260'), 'CoT length must be unified at 120~260 (Gemini Helium/G4 native thinking) across UID 06/33');
   assert.ok(wb04c.includes('采访') && wb04c.includes('阿拉伯数字') && wb33c.includes('阿拉伯数字'), 'Literary anti-Q&A and Arabic-numeral rules must be aligned across UID 04/33');
   assert.ok(!wb04c.includes('穿插主角的追问') && !wb04c.includes('不把主角写成哑巴') && !wb33c.includes('穿插追问') && !wb33c.includes('禁`**加粗**`、阿拉伯数字'), 'Forced Q&A triggers and inverted Arabic-numeral typo must stay completely eliminated');
   assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must enforce 同场列席 / 本轮主角独处 and remove toxic 并肩收尾杂务 cue');

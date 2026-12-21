@@ -102,7 +102,8 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.3.16';
+  const DB_VERSION = '2.5.0';
+  const SYNTHETIC_ID_BASE = 9001;
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
   const MAX_AUDIT_CREATES = 12;
@@ -114,10 +115,12 @@
   const STORAGE_SPACE_RE = /(?:无限储物空间|随身储物空间|随身空间|随身生态空间|次元空间|(?:随身|储物|静止)异空间|维度舱|折叠空间|时间静止[^，。；\n]{0,8}空间|万能胶囊)/;
 
   function stripNegatedAbilityClauses(s) {
-    return String(s || '').replace(
-      /(?:并无|毫无|绝无|未选|未绑定|未开启|没有|不含|不设|不带|并非|非|无(?!限|边|垠|尽|敌|双|下限|死角|损|痕|声|息|缝|条件|需|须|障碍)|零(?!声光|延迟|损耗|死角|误差|门槛|外部))(?:任何|外挂|超凡)?[^，,、。；;\n｜|）)\]]{0,16}?(?:每日打卡系统|每日签到系统|打卡系统|签到系统|商城系统|外挂系统|系统|随身空间|储物空间|次元空间|折叠空间|黑科技|离线\s*AI|异能|血脉|超凡)/gi,
-      ' '
+    const abilityTerm = '(?:每日打卡系统|每日签到系统|打卡系统|签到系统|商城系统|外挂系统|系统|随身储物空间|无限储物空间|随身空间|储物空间|次元空间|折叠空间|黑科技|离线\\s*AI|异能|血脉|超凡)';
+    const negRe = new RegExp(
+      `(?:并无|毫无|绝无|未选|未绑定|未开启|没有|不含|不设|不带|并非|非|无(?!限|边|垠|尽|敌|双|下限|死角|损|痕|声|息|缝|条件|需|须|障碍|人|线|源|油|电|水)|零(?!声光|延迟|损耗|死角|误差|门槛|外部))(?:任何|外挂|超凡)?[^，,。；;\\n｜|）)\\]]{0,16}?${abilityTerm}(?:\\s*[、与及和或且/]\\s*(?:无|零|非|未|不|没有|不含)?(?:任何|外挂|超凡)?\\s*${abilityTerm})*`,
+      'gi'
     );
+    return String(s || '').replace(negRe, ' ');
   }
   const UNAMBIGUOUS_MIL_TACTICAL_RE = /(?:夜视(?:仪|测距|双筒|镜)|热成像瞄具|全脸化学防毒面具|防弹插板|战术携行背心|反无人机|跳频加密.*电台|加密军用.*电台|防刺防割.*作训服|痕量危化爆炸物)/i;
 
@@ -203,11 +206,25 @@
         }
       }
     }
+    if (rec._synthetic) {
+      if (rec.id && typeof rec.id === 'string') {
+        const m = rec.id.trim().match(/^([A-Z]{1,2})0*(\d+)$/i);
+        const num = m ? parseInt(m[2], 10) : 0;
+        if (m && m[1].toUpperCase() === prefix && num >= SYNTHETIC_ID_BASE && !usedNums.has(num)) {
+          rec.id = prefix + String(num);
+          return rec.id;
+        }
+      }
+      let nextSyn = SYNTHETIC_ID_BASE;
+      while (usedNums.has(nextSyn)) nextSyn += 1;
+      rec.id = prefix + String(nextSyn);
+      return rec.id;
+    }
     if (rec.id && typeof rec.id === 'string') {
       const m = rec.id.trim().match(/^([A-Z]{1,2})0*(\d+)$/i);
       const num = m ? parseInt(m[2], 10) : 0;
-      const collided = num <= 0 || usedNums.has(num);
-      const jumpOk = num <= Math.min(seq[prefix] + 200, 99999);
+      const collided = num <= 0 || num >= SYNTHETIC_ID_BASE || usedNums.has(num);
+      const jumpOk = num <= Math.min(seq[prefix] + 200, SYNTHETIC_ID_BASE - 1);
       if (m && m[1].toUpperCase() === prefix && !collided && jumpOk) {
         if (num > seq[prefix]) seq[prefix] = num;
         rec.id = prefix + String(num).padStart(2, '0');
@@ -216,7 +233,7 @@
       rec.id = undefined;
     }
     let nextNum = seq[prefix] + 1;
-    while (usedNums.has(nextNum)) nextNum += 1;
+    while (usedNums.has(nextNum) || nextNum >= SYNTHETIC_ID_BASE) nextNum += 1;
     seq[prefix] = nextNum;
     rec.id = prefix + String(nextNum).padStart(2, '0');
     return rec.id;
@@ -230,12 +247,21 @@
       const mapObj = db[tbl] || {};
       const seenNums = new Set();
       const needsAssign = [];
-      // First pass: register all unique valid IDs without shifting later valid records
+      const needsSynthetic = [];
+      // First pass: register all unique valid IDs without shifting later valid records (synthetic >= 9001 never advance _idSeq!)
       for (const rec of Object.values(mapObj)) {
         if (!rec || typeof rec !== 'object') continue;
         const m = (typeof rec.id === 'string') ? rec.id.trim().match(/^([A-Z]{1,2})0*(\d+)$/i) : null;
         const num = m ? parseInt(m[2], 10) : 0;
-        if (m && m[1].toUpperCase() === prefix && num > 0 && !seenNums.has(num)) {
+        if (rec._synthetic) {
+          if (m && m[1].toUpperCase() === prefix && num >= SYNTHETIC_ID_BASE && !seenNums.has(num)) {
+            seenNums.add(num);
+            rec.id = prefix + String(num);
+          } else {
+            rec.id = undefined;
+            needsSynthetic.push(rec);
+          }
+        } else if (m && m[1].toUpperCase() === prefix && num > 0 && num < SYNTHETIC_ID_BASE && !seenNums.has(num)) {
           seenNums.add(num);
           if (num > seq[prefix]) seq[prefix] = num;
           rec.id = prefix + String(num).padStart(2, '0');
@@ -244,13 +270,20 @@
           needsAssign.push(rec);
         }
       }
-      // Second pass: assign fresh monotonic IDs to missing/colliding records
+      // Second pass: assign fresh monotonic IDs to regular records and isolated >=9001 IDs to synthetic records
       for (const rec of needsAssign) {
         let nextNum = seq[prefix] + 1;
-        while (seenNums.has(nextNum)) nextNum += 1;
+        while (seenNums.has(nextNum) || nextNum >= SYNTHETIC_ID_BASE) nextNum += 1;
         seq[prefix] = nextNum;
         seenNums.add(nextNum);
         rec.id = prefix + String(nextNum).padStart(2, '0');
+      }
+      let nextSyn = SYNTHETIC_ID_BASE;
+      for (const rec of needsSynthetic) {
+        while (seenNums.has(nextSyn)) nextSyn += 1;
+        seenNums.add(nextSyn);
+        rec.id = prefix + String(nextSyn);
+        nextSyn += 1;
       }
     }
   }
@@ -1415,6 +1448,7 @@
     WI_SCAN_SEED_KEY,
     LEGACY_EXT_PROMPT_KEYS,
     DB_VERSION,
+    SYNTHETIC_ID_BASE,
     AUDIT_INTERVAL_ROUNDS,
     MAX_AUDIT_DESTRUCTIVE,
     MAX_AUDIT_CREATES,
