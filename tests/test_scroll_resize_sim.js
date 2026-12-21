@@ -121,13 +121,18 @@ function runSim(rossRegistersAfterEngine) {
   };
   hostWin.parent = hostWin;
 
-  const code = fs.readFileSync(path.join(__dirname, '..', 'src', 'apoc_rag_engine.js'), 'utf8');
+  const modDir = path.join(__dirname, '..', 'src', 'modules');
+  const manifest = JSON.parse(fs.readFileSync(path.join(modDir, 'manifest.json'), 'utf8'));
   const sandbox = {
     window: hostWin,
+    globalThis: hostWin,
     queueMicrotask: (fn) => microtasks.push(fn),
     console
   };
-  vm.runInNewContext(code, sandbox);
+  for (const mod of manifest) {
+    const code = fs.readFileSync(path.join(modDir, mod.file), 'utf8');
+    vm.runInNewContext(code, sandbox, { filename: mod.file });
+  }
 
   if (rossRegistersAfterEngine) registerRossObserver();
 

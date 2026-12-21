@@ -7,22 +7,22 @@
 <title>末日大世界 · 纯丧尸生存档案启动终端</title>
 <style>
   :root {
-    --bg: #1b2230;
-    --bg-grid: rgba(216, 162, 74, 0.04);
-    --panel: #252f42;
-    --card: #2c384f;
-    --input-bg: #1e2737;
-    --border: #3d4c66;
-    --accent: #e6b45c;
-    --accent-hi: #f9df9c;
-    --accent-dim: rgba(216, 162, 74, 0.16);
-    --steel: #6f9cd4;
-    --steel-dim: rgba(95, 135, 184, 0.16);
-    --text: #f3f1ec;
-    --text-strong: #ffffff;
-    --muted: #b4c0d2;
-    --preview-bg: #192130;
-    --preview-text: #eaf2fc;
+    --bg: #0c0f15;
+    --bg-grid: rgba(204, 160, 82, 0.024);
+    --panel: #131923;
+    --card: #18202e;
+    --input-bg: #10151e;
+    --border: #253042;
+    --accent: #cca052;
+    --accent-hi: #dfc284;
+    --accent-dim: rgba(204, 160, 82, 0.13);
+    --steel: #547bad;
+    --steel-dim: rgba(84, 123, 173, 0.14);
+    --text: #d8d4ca;
+    --text-strong: #ece8de;
+    --muted: #8e9bad;
+    --preview-bg: #0e131b;
+    --preview-text: #d5dce6;
     --ok: #34d399;
     --warn: #f59e0b;
     --serif: 'Noto Serif CJK SC', 'Source Han Serif SC', 'Songti SC', 'STSong', 'PingFang SC', 'Microsoft YaHei', serif;
@@ -460,7 +460,7 @@
 <body>
 <div class="wrap">
   <div class="header">
-    <h1>末日大世界 · 生存档案启动终端 <span class="badge">正式版 V1.0</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
+    <h1>末日大世界 · 生存档案启动终端 <span class="badge">Formal V1.3 · 八层模块化引擎</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
     <p>按自然逻辑顺序完成开局：<strong>① 定时间地点 → ② 填核心身份与场景 → ③ 配能力/系统/命运并自动核算战力 → ④ 一键复制启动</strong>。主角默认免费赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，无需勾选；留空项绝不硬塞旧例，未选词条零 Token 开销。</p>
     <div class="toolbar">
       <button class="btn" id="themeBtn" onclick="toggleTheme()">☀️ 切换纸质档案底</button>
@@ -482,7 +482,7 @@
       <small>爆发基准 D+0 = 2019.08.18（周日）｜P-0α 破土 = 2019.08.04</small>
     </div>
     <div style="background:var(--input-bg);border:1px solid rgba(216,162,74,0.42);border-left:3px solid var(--accent);border-radius:8px;padding:8.5px 12px;font-size:12.4px;color:var(--accent-hi);margin-bottom:10px;line-height:1.58;">
-      <strong>正式版 V1.0 通用空置沙盒架构（零玩法偏置 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方一键切为纯盲盒普通人开局。
+      <strong>Formal V1.3 通用空置沙盒架构（零玩法偏置 ＋ 八层模块化引擎 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方一键切为纯盲盒普通人开局。
     </div>
     <div class="grid-2" style="margin-bottom:9px;">
       <label class="field">开局时间节点<em>爆发直开与灾前周期自由切换</em>
@@ -818,6 +818,31 @@ function computeTimelineInfo(offsetDays, isBlind) {
   return { offsetDays, dateStr, relLabel, phase, worldState, macroData, virusStatus };
 }
 
+function escHtml(str) {
+  return String(str == null ? '' : str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+function getRegionHint(loc) {
+  const s = (loc || '').trim();
+  if (!s) return '全球大世界：按你填写的国家/城市动态加载当地 2018-2019 真实社会民生、应急警报体系（WEA/J-Alert/EU-Alert/短信微信）、治安枪法与物资分布。';
+  if (/香港|中环|九龙|新界/.test(s) || /\bHK\b|\bHong\s*Kong\b/i.test(s)) return '🇭🇰 香港都市生态：超高密度立体住宅与海港航运并存，高度依赖二次加压供水与外部生鲜输入；离岸交通与游艇码头密集，爆发期垂直楼宇与窄街逃生压力极高。';
+  if (/澳门/.test(s) || /\bMaca[uo]\b/i.test(s)) return '🇲🇴 澳门都市生态：陆域紧凑、高层社区与文旅口岸密集，淡水、电力与生鲜高度依赖外部输送；爆发期窄街疏散与跨口岸通道管控压力极高。';
+  if (/台湾|台北|高雄|台中|台南|新北/.test(s) || /\bTaiwan\b/i.test(s)) return '🏙️ 台湾都市生态：都市轨道交通与便利店密度高，防震防台应急体系成熟；警报走灾防告警细胞广播（PWS），岛内能源与部分粮油依赖海运输入，枪械管制严格。';
+  if (/中国|北京|上海|深圳|广州|成都|杭州|重庆|武汉|西安|南京|大陆/.test(s)) return '🇨🇳 中国大陆社会生态：移动支付、外卖电商物流与城轨高铁极度发达，基层社区组织力强；应急通知走运营商短信、微信群与社区广播，实行最严枪爆管制，民用五金建材与粮油商超体系完备。';
+  if (/美国|美东|美西|纽约|洛杉矶|旧金山|西雅图|芝加哥|德州|加州|华盛顿|波士顿|迈阿密|达拉斯|休斯顿/.test(s) || /\b(?:USA|US)\b|\bUnited\s+States\b/i.test(s)) return '🇺🇸 北美社会生态：汽车通勤郊区与高密都市并存，仓储五金与户外猎具店普及；应急警报走 WEA 强制蜂鸣弹窗与 EAS 广播，枪械受联邦＋州法及居留身份（18 U.S.C. § 922）规管。';
+  if (/新加坡/.test(s) || /\bSG\b|\bSingapore\b/i.test(s)) return '🇸🇬 新加坡社会生态：治安法治严明、医疗航运发达，但淡水与粮蔬高度依赖外部输入，一旦海空封航断链，基础生存物资竞争会迅速升温。';
+  if (/瑞士|苏黎世|日内瓦|德国|法国|英国|欧洲|伦敦|巴黎|柏林|慕尼黑|罗马|马德里|阿姆斯特丹|瑞典|挪威|意大利|西班牙|波兰|荷兰/.test(s) || /\bUK\b/i.test(s) || /\b(?:DE|FR)\b/.test(s)) return '🇪🇺 欧陆/瑞士社会生态：老城建筑坚固、铁路网绵密，瑞士/德国等地配完备城镇民防掩体与警笛；应急警报走 EU-Alert / Cell Broadcast，英德法枪法严苛而瑞士/捷克靶场狩猎较宽容。';
+  if (/日本|东京|大阪|京都|横滨|札幌|福冈|名古屋|北海道/.test(s) || /\bJP\b|\bJapan\b/i.test(s)) return '🇯🇵 日本社会生态：轨道交通极度密集、便利店与药妆店星罗棋布，普通家庭防灾应急储备意识全球顶尖；危机警报走 J-Alert 瞬时蜂鸣与街头防灾广播，《枪刀法》极严。';
+  if (/澳大利亚|澳洲|悉尼|墨尔本|布里斯班|珀斯|新西兰|奥克兰|惠灵顿/.test(s) || /\b(?:NZ|Australia)\b|\bNew\s+Zealand\b/i.test(s) || /\bAU\b/.test(s)) return '🇦🇺 澳新社会生态：地广人稀、低密独栋郊区与沿海中心城市并存，农牧能源自给基础好但跨城补给线漫长；应急警报走 Emergency Alert 短信与广播，民间控枪严格。';
+  if (/韩国|首尔|釜山|仁川|济州/.test(s) || /\b(?:KR|Korea|Seoul|Busan)\b/i.test(s)) return '🇰🇷 韩国都市生态：高密公寓社区与地铁网络发达、便利店密集，本土防灾民防警报（CBS 应急短信与防空警笛）普及率高；民间枪械管制极严。';
+  if (/迪拜|阿联酋|中东|沙特/.test(s)) return '🇦🇪 中东都市生态：现代交通与免税商贸便捷，但酷暑干旱气候下城市运转高度依赖电网空调与海水淡化厂，断电断水后的户外维生门槛极高。';
+  return '属地动态推演：将按「' + escHtml(s) + '」当地 2018-2019 真实社会民生、应急警报渠道、法治枪械与物资生态动态裁决。';
+}
+
 const POWERS = [
   { id: 'storage', cat: 'survive', catLabel: '空间生存', rank: 'SSS', tier: 't-sss', combatFloor: 'E', name: '无限储物空间', tag: '空间收纳·时间静止', desc: '容量与负重均无上限的随身异空间，分区分类收纳与意念精准取放，内部时间绝对静止保鲜（油料药品永不过期）；仅收纳已有物，不凭空造物。' },
   { id: 'farm_space', cat: 'survive', catLabel: '空间生存', rank: 'SS', tier: 't-ss', combatFloor: 'E', name: '随身生态空间农场', tag: '封闭农牧·生态自给', desc: '独立恒温黑土与水培随身农庄（初始数十亩，随实力扩张），自带洁净活水与适度生长加速，实现粮蔬、药材与畜禽绝对闭环自给。' },
@@ -1009,30 +1034,7 @@ function pickQuickTime(days) {
 function onRebirthModeChange() {
   renderEraCard(); updatePreview();
 }
-function escHtml(str) {
-  return String(str == null ? '' : str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-function getRegionHint(loc) {
-  const s = (loc || '').trim();
-  if (!s) return '全球大世界：按你填写的国家/城市动态加载当地 2018-2019 真实社会民生、应急警报体系（WEA/J-Alert/EU-Alert/短信微信）、治安枪法与物资分布。';
-  if (/香港|中环|九龙|新界/.test(s) || /\bHK\b|\bHong\s*Kong\b/i.test(s)) return '🇭🇰 香港都市生态：超高密度立体住宅与海港航运并存，高度依赖二次加压供水与外部生鲜输入；离岸交通与游艇码头密集，爆发期垂直楼宇与窄街逃生压力极高。';
-  if (/澳门/.test(s) || /\bMaca[uo]\b/i.test(s)) return '🇲🇴 澳门都市生态：陆域紧凑、高层社区与文旅口岸密集，淡水、电力与生鲜高度依赖外部输送；爆发期窄街疏散与跨口岸通道管控压力极高。';
-  if (/台湾|台北|高雄|台中|台南|新北/.test(s) || /\bTaiwan\b/i.test(s)) return '🏙️ 台湾都市生态：都市轨道交通与便利店密度高，防震防台应急体系成熟；警报走灾防告警细胞广播（PWS），岛内能源与部分粮油依赖海运输入，枪械管制严格。';
-  if (/中国|北京|上海|深圳|广州|成都|杭州|重庆|武汉|西安|南京|大陆/.test(s)) return '🇨🇳 中国大陆社会生态：移动支付、外卖电商物流与城轨高铁极度发达，基层社区组织力强；应急通知走运营商短信、微信群与社区广播，实行最严枪爆管制，民用五金建材与粮油商超体系完备。';
-  if (/美国|美东|美西|纽约|洛杉矶|旧金山|西雅图|芝加哥|德州|加州|华盛顿|波士顿|迈阿密|达拉斯|休斯顿/.test(s) || /\b(?:USA|US)\b|\bUnited\s+States\b/i.test(s)) return '🇺🇸 北美社会生态：汽车通勤郊区与高密都市并存，仓储五金与户外猎具店普及；应急警报走 WEA 强制蜂鸣弹窗与 EAS 广播，枪械受联邦＋州法及居留身份（18 U.S.C. § 922）规管。';
-  if (/新加坡/.test(s) || /\bSG\b|\bSingapore\b/i.test(s)) return '🇸🇬 新加坡社会生态：治安法治严明、医疗航运发达，但淡水与粮蔬高度依赖外部输入，一旦海空封航断链，基础生存物资竞争会迅速升温。';
-  if (/瑞士|苏黎世|日内瓦|德国|法国|英国|欧洲|伦敦|巴黎|柏林|慕尼黑|罗马|马德里|阿姆斯特丹|瑞典|挪威|意大利|西班牙|波兰|荷兰/.test(s) || /\bUK\b/i.test(s) || /\b(?:DE|FR)\b/.test(s)) return '🇪🇺 欧陆/瑞士社会生态：老城建筑坚固、铁路网绵密，瑞士/德国等地配完备城镇民防掩体与警笛；应急警报走 EU-Alert / Cell Broadcast，英德法枪法严苛而瑞士/捷克靶场狩猎较宽容。';
-  if (/日本|东京|大阪|京都|横滨|札幌|福冈|名古屋|北海道/.test(s) || /\bJP\b|\bJapan\b/i.test(s)) return '🇯🇵 日本社会生态：轨道交通极度密集、便利店与药妆店星罗棋布，普通家庭防灾应急储备意识全球顶尖；危机警报走 J-Alert 瞬时蜂鸣与街头防灾广播，《枪刀法》极严。';
-  if (/澳大利亚|澳洲|悉尼|墨尔本|布里斯班|珀斯|新西兰|奥克兰|惠灵顿/.test(s) || /\b(?:NZ|Australia)\b|\bNew\s+Zealand\b/i.test(s) || /\bAU\b/.test(s)) return '🇦🇺 澳新社会生态：地广人稀、低密独栋郊区与沿海中心城市并存，农牧能源自给基础好但跨城补给线漫长；应急警报走 Emergency Alert 短信与广播，民间控枪严格。';
-  if (/韩国|首尔|釜山|仁川|济州/.test(s) || /\b(?:KR|Korea|Seoul|Busan)\b/i.test(s)) return '🇰🇷 韩国都市生态：高密公寓社区与地铁网络发达、便利店密集，本土防灾民防警报（CBS 应急短信与防空警笛）普及率高；民间枪械管制极严。';
-  if (/迪拜|阿联酋|中东|沙特/.test(s)) return '🇦🇪 中东都市生态：现代交通与免税商贸便捷，但酷暑干旱气候下城市运转高度依赖电网空调与海水淡化厂，断电断水后的户外维生门槛极高。';
-  return '属地动态推演：将按「' + escHtml(s) + '」当地 2018-2019 真实社会民生、应急警报渠道、法治枪械与物资生态动态裁决。';
-}
+
 function pickRegion(loc) {
   const el = document.getElementById('pLocation');
   if (el) { el.value = loc; onLocationChange(); showToast('📍 已切换开局地点：' + loc); }
@@ -1378,8 +1380,18 @@ function fallbackCopy(silent) {
   return copied;
 }
 
-const THEME_KEY = 'apoc_zombie_theme_fold8';
-function applyTheme(mode) { const isPaper = mode === 'paper'; document.body.classList.toggle('theme-paper', isPaper); const btn = document.getElementById('themeBtn'); if (btn) btn.textContent = isPaper ? '🌙 切换暗夜战术底' : '☀️ 切换纸质档案底'; }
+const THEME_KEY = 'apoc_chat_theme_v2';
+function applyTheme(mode) {
+  const isPaper = mode === 'paper';
+  document.body.classList.toggle('theme-paper', isPaper);
+  try {
+    if (window.parent && window.parent !== window && window.parent.document?.body) {
+      window.parent.document.body.classList.toggle('apoc-light', isPaper);
+    }
+  } catch (_) {}
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = isPaper ? '🌙 切换暗夜战术底' : '☀️ 切换纸质档案底';
+}
 function toggleTheme() { const next = document.body.classList.contains('theme-paper') ? 'dark' : 'paper'; applyTheme(next); try { localStorage.setItem(THEME_KEY, next); } catch (e) {} }
 try { if (localStorage.getItem(THEME_KEY) === 'paper') applyTheme('paper'); } catch (e) {}
 

@@ -1,0 +1,2104 @@
+// META: {"id":"apoc-l6-rag-router","name":"【L6·检索路由层】L1/L2混合RAG、热续接防复读、4D路由与阶梯缓存窗","enabled":true,"type":"script"}
+(() => {
+  'use strict';
+  const isNode = typeof module !== 'undefined' && module.exports && typeof window === 'undefined';
+  const localWin = typeof window !== 'undefined' ? window : null;
+  const hostRoot = (() => {
+    if (isNode) return globalThis;
+    try {
+      if (localWin && localWin.parent && localWin.parent !== localWin && localWin.parent.document) return localWin.parent;
+    } catch (_) {}
+    return localWin || globalThis;
+  })();
+  function ensureReg() {
+    const prev = hostRoot.__apocModReg;
+    if (prev && prev.ver === 2) return prev;
+    const regObj = {
+      ver: 2,
+      seq: (prev && typeof prev.seq === 'number') ? prev.seq : 0,
+      defs: (prev && prev.defs) ? prev.defs : {},
+      exports: (prev && prev.exports) ? prev.exports : {},
+      runtimeDispose: (prev && typeof prev.runtimeDispose === 'function') ? prev.runtimeDispose : null,
+      isAlive(def) {
+        if (!def || def.unloaded) return false;
+        try {
+          if (def.win && def.win !== hostRoot && def.win.frameElement && def.win.frameElement.isConnected === false) return false;
+        } catch (_) {}
+        return true;
+      },
+      purgeDead() {
+        for (const [k, d] of Object.entries(this.defs)) {
+          if (!this.isAlive(d)) {
+            if (k === 'L8' && typeof this.runtimeDispose === 'function') {
+              try { this.runtimeDispose(); } catch (_) {}
+              this.runtimeDispose = null;
+            }
+            delete this.defs[k];
+            delete this.exports[k];
+            this.invalidate(k);
+          }
+        }
+      },
+      invalidate(target, seen = new Set()) {
+        if (seen.has(target)) return;
+        seen.add(target);
+        delete this.exports[target];
+        for (const [k, d] of Object.entries(this.defs)) {
+          if (d && Array.isArray(d.deps) && d.deps.includes(target)) {
+            this.invalidate(k, seen);
+          }
+        }
+      },
+      define(id, deps, factory, win) {
+        this.purgeDead();
+        const token = ++this.seq;
+        this.defs[id] = { deps, factory, win: win || null, token, unloaded: false };
+        if (typeof this.runtimeDispose === 'function') {
+          try { this.runtimeDispose(); } catch (_) {}
+          this.runtimeDispose = null;
+        }
+        this.invalidate(id);
+        this.flush();
+        return token;
+      },
+      undefine(id, token) {
+        const cur = this.defs[id];
+        if (!cur || (token && cur.token !== token)) return;
+        cur.unloaded = true;
+        if (typeof this.runtimeDispose === 'function') {
+          try { this.runtimeDispose(); } catch (_) {}
+          this.runtimeDispose = null;
+        }
+        delete this.defs[id];
+        this.invalidate(id);
+      },
+      flush() {
+        this.purgeDead();
+        let progressed = true;
+        while (progressed) {
+          progressed = false;
+          for (const [id, def] of Object.entries(this.defs)) {
+            if (this.exports[id]) continue;
+            if (def.deps.every(d => Boolean(this.exports[d]))) {
+              const mergedDeps = Object.assign({}, ...def.deps.map(d => this.exports[d]));
+              const out = def.factory(mergedDeps, hostRoot) || {};
+              this.exports[id] = out;
+              if (id === 'L8' && typeof out.dispose === 'function') this.runtimeDispose = out.dispose;
+              progressed = true;
+            }
+          }
+        }
+      }
+    };
+    hostRoot.__apocModReg = regObj;
+    return regObj;
+  }
+  const reg = ensureReg();
+
+  function factory(deps) {
+    const {
+      D0_UTC_MS,
+      BLACK_TECH_RE,
+      SUPERPOWER_OR_BLOODLINE_RE,
+      STORAGE_SPACE_RE,
+      NSFW_INTENT_RE,
+      NSFW_PART_SCHEMA,
+      FLOOR_ZERO_OPENER_RE,
+      ensureAllEntityIds,
+      canonicalNpcName,
+      sliceAtBoundary,
+      stripApocCotBlocks,
+      stripNegatedAbilityClauses,
+      stripGenericTeamAffixes,
+      isMinorNpc,
+      formatUtcWeekday,
+      getUtcMonthLengthHint,
+      detectPendingRecruitmentWips,
+      computeTimeSkipPreview,
+      getDomainTags,
+      isDbEmpty,
+      stripCompulsivePropTicsForL2,
+      stripEphemeralLookPropsForL2,
+      scoreEquipImportance,
+      extractSettlementPlaceCore,
+      detectStrategicAnchorSettlements,
+      analyzeSettlementPerimeterRadar,
+      extractRelationNum,
+      buildNpcSpeechGuide,
+      hasNsfwContent,
+      formatNsfwStageDisplay,
+      extractOwnedBaseStems,
+      classifyNodePriority,
+      collectUnifiedTasks
+    } = deps;
+    const formatPlayerIdentityLock = typeof deps.formatPlayerIdentityLock === 'function'
+      ? deps.formatPlayerIdentityLock
+      : function formatPlayerIdentityLockLocal(db) {
+          const pl = db && db.player_ledger;
+          if (!pl || !pl.originName) return '';
+          let ageStr = '';
+          if (pl.originAge > 0) {
+            let curAge = pl.originAge;
+            if (db.firstUtc !== null && db.currentUtc !== null && db.currentUtc >= db.firstUtc) {
+              const elapsedY = Math.floor((db.currentUtc - db.firstUtc) / (365.2425 * 86400000));
+              if (elapsedY >= 0 && elapsedY <= 25) curAge = pl.originAge + elapsedY;
+            }
+            ageStr = `${curAge}岁`;
+          }
+          const ga = [pl.originGender, ageStr].filter(Boolean).join('·');
+          return [pl.originName, ga, pl.title, pl.home].filter(Boolean).join('｜');
+        };
+
+  // =========================================================================
+  // Multi-Card Action Expansion ("1 3 4" / "2, 6") + L1/L2 Hybrid Retrieval
+  // =========================================================================
+  const INTERPERSONAL_INTIMATE_CUE_RE = /(?:共浴|同浴|鸳鸯浴|同床|同眠|侍寝|侍奉|拥入怀|揽入怀|热吻|亲吻|拥吻|舌吻|深吻|爱抚|抚摸|揉捏|褪衣|解扣|缠绵|温存|春宵|欢爱|交欢|做爱|性爱|调情|挑逗|亲密互动|亲密接触|赴[^，。]{1,8}之约|私宅|闺房|卧房|主卧|共度|良宵|耳语|依偎|卸下[^，。]{0,8}外衣|温软|独赴|留宿|夜谈|小酌|灯影下|(?:邀|留(?![在守驻意])|陪|喊|叫)[\u4e00-\u9fa5·]{1,8}(?:共浴|同浴|对酌|小酌|微醺|留宿|过夜|缠绵|温存|共度|泡澡|泡温泉)|(?:与|和)[\u4e00-\u9fa5·]{1,6}(?![里中下间后声风浪海夜])(?:独处(?!放松)|共浴|同浴|对酌|留宿|过夜|缠绵|温存)|(?:夜宵|小酌).*(?:私密|微醺|拉近))/;
+  const SOLO_OR_SCOUT_CUE_RE = /(?:独享|独自|(?<![与和同陪][\u4e00-\u9fa5·]{1,6})独处|孤身|只身|单人|独自一人|送自己|自己去|无人打扰|卸去舟车倦意|彻底放松|放松一晚|换换脑子|寻访新(?:的)?(?:社交|幸存者|同伴)?契机|结识[^，。；\n]{0,14}新(?:面孔|朋友|人脉|同伴))/;
+
+  function isAdultFemaleGenderAge(ga) {
+    return /(?:^|[·｜|\s])女/.test(String(ga || ''));
+  }
+
+  function extractNpcShortAliases(rawName) {
+    const nm = String(rawName || '').trim();
+    if (!nm) return [];
+    if (nm.includes('·')) {
+      const segs = nm.split('·').map(s => s.trim()).filter(Boolean);
+      const out = [];
+      if (segs[0] && segs[0].length >= 2) out.push(segs[0]);
+      const last = segs[segs.length - 1];
+      if (last && last.length >= 2 && !out.includes(last)) out.push(last);
+      return out;
+    }
+    if (nm.length === 3 && /^[\u4e00-\u9fa5]{3}$/.test(nm)) return [nm.slice(1)];
+    if (nm.length === 4 && /^[\u4e00-\u9fa5]{4}$/.test(nm)) return [nm.slice(-2)];
+    return [];
+  }
+
+  function buildAdultFemaleAliasLookup(db) {
+    const allActive = Object.values(db?.npcs || {}).filter(n => n && !n.archived && n.name && n.name.length >= 2);
+    const adultFemaleNpcs = allActive.filter(n => !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge));
+    const minorNpcNames = allActive.filter(n => isMinorNpc(n)).map(n => n.name);
+    const givenCount = new Map();
+    for (const n of allActive) {
+      for (const al of extractNpcShortAliases(n.name)) {
+        if (al.length >= 2) givenCount.set(al, (givenCount.get(al) || 0) + 1);
+      }
+    }
+    const knownNpcTokens = [];
+    const tokenToNames = [];
+    const aliasesByName = new Map();
+    for (const n of adultFemaleNpcs) {
+      const myTokens = [n.name];
+      knownNpcTokens.push(n.name);
+      tokenToNames.push({ token: n.name, name: n.name });
+      for (const al of extractNpcShortAliases(n.name)) {
+        if (al.length >= 2 && (givenCount.get(al) || 0) === 1) {
+          knownNpcTokens.push(al);
+          myTokens.push(al);
+          tokenToNames.push({ token: al, name: n.name });
+        }
+      }
+      aliasesByName.set(n.name, myTokens);
+    }
+    tokenToNames.sort((a, b) => b.token.length - a.token.length);
+    return { adultFemaleNpcs, minorNpcNames, knownNpcTokens, tokenToNames, aliasesByName };
+  }
+
+  function buildAllActiveNpcAliasLookup(db) {
+    const allActive = Object.values(db?.npcs || {}).filter(n => n && !n.archived && n.name && n.name.length >= 2);
+    const segFreq = new Map();
+    for (const n of allActive) {
+      const candSet = new Set([
+        ...extractNpcShortAliases(n.name),
+        ...String(n.name).split('·').map(s => s.trim()).filter(s => s.length >= 2)
+      ]);
+      for (const tok of candSet) {
+        segFreq.set(tok, (segFreq.get(tok) || 0) + 1);
+      }
+    }
+    const uniqueAliasesByName = new Map();
+    for (const n of allActive) {
+      const candSet = new Set([
+        ...extractNpcShortAliases(n.name),
+        ...String(n.name).split('·').map(s => s.trim()).filter(s => s.length >= 2)
+      ]);
+      const uniq = [n.name];
+      if (n.id) uniq.push(n.id);
+      for (const tok of candSet) {
+        if ((segFreq.get(tok) || 0) === 1 && !uniq.includes(tok)) uniq.push(tok);
+      }
+      uniqueAliasesByName.set(n.name, uniq);
+    }
+    return uniqueAliasesByName;
+  }
+
+  function matchNamedAdultFemales(text, lookup) {
+    const s = String(text || '');
+    if (!s || !lookup || !lookup.tokenToNames.length) return [];
+    const hitNames = [];
+    for (const { token, name } of lookup.tokenToNames) {
+      if (s.includes(token) && !hitNames.includes(name)) hitNames.push(name);
+    }
+    return hitNames;
+  }
+
+  function isValidSlashCardPairAfter(afterDigitStr) {
+    return /^\s*\/\s*[1-6](?=$|[\s,，、+＋/（(\[【。!！])(?!\s*(?:的|成|分|折|\d))/.test(afterDigitStr);
+  }
+
+  function isValidCardDigitBoundary(afterDigitStr) {
+    if (!afterDigitStr) return true;
+    if (/^\.(?=\s*$)/.test(afterDigitStr)) return true;
+    if (/^[（(\[【。!！]/.test(afterDigitStr)) return true;
+    if (/^\s*\//.test(afterDigitStr)) return isValidSlashCardPairAfter(afterDigitStr);
+    if (/^[\s,，+＋]/.test(afterDigitStr)) return true;
+    if (/^、/.test(afterDigitStr)) return true;
+    return false;
+  }
+
+  function parseActionCardSelection(userText, prevAiMes, db = null) {
+    const t = String(userText || '').trim();
+    if (!t || !prevAiMes) return { resolvedQuery: t, expandedCardsOnly: '', selectedNums: [] };
+
+    const prefixM = t.match(/^(?:选|选择|执行)\s*/);
+    if (!prefixM) {
+      // Disallow player numbered prose lists ("1. 不去码头", "1、不去码头", "1) ...", "1: ...") & decimals/dates ("3.15行动")
+      if (/^\d\s*(?:\.(?=\s*\S)|[)）：:]\s*\S|、\s*(?![1-6](?:$|[\s,，、/+＋（(\[【。!！])))/.test(t)) {
+        return { resolvedQuery: t, expandedCardsOnly: '', selectedNums: [] };
+      }
+    }
+
+    let idx = prefixM ? prefixM[0].length : 0;
+    const firstRest = t.slice(idx);
+    const firstDigitM = firstRest.match(/^([1-6])/);
+    if (!firstDigitM || !isValidCardDigitBoundary(firstRest.slice(1))) {
+      return { resolvedQuery: t, expandedCardsOnly: '', selectedNums: [] };
+    }
+
+    const nums = [];
+    const inlineNotes = [];
+    while (idx < t.length) {
+      const rest = t.slice(idx);
+      const slashSepM = rest.match(/^\s*\/\s*(?=[1-6](?=$|[\s,，、+＋/（(\[【。!！])(?!\s*(?:的|成|分|折|\d)))/);
+      if (slashSepM) { idx += slashSepM[0].length; continue; }
+      const dunSepM = rest.match(/^、\s*(?=[1-6](?=$|[\s,，、/+＋（(\[【。!！]))/);
+      if (dunSepM) { idx += dunSepM[0].length; continue; }
+      const sepM = rest.match(/^[\s,，+＋]+/);
+      if (sepM) { idx += sepM[0].length; continue; }
+
+      const numM = rest.match(/^([1-6])/);
+      if (numM && isValidCardDigitBoundary(rest.slice(1))) {
+        if (!nums.includes(numM[1])) nums.push(numM[1]);
+        idx += numM[1].length;
+        continue;
+      }
+      const parenM = rest.match(/^(?:（[^）]*）|\([^)]*\)|\[[^\]]*\]|【[^】]*】)/);
+      if (parenM) {
+        inlineNotes.push(parenM[0]);
+        idx += parenM[0].length;
+        continue;
+      }
+      break;
+    }
+
+    const tailRest = t.slice(idx).replace(/^[\s.。、,，!！:：]+/, '').trim();
+    const cardTextsByNum = {};
+    for (const n of nums) {
+      const reCard = new RegExp('```' + n + '\\s*([\\s\\S]*?)```');
+      const found = String(prevAiMes).match(reCard);
+      if (found && found[1].trim()) {
+        cardTextsByNum[n] = found[1].trim();
+      }
+    }
+    const validNums = nums.filter(n => Boolean(cardTextsByNum[n]));
+    // Chronological ordering: when player co-selects Time-Skip Card 4 AND Evening/Intimate Card 5/6, execute 5/6 tonight BEFORE advancing days with 4!
+    const orderedNums = (validNums.includes('4') && validNums.some(n => n === '5' || n === '6'))
+      ? [...validNums.filter(n => n !== '4'), '4']
+      : validNums;
+    const expanded = orderedNums.map(n => `[执行行动${n}] ${cardTextsByNum[n]}`);
+    if (!expanded.length) {
+      const hasFencedCards = /```[1-6]\b/.test(String(prevAiMes));
+      return {
+        resolvedQuery: t,
+        expandedCardsOnly: '',
+        selectedNums: [],
+        extraNoteLen: 0,
+        soloDegraded56: hasFencedCards && nums.some(n => n === '5' || n === '6')
+      };
+    }
+    const expandedCardsOnly = expanded.join(' ');
+    const extraParts = [...inlineNotes, tailRest].filter(Boolean).join(' ').trim();
+
+    const picked56 = nums.filter(n => (n === '5' || n === '6') && cardTextsByNum[n]);
+    const lookup = buildAdultFemaleAliasLookup(db);
+    const { minorNpcNames, knownNpcTokens } = lookup;
+    const isSoloCard = (txt) => {
+      const mentionsAdultFemale = knownNpcTokens.some(tok => txt.includes(tok));
+      const mentionsMinor = minorNpcNames.some(nm => txt.includes(nm));
+      if (mentionsMinor && !mentionsAdultFemale) return true;
+      if (!mentionsAdultFemale && SOLO_OR_SCOUT_CUE_RE.test(txt)) return true;
+      if (INTERPERSONAL_INTIMATE_CUE_RE.test(txt)) return false;
+      if (mentionsAdultFemale) return false;
+      return !detectNsfwIntent(txt);
+    };
+    const otherCardsNsfw = nums
+      .filter(n => n !== '5' && n !== '6' && cardTextsByNum[n])
+      .some(n => detectNsfwIntent(cardTextsByNum[n]));
+    const soloDegraded56 = picked56.length > 0 && picked56.every(n => isSoloCard(cardTextsByNum[n])) && !detectNsfwIntent(extraParts) && !otherCardsNsfw;
+    const activePartners56 = [];
+    for (const n56 of picked56) {
+      for (const nm of matchNamedAdultFemales(cardTextsByNum[n56], lookup)) {
+        if (!activePartners56.includes(nm)) activePartners56.push(nm);
+      }
+    }
+
+    return {
+      resolvedQuery: `${expandedCardsOnly}${extraParts ? ' 玩家补充要求：' + extraParts : ''}`.trim(),
+      expandedCardsOnly,
+      selectedNums: orderedNums,
+      extraNoteLen: extraParts.length,
+      soloDegraded56,
+      activePartners56
+    };
+  }
+
+  function resolveUserQueryWithActionCard(userText, prevAiMes) {
+    return parseActionCardSelection(userText, prevAiMes).resolvedQuery;
+  }
+
+  function detectNsfwIntent(resolvedQuery) {
+    let s = String(resolvedQuery || '').trim();
+    if (!s) return false;
+    // Strip leading numbered prose list prefix ("5. 不去码头") or fraction prefix ("5/6的物资") so L1's raw 5/6 digit branch doesn't misfire
+    if (/^[56]\s*(?:\.(?=\s*\S)|[)）：:]\s*\S|、\s*(?![1-6](?:$|[\s,，、/+＋（(\[【。!！])))/.test(s)) {
+      s = s.replace(/^[56]\s*[.、)）：:]+\s*/, '');
+    } else if (/^(?:[1-6]\s*\/\s*)*[56]\s*\/\s*(?:\d\d|\d\s*(?:的|成|分|折)|[1-9](?![\s,，、+＋/（(\[【。!！]|$))/.test(s) || /^[1-4]\s*\/\s*[56](?:\s*(?:的|成|分|折)|(?![\s,，、+＋/（(\[【。!！]|$))/.test(s)) {
+      s = s.replace(/^\d+\s*\/\s*\d+\s*/, '');
+    }
+    return NSFW_INTENT_RE.test(s);
+  }
+
+  function isDormantPreOutbreakContact(n, db, activeTeamBlob = '') {
+    if (!db || db._postOutbreakFloor < 0 || (db.lastFloor || 0) < db._postOutbreakFloor + 12) return false;
+    const rel = extractRelationNum(n.score);
+    if (hasNsfwContent(n.nsfw)) return false;
+    if (activeTeamBlob && n.name && activeTeamBlob.includes(n.name)) return false;
+    const ownedStems = extractOwnedBaseStems(db);
+    const controlledStems = Object.values(db.nodes || {})
+      .filter(nd => /已清空|受控|通车|盟友/.test(nd.status || ''))
+      .map(nd => nd.name.slice(0, 4));
+    const npcBlob = `${n.location || ''} ${n.org || ''} ${n.role || ''} ${n.note || ''}`;
+    if (/(?:驻岛|抵岛|在岛|登岛|本岛|驻地|本部|主基地|在营|抵营|入堡|驻堡|在舰|驻舰|随队|随车|内城|主楼|归建)/.test(npcBlob)) return false;
+    if ([...ownedStems, ...controlledStems].some(st => st.length >= 2 && npcBlob.includes(st))) return false;
+    if (
+      rel < 55 &&
+      (n.updatedFloor || 0) <= db._postOutbreakFloor + 15 &&
+      /贵宾楼/.test(n.location || '') &&
+      /(?:外聘|外部|经纪|贸易|特聘|访客|宾客|顾问)/.test(`${n.role || ''} ${n.org || ''} ${n.note || ''}`)
+    ) {
+      return true;
+    }
+    if (rel >= 45) return false;
+    if ((n.updatedFloor || 0) < db._postOutbreakFloor - 2) return true;
+    return (n.updatedFloor || 0) <= db._postOutbreakFloor + 15 && /(?:律所|律师|税务|地产|中介|经纪|银行|投行|基金|离岸|商业洽购|大客户|外聘)/.test(`${n.location || ''} ${n.role || ''}`);
+  }
+
+  // L1 Master Directory (Relaxed 2-tier elastic folding + deterministic D-Day calendar lock + grouped dormant contacts)
+  function buildL1Index(db, opts = {}) {
+    if (isDbEmpty(db)) return '';
+    const isPost = db._postOutbreakFloor >= 0;
+    const curLocText = String(opts.curLocText || '');
+    const resolvedQuery = String(opts.resolvedQuery || '');
+    const coPresentSet = opts.coPresentNames instanceof Set ? opts.coPresentNames : new Set();
+    const focusBlob = `${curLocText}\n${resolvedQuery}`;
+    const out = ['[一、全局常驻总目录（L1 Macro Directory · 100%全量清册，严禁遗忘存在性、严禁篡改人物已锁定性别/年龄/人种或合并型号/团队）]'];
+
+    if (db.currentDate) {
+      const daysToD0 = db.currentUtc !== null ? Math.round((D0_UTC_MS - db.currentUtc) / 86400000) : null;
+      const elapsedTag = (db.firstDate && db.elapsedCalendarDays)
+        ? `｜自开局${db.firstDate}累计第${db.elapsedCalendarDays}个自然日`
+        : '';
+      const monthHint = db.currentUtc !== null ? `｜大小月实算:${getUtcMonthLengthHint(db.currentUtc)}` : '';
+      const d0Clause = (daysToD0 !== null && daysToD0 > 0)
+        ? `①距【2019.08.18全球总爆发D+0】剩${daysToD0}天(即${db.currentDDay})`
+        : `当前标尺=${db.currentDDay}(基准D+0=2019.08.18)`;
+      const breachClause = (db.daysToBreach !== null && db.daysToBreach > 0)
+        ? `｜②距【2019.08.04高纬冻土钻探破土D-14】仅剩${db.daysToBreach}天(即D-Day减14天！前文【世界暗流】若曾把D-XXX直接写成距冻土破开/惊醒天数属多算14天，本轮必须纠偏按${db.daysToBreach}天推算，严禁混同！)`
+        : (db.daysToBreach === 0
+          ? '｜②当日即为【2019.08.04高纬冻土钻探破土日(D-14)】'
+          : (db.daysToBreach !== null && db.daysToBreach >= -13 && db.daysToBreach < 0
+            ? `｜②当前正处【8.04~8.17 P-0α七天潜伏扩散窗(已破土${Math.abs(db.daysToBreach)}天，疑似暴露隔离上限7天，严禁套用14天隔离)】`
+            : ''));
+      const todayStatusTag = db._hasDailyCheckIn
+        ? `｜今日(${db.currentDate})打卡状态：${db._todayCheckedIn ? '今日额度已结算(同日内禁重复打卡)' : '今日尚未打卡(同日未明令不抢抽，跨日须含今日一并批结)'}`
+        : '';
+      const checkInRule = db._hasDailyCheckIn
+        ? `｜跨期打卡锁：同日未明令不抢抽；跨≥1自然日须按未打卡日数批结，正文1~2句过渡并独立插入单行 <div class="apoc-sys"><b>【系统通告】</b>...</div>（细则见模块H1，禁写进CoT或正文复抄清单）`
+        : '';
+      const wkTag = db.currentUtc !== null ? `(${formatUtcWeekday(db.currentUtc)})` : '';
+      out.push(`• 精确历法与双倒计时硬锁(UTC校验)：上一轮=${db.currentDate}${wkTag}${elapsedTag}${monthHint}｜${d0Clause}${breachClause}${todayStatusTag}${checkInRule}`);
+    }
+    const idLockStr = formatPlayerIdentityLock(db);
+    if (db.player_ledger && (idLockStr || db.player_ledger.combatTier || db.player_ledger.netWorth || db.player_ledger.keyReserves)) {
+      const plParts = [];
+      if (idLockStr) plParts.push(`固定身份=${idLockStr}(严禁改名或误用平台用户名)`);
+      if (db.player_ledger.combatTier) plParts.push(`战力=${db.player_ledger.combatTier}`);
+      if (db.player_ledger.netWorth) plParts.push(`净值/携行=${db.player_ledger.netWorth}`);
+      if (db.player_ledger.keyReserves && db.player_ledger.keyReserves !== db.player_ledger.netWorth) {
+        plParts.push(`${db._hasStorageSpace ? '空间/核心底账' : '核心物资底账'}=${db.player_ledger.keyReserves}`);
+      }
+      out.push(`• 主角核心台账锁(严禁姓名年龄漂移、算术漂移或漏扣已动用底牌)：${plParts.join(' ｜ ')}`);
+    }
+
+    const activeTeamBlob = [
+      ...Object.values(db.teams_civ).map(t => `${t.leader || ''} ${t.count || ''} ${t.duty || ''}`),
+      ...Object.values(db.teams_mil).map(t => `${t.commander || ''} ${t.strength || ''}`)
+    ].join(' ');
+    const teamLeaderBlob = [
+      ...Object.values(db.teams_civ).map(t => t.leader || ''),
+      ...Object.values(db.teams_mil).map(t => t.commander || '')
+    ].join(' ');
+
+    const allActiveNpcs = Object.values(db.npcs).filter(n => !n.archived);
+    if (allActiveNpcs.length) {
+      const coreNpcs = [];
+      const dormantNpcs = [];
+      for (const n of allActiveNpcs) {
+        if (isDormantPreOutbreakContact(n, db, activeTeamBlob)) dormantNpcs.push(n);
+        else coreNpcs.push(n);
+      }
+      // Relaxed 2-tier roster (Top 48 expanded with <=6-char personality micro-tag; overflow >48 kept in compact 1-line garrison index)
+      const L1_CORE_NPC_CAP = 48;
+      const rankedCoreNpcs = coreNpcs.length > L1_CORE_NPC_CAP
+        ? [...coreNpcs].sort((a, b) => {
+            const rankNpc = (n) => {
+              let r = 0;
+              if (coPresentSet.has(n.name)) r += 200;
+              if (resolvedQuery && n.name && resolvedQuery.includes(n.name)) r += 180;
+              const locCore = String(n.location || '').split(/[（(·\s]/)[0].replace(/^(?:加拿大|美国|中国)/, '').slice(0, 5);
+              if (locCore.length >= 2 && focusBlob.includes(locCore)) r += 60;
+              const rel = extractRelationNum(n.score);
+              if (hasNsfwContent(n.nsfw) || rel >= 80) r += 75;
+              else if (rel >= 65) r += 35;
+              if (n.name && teamLeaderBlob.includes(n.name)) r += 45;
+              r += Math.min(45, Math.max(0, (n.updatedFloor || 0) - Math.max(0, (db.lastFloor || 0) - 45)));
+              return r;
+            };
+            return rankNpc(b) - rankNpc(a);
+          })
+        : coreNpcs;
+      const primaryCoreNpcs = rankedCoreNpcs.slice(0, L1_CORE_NPC_CAP);
+      const overflowGarrisonNpcs = rankedCoreNpcs.slice(L1_CORE_NPC_CAP);
+      const formatFullL1Npc = (n) => {
+        const cleanRole = String(n.role || '').split(/[（(]/)[0].trim().slice(0, 11).replace(/[、，,/]+$/, '');
+        const orgRoleRaw = `${n.org || ''} ${n.role || ''}`.replace(/对接外聘/g, '');
+        const orgRoleNoOrig = orgRoleRaw.replace(/[（(][^）)]*(?:原|前|曾任|对接|配合|协同)[^）)]*[）)]/g, '');
+        const scoreClean = String(n.score || '').replace(/对接外聘/g, '').replace(/[（(][^）)]*(?:对接|配合|协同)[^）)]*[）)]/g, '');
+        const isExplicitExternal = /(?:特聘外部|外部顾问|外聘|外部法律|律所|律师事务所|会计师事务所|经纪行|中介|猎头公司)/.test(`${orgRoleNoOrig} ${scoreClean}`)
+          && !/(?:正式转入|常设体系|内部常设|受雇全职|直属核心|入编|并入)/.test(`${orgRoleNoOrig} ${scoreClean}`);
+        const isPartnerOrAlly = /(?:^|[\s·(（])(?:LP|盟友|友方|外部友方|军港|联队|独立机构|联合会)(?:$|[\s·)）])/.test(orgRoleRaw) && !/(?:直属|受雇|运营公司|麾下)/.test(orgRoleRaw);
+        const orgTag = isExplicitExternal
+          ? '外部顾问'
+          : (!isPartnerOrAlly && /(?:受雇|直属|驻岛|常驻|驻地|驻营|驻堡|运营公司|麾下|家族办公室|先遣组|防务部|运维中心|常设体系|全系|总院|创伤医院|水电运行|银行总部|法律事务与调解部|海铁物流|海铁实体|航空防务|陆域防务|海上防务)/.test(`${orgRoleNoOrig} ${scoreClean}`) ? '直属骨干' : '');
+        const rawLocPart = n.location ? n.location.split(/[（(]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 12) : '';
+        const cleanLoc = rawLocPart ? '@' + rawLocPart : '';
+        const cleanScore = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '');
+        const shortPer = n.personality
+          ? stripCompulsivePropTicsForL2(n.personality).split(/[、，,；;｜|]/)[0].trim().slice(0, 6)
+          : '';
+        const meta = [orgTag, n.genderAge, n.heritage, n.tier, cleanRole, shortPer, cleanLoc, cleanScore].filter(Boolean).join('·');
+        return `${n.id ? '[' + n.id + ']' : ''}${n.name}(${meta || '在册'})`;
+      };
+      const items = primaryCoreNpcs.map(formatFullL1Npc);
+      out.push(`• 在册人物与职权分流名册(核心活跃${primaryCoreNpcs.length}/${coreNpcs.length}人·外部顾问仅管本行契约禁跨界包办，内部骨干由主角直管)：${items.join('；')}`);
+      if (overflowGarrisonNpcs.length) {
+        const slimItems = overflowGarrisonNpcs.map(n => {
+          const rShort = String(n.role || '').split(/[（(、/]/)[0].trim().slice(0, 9);
+          const lShort = n.location ? '@' + n.location.split(/[（(·]/)[0].replace(/^(?:加拿大|美国|中国)/, '').trim().slice(0, 8) : '';
+          const sShort = String(n.score || '').replace(/\([^)]*\)|（[^）]*）/g, '').trim();
+          return `${n.id ? '[' + n.id + ']' : ''}${n.name}[${[rShort, lShort, sShort].filter(Boolean).join('·')}]`;
+        });
+        out.push(`• 其余在岗驻守骨干简册(${overflowGarrisonNpcs.length}人·完整人设语态由L2按需自动调出)：${slimItems.join('；')}`);
+      }
+      if (dormantNpcs.length) {
+        out.push(`• 灾前旧识/暂未通联备查(${dormantNpcs.length}人)：` + dormantNpcs.map(n => `${n.id ? '[' + n.id + ']' : ''}${n.name}[${String(n.role || '旧识').split(/[（(]/)[0].slice(0, 12)}]`).join('、'));
+      }
+    }
+
+    ensureAllEntityIds(db);
+    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
+
+    const tCiv = Object.values(db.teams_civ);
+    if (tCiv.length) {
+      const L1_TCIV_FULL_CAP = 26;
+      if (tCiv.length <= L1_TCIV_FULL_CAP) {
+        out.push(`• 民事团队(${tCiv.length}支·更新/改编请带[#ID])：` + tCiv.map(t => `${idTag(t)}${t.name}[${t.leader || '-'}·${String(t.count || '-').split(/[（(]/)[0].trim()}·${String(t.state || '在岗').split(/[（(]/)[0].trim()}]`).join('；'));
+      } else {
+        const rankedTCiv = [...tCiv].sort((a, b) => (b.updatedFloor || 0) - (a.updatedFloor || 0));
+        const headCiv = rankedTCiv.slice(0, L1_TCIV_FULL_CAP).map(t => `${idTag(t)}${t.name}[${t.leader || '-'}·${String(t.count || '-').split(/[（(]/)[0].trim()}·${String(t.state || '在岗').split(/[（(]/)[0].trim()}]`).join('；');
+        const tailCiv = rankedTCiv.slice(L1_TCIV_FULL_CAP).map(t => `${idTag(t)}${t.name}[${String(t.count || '-').split(/[（(]/)[0].trim()}]`).join('、');
+        out.push(`• 民事团队(共${tCiv.length}支·主力${L1_TCIV_FULL_CAP}支·更新/改编请带[#ID])：${headCiv}；［另有常设工坊与后勤班组 ${rankedTCiv.length - L1_TCIV_FULL_CAP} 支：${tailCiv}］`);
+      }
+    }
+
+    const tMil = Object.values(db.teams_mil);
+    if (tMil.length) {
+      out.push(`• 武装团队(${tMil.length}支·更新/改编请带[#ID])：` + tMil.map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
+    }
+
+    const eCiv = Object.values(db.equips_civ);
+    if (eCiv.length) {
+      const rankedCiv = [...eCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false));
+      const L1_CIV_CAP = 26;
+      if (rankedCiv.length <= L1_CIV_CAP) {
+        out.push(`• 民用设备(${eCiv.length}项·变更/民改军请带[#ID])：` + rankedCiv.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+      } else {
+        const shownCiv = rankedCiv.slice(0, L1_CIV_CAP).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
+        const foldedCiv = rankedCiv.slice(L1_CIV_CAP);
+        const nVeh = foldedCiv.filter(e => /载具|交通/.test(e.category || '')).length;
+        const nInd = foldedCiv.filter(e => /母机|产线|工业/.test(e.category || '')).length;
+        const nMed = foldedCiv.length - nVeh - nInd;
+        out.push(`• 民用设备(共${eCiv.length}项·主力前${L1_CIV_CAP}项·变更请带[#ID])：${shownCiv}；［另有${db._hasStorageSpace ? '空间/库房储备设备' : '库房储备设备'}与专业工具 ${foldedCiv.length} 项（工业产线${nInd}/科研医疗民生${nMed}/载具${nVeh}），完整规格由L2按需自动调出］`);
+      }
+    }
+
+    const eMil = Object.values(db.equips_mil);
+    if (eMil.length) {
+      const rankedMil = [...eMil].sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true));
+      const L1_MIL_CAP = 28;
+      if (rankedMil.length <= L1_MIL_CAP) {
+        out.push(`• 军用设备(${eMil.length}项·变更/增减请带[#ID])：` + rankedMil.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；'));
+      } else {
+        const shownMil = rankedMil.slice(0, L1_MIL_CAP).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；');
+        out.push(`• 军用设备(共${eMil.length}项·主力前${L1_MIL_CAP}项·变更请带[#ID])：${shownMil}；［另有库存单兵军械与战术配件储备 ${rankedMil.length - L1_MIL_CAP} 项，完整型号由L2按需自动调出］`);
+      }
+    }
+
+    const sites = Object.values(db.sites);
+    if (sites.length) {
+      const builtSites = sites.filter(s => s.stage === 'built');
+      const builtBySite = new Map();
+      for (const s of builtSites) {
+        const sn = s.siteName || '未名据点';
+        if (!builtBySite.has(sn)) builtBySite.set(sn, []);
+        const cleanZn = String(s.zoneName || '').replace(/[（(]100%竣工(?:交付)?[）)]/g, '').trim();
+        builtBySite.get(sn).push(`${idTag(s)}${cleanZn}`);
+      }
+      const siteEntries = [...builtBySite.entries()];
+      const primarySiteName = siteEntries.length ? siteEntries.slice().sort((a, b) => b[1].length - a[1].length)[0][0] : '';
+      const builtZones = siteEntries.map(([sn, zs]) => {
+        const snCore = sn.slice(0, Math.min(4, sn.length));
+        const isFocusSite = sn === primarySiteName || (snCore.length >= 2 && focusBlob.includes(snCore));
+        if (isFocusSite || zs.length <= 6) return `${sn}::${zs.join('/')}`;
+        return `${sn}::${zs.slice(0, 5).join('/')}/...(共${zs.length}处·详档由L2调出)`;
+      });
+      const wipZones = sites.filter(s => s.stage === 'wip').map(s => {
+        const pctTag = (s.pct !== null && s.pct !== undefined) ? `${s.pct}%` : '进行中';
+        const winTag = s.targetWindow ? `·${s.targetWindow}` : '';
+        return `${idTag(s)}${s.zoneName}[${pctTag}${winTag}]`;
+      });
+      if (builtSites.length) out.push(`• 已落成空间(${builtSites.length}处)：${builtZones.join('；')}`);
+      if (wipZones.length) out.push(`• 进行中队列(${wipZones.length}项·竣工核销请带[#ID]，未交付严禁提前写入已落成实景)：${wipZones.join('；')}`);
+    }
+
+    const nodes = Object.values(db.nodes || {});
+    const radar = analyzeSettlementPerimeterRadar(db);
+    if (radar.anchors.length) {
+      // Relaxed 2-tier radar anchor folding: Top 5 focus anchors expanded + overflow distant anchors summarized in 1 line + single deduplicated disclaimer
+      const L1_FOCUS_ANCHOR_CAP = 5;
+      const perAnchorL1Cap = radar.anchors.length >= 5 ? 5 : (radar.anchors.length >= 2 ? 8 : 14);
+      const anchorEntries = radar.anchors.map((a, idx) => {
+        const bucket = radar.byAnchor.get(a.key);
+        const linked = (bucket ? bucket.nodes : []).slice().sort((x, y) => {
+          const rDiff = classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank;
+          if (rDiff !== 0) return rDiff;
+          const dx = isFinite(x.distanceKm) ? x.distanceKm : 99999;
+          const dy = isFinite(y.distanceKm) ? y.distanceKm : 99999;
+          if (Math.abs(dx - dy) >= 5) return dx - dy;
+          return (y.node.updatedFloor || 0) - (x.node.updatedFloor || 0);
+        });
+        const needsSurvey = !linked.length && !(bucket?.coveredBy || bucket?.coveredReason);
+        let focusScore = idx === 0 ? 35 : 0; // Home base baseline priority
+        if (needsSurvey) focusScore += 500;
+        if (a.stage !== 'built') focusScore += 90;
+        if (a.stem && a.stem.length >= 2 && focusBlob.includes(a.stem)) focusScore += 220;
+        if (linked.some(x => x.node.name && resolvedQuery.includes(x.node.name))) focusScore += 180;
+        const maxFl = linked.reduce((mx, x) => Math.max(mx, x.node.updatedFloor || 0), 0);
+        focusScore += Math.min(30, Math.max(0, maxFl - Math.max(0, (db.lastFloor || 0) - 30)));
+        return { a, bucket, linked, needsSurvey, focusScore, idx };
+      });
+      const focusKeys = new Set(
+        anchorEntries
+          .slice()
+          .sort((x, y) => y.focusScore - x.focusScore || x.idx - y.idx)
+          .slice(0, Math.max(L1_FOCUS_ANCHOR_CAP, anchorEntries.filter(e => e.needsSurvey).length))
+          .map(e => e.a.key)
+      );
+      const foldedAnchorSummaries = [];
+      let hadHiddenNodes = false;
+      for (const entry of anchorEntries) {
+        const { a, bucket, linked } = entry;
+        const stageTag = a.stage === 'built' ? '已落成核心聚集点' : `已锁定核心聚集点${a.pct ? '·进度' + a.pct + '%' : ''}`;
+        if (!focusKeys.has(a.key) && linked.length) {
+          const topIds = linked.slice(0, 2).map(({ node: n }) => `${idTag(n)}${n.name}`).join('、');
+          foldedAnchorSummaries.push(`${a.label}(${linked.length}处:${topIds}${linked.length > 2 ? '..' : ''})`);
+          hadHiddenNodes = true;
+          continue;
+        }
+        if (linked.length) {
+          const shownRing = linked.slice(0, perAnchorL1Cap);
+          const formattedRing = shownRing.map(({ node: n, spatial }) => {
+            const dimStr = spatial.dimLabels.slice(0, 2).join('/');
+            return `${idTag(n)}${n.name}[${dimStr ? dimStr + '·' : ''}${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`;
+          }).join('；');
+          const remCnt = linked.length - perAnchorL1Cap;
+          if (remCnt > 0) hadHiddenNodes = true;
+          const foldTail = remCnt > 0 ? `；［外围另有 ${remCnt} 处节点备查］` : '';
+          out.push(`• 核心聚集点「${a.label}」(${stageTag})四周海陆空市镇棋盘(共${linked.length}处·近距主力${shownRing.length}处·更新请带[#ID])：${formattedRing}${foldTail}`);
+        } else if (bucket?.coveredBy || bucket?.coveredReason) {
+          out.push(`• 核心聚集点「${a.label}」(${stageTag})与邻近已测绘聚集点${bucket.coveredBy ? `「${bucket.coveredBy.label}」` : ''}共享周边海陆空市镇棋盘（无需重复新建周边NODE）`);
+        } else {
+          out.push(`• [待测绘] 核心聚集点「${a.label}」(${stageTag})周边海陆空棋盘待补齐：请于本轮 apoc-delta 依真实世界地理输出 4~6 条 UPSERT | NODE（vector 严格用 "@${a.stem}·[海路/陆路/铁道/空域] 距${a.stem}X公里·方位·耗时"），补齐四周海/水路、陆/铁道与空域邻近市镇与机场（禁测绘过渡工坊）`);
+        }
+      }
+      if (foldedAnchorSummaries.length) {
+        out.push(`• 其余已控战略聚集点棋盘(${foldedAnchorSummaries.length}座)：${foldedAnchorSummaries.join('；')}`);
+      }
+      if (hadHiddenNodes) {
+        out.push(`  ↳ 棋盘检索锁：折叠节点在提及地名/方位时由L2自动调出详档，已探明区域严禁重复新建同名或细分NODE。`);
+      }
+      if (radar.secondaryNodes.length) {
+        const secSorted = radar.secondaryNodes.slice().sort((x, y) => classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank);
+        const shownSec = secSorted.slice(0, 6);
+        const secTail = secSorted.length > 6 ? `；［另有远域备查节点 ${secSorted.length - 6} 处由L2按需调出］` : '';
+        out.push(`• 过渡期日常与远域备选节点(${secSorted.length}处)：` + shownSec.map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '备查'}]`).join('；') + secTail);
+      }
+    } else if (nodes.length) {
+      const sortedNodes = [...nodes].sort((a, b) => classifyNodePriority(a, isPost).rank - classifyNodePriority(b, isPost).rank);
+      const shownFlat = sortedNodes.slice(0, 16);
+      const flatTail = sortedNodes.length > 16 ? `；［另有外围节点 ${sortedNodes.length - 16} 处由L2按需调出］` : '';
+      out.push(`• 已探明周边环境与外部节点(${nodes.length}处)：` + shownFlat.map(n => `${idTag(n)}${n.name}[${String(n.vector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；') + flatTail);
+    }
+
+    if (typeof collectUnifiedTasks === 'function') {
+      const unified = collectUnifiedTasks(db);
+      const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda');
+      if (coreTasks.length) {
+        const fmtTaskList = coreTasks.slice(0, 14).map(t => {
+          const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+          const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
+          const st = t.status === '待决请示' ? '⚡待决请示' : (t.progress || '进行中');
+          const dt = t.updatedDate ? `·更新${t.updatedDate}` : '';
+          const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
+          return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
+        });
+        out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日未点选亦须按流逝日自动推进并写Delta TASK/SITE·结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
+      }
+    }
+
+    if (db.chronicle.length) {
+      const recentChron = db.chronicle.slice(-8).map(c => `[${c.id} ${c.date}] ${sliceAtBoundary(c.summary, 64, 34)}`);
+      out.push(`• 关键编年脉络(共${db.chronicle.length}条)：${recentChron.join(' ｜ ')}`);
+    }
+    if (Array.isArray(db.recent_undercurrents) && db.recent_undercurrents.length) {
+      out.push(`• 未决世界暗流线索(近${db.recent_undercurrents.length}条·属屏外上帝视角伏笔，未经电台/侦察实证前主角与在场NPC严禁未卜先知)：` + db.recent_undercurrents.map(u => `${u.date ? `[${u.date}]` : ''}${u.text}`).join(' ｜ '));
+    }
+
+    return out.join('\n');
+  }
+
+  function scoreRecord(recText, keyTokens, primaryQuery, contextQuery, activeDomains, bgDomains = null) {
+    let score = 0;
+    const hay = String(recText || '');
+    let bestKeyBonus = 0;
+    for (const kt of keyTokens) {
+      if (!kt || kt.length < 2) continue;
+      if (primaryQuery.includes(kt)) { bestKeyBonus = 30; break; }
+      if (contextQuery.includes(kt) && bestKeyBonus < 12) bestKeyBonus = 12;
+    }
+    score += bestKeyBonus;
+    const rDomains = getDomainTags(hay);
+    let domBonus = 0;
+    if (activeDomains) {
+      for (const tag of activeDomains) {
+        if (rDomains.has(tag)) domBonus += 9;
+      }
+    }
+    if (bgDomains) {
+      for (const tag of bgDomains) {
+        if ((!activeDomains || !activeDomains.has(tag)) && rDomains.has(tag)) domBonus += 3;
+      }
+    }
+    score += Math.min(18, domBonus);
+    const cleanQ = primaryQuery.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    const seenBg = new Set();
+    for (let i = 0; i < cleanQ.length - 1 && i < 320; i++) {
+      const bg = cleanQ.slice(i, i + 2);
+      if (bg.length === 2 && !seenBg.has(bg)) {
+        seenBg.add(bg);
+        if (hay.includes(bg)) score += 1.8;
+      }
+    }
+    return score;
+  }
+
+  function getRecordAgeDays(dateStr, currentUtc) {
+    if (!dateStr || currentUtc === null || currentUtc === undefined) return null;
+    const dm = String(dateStr).trim().match(/^(20\d{2})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
+    if (!dm) return null;
+    const recUtc = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+    if (isNaN(recUtc)) return null;
+    return Math.floor((currentUtc - recUtc) / 86400000);
+  }
+
+  function extractPureProseFromAiFloor(mesText) {
+    let s = String(mesText || '');
+    if (!s) return '';
+    s = s.replace(/<details\b[^>]*>[\s\S]*?<\/details>/gi, '');
+    const hrIdx = s.search(/\n---\s*(?:\n|$)/);
+    if (hrIdx >= 0) s = s.slice(0, hrIdx);
+    s = s.replace(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-[^"']*["'][^>]*>[\s\S]*?<\/div>/gi, '');
+    s = s.replace(/<[^>]+>/g, '').replace(/\*\*+/g, '');
+    return s.trim();
+  }
+
+  function calcClauseBigramOverlap(a, b) {
+    const norm = s => String(s || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '');
+    const na = norm(a), nb = norm(b);
+    if (na.length < 4 || nb.length < 4) return 0;
+    const setA = new Set();
+    for (let i = 0; i < na.length - 1; i++) setA.add(na.slice(i, i + 2));
+    const setB = new Set();
+    for (let i = 0; i < nb.length - 1; i++) setB.add(nb.slice(i, i + 2));
+    let hit = 0;
+    for (const g of setA) if (setB.has(g)) hit++;
+    return hit / Math.max(1, Math.min(setA.size, setB.size));
+  }
+
+  function buildBackgroundTaskClockGuard(db, opts = {}) {
+    if (!db || typeof collectUnifiedTasks !== 'function') return [];
+    const unified = collectUnifiedTasks(db);
+    const allActive = unified.active || [];
+    const coreTasks = allActive.filter(t => t.source !== 'agenda');
+    const pendingGateTasks = allActive.filter(t => t.status === '待决请示');
+    if (!coreTasks.length && !pendingGateTasks.length) return [];
+
+    const previewStr = String(opts.timeSkipPreview || '');
+    const exactM = previewStr.match(/精确跨度=(\d+)天/);
+    const fuzzyDeltas = [...previewStr.matchAll(/→跨(\d+)天/g)].map(m => Number(m[1])).filter(isFinite);
+    let plannedJumpDays = exactM
+      ? Number(exactM[1])
+      : (fuzzyDeltas.length ? Math.round((Math.min(...fuzzyDeltas) + Math.max(...fuzzyDeltas)) / 2) : 0);
+    if (!plannedJumpDays && opts.isTimeSkip) {
+      plannedJumpDays = 3;
+    }
+
+    const dueItems = [];
+    for (const t of coreTasks) {
+      if (t.status === '待决请示') continue; // HARD GATE: never auto-advance tasks paused for player decision!
+      const ageDays = getRecordAgeDays(t.updatedDate, db.currentUtc);
+      const baseAge = (ageDays !== null && ageDays > 0) ? ageDays : 0;
+      const totalElapsed = baseAge + plannedJumpDays;
+      if (totalElapsed >= 2 || plannedJumpDays >= 1) {
+        dueItems.push({ task: t, elapsed: Math.max(1, totalElapsed) });
+      }
+    }
+    if (!dueItems.length && !(plannedJumpDays >= 1 && pendingGateTasks.length)) return [];
+
+    const pendingClause = pendingGateTasks.length
+      ? `；④【待决冻结锁】：${pendingGateTasks.slice(0, 4).map(t => `${t.id && t.source !== 'team_exp' ? '[' + t.id + ']' : ''}${t.title}`).join('、')} 现处「待决请示」门禁态，本轮未获玩家明确拍板前严禁擅自代签协议、代拨底牌或自动结项`
+      : '';
+    if (!dueItems.length) {
+      return [`【⏸️ 在途待决事项防越权冻结锁】${pendingClause.slice(1)}！`];
+    }
+
+    dueItems.sort((a, b) => b.elapsed - a.elapsed);
+    const itemDesc = dueItems.slice(0, 7).map(({ task: t, elapsed }) => {
+      const idStr = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+      const tblHint = t.source === 'site_wip' ? 'SITE' : (t.source === 'team_exp' && t.id ? `TASK并更新[${t.id}]TEAM_MIL` : 'TASK');
+      return `${idStr}${t.title}(${t.category}·距上次更新已流逝约${elapsed}天·现态:${t.progress}${t.schedule ? '·排期:' + sliceAtBoundary(t.schedule, 22, 10) : ''}→同步${tblHint})`;
+    }).join('；');
+
+    return [
+      `【⏰ 全局在途任务与工程后台推进钟（玩家未点选亦须按流逝日历同步推进！）】：算入本轮时间跨度后，以下已授权事项距上次刷新已流逝多日——${itemDesc}。执行铁律：①仅限已获授权的常规行军测绘、铺轨基建、试制生产、练兵与既有定额易货按真实日进度推进，并于 apoc-delta 输出 UPSERT | TASK（固定土木/铁轨同步更新 UPSERT | SITE，100%竣工则转正或 COMPLETE | TASK）；②非主视角现场勿在正文长篇抢戏；③【越权分水岭硬停表】：凡遇首次接触未知势力/外交许诺、突发强敌或战损风险、需动用空间底牌/重火基数、核心主官任免或路线战略改道，严禁在跨期正文替主角代发无线电拍板，须停在分叉前夕将 TASK 标为「待决请示」浮出至 apoc-news 与底部 1~3 行动卡${pendingClause}！`
+    ];
+  }
+
+  function buildActionCardCooldownGuard(db, opts = {}) {
+    const hist = Array.isArray(db?.recent_act_history) ? db.recent_act_history : [];
+    if (!hist.length) return [];
+    const curLocText = String(opts.curLocText || '');
+    const parsed = opts.parsedSel || opts.parsedAction || (opts.userQuery ? parseActionCardSelection(opts.userQuery, opts.prevAiMes || '', db) : null);
+    const selectedNums = new Set((opts.selectedNums || parsed?.selectedNums || []).map(String));
+    const isTimeSkip = Boolean(opts.isTimeSkip);
+    const resolvedQuery = String(opts.resolvedQuery || parsed?.resolvedQuery || opts.userQuery || '');
+    const lines = [];
+
+    // 1. 1-turn 5/6 card adult-female cooldown + same-night 5->6 active partner exemption (A3) + same-base rotation candidates
+    const recent1 = hist.slice(-1);
+    const rawCooldown1 = [];
+    for (const h of recent1) {
+      for (const nm of (h.targets56 || [])) {
+        if (!rawCooldown1.includes(nm)) rawCooldown1.push(nm);
+      }
+    }
+
+    const lookup = buildAdultFemaleAliasLookup(db);
+    const activePartnerSet = new Set(Array.isArray(opts.activePartnerNames) ? opts.activePartnerNames.filter(Boolean) : []);
+    if (!isTimeSkip || ((selectedNums.has('5') || selectedNums.has('6')) && !selectedNums.has('4'))) {
+      if ((selectedNums.has('5') || selectedNums.has('6')) && !parsed?.soloDegraded56) {
+        for (const nm of (parsed?.activePartners56 || [])) activePartnerSet.add(nm);
+        if (!activePartnerSet.size && resolvedQuery) {
+          for (const nm of matchNamedAdultFemales(resolvedQuery, lookup)) activePartnerSet.add(nm);
+        }
+      } else if (resolvedQuery && (detectNsfwIntent(resolvedQuery) || INTERPERSONAL_INTIMATE_CUE_RE.test(resolvedQuery))) {
+        for (const nm of matchNamedAdultFemales(resolvedQuery, lookup)) activePartnerSet.add(nm);
+      }
+    }
+
+    const exemptPartners = [...activePartnerSet];
+    const cooldown1 = rawCooldown1.filter(nm => !activePartnerSet.has(nm));
+    const exemptNote = exemptPartners.length
+      ? `(注：若本轮正与${exemptPartners.join('、')}处于当晚未跨夜私密现场，6号深度留宿卡豁免冷却可自然续接同一人)`
+      : '';
+
+    const activeTeamBlob = [
+      ...Object.values(db?.teams_civ || {}).map(t => `${t.leader || ''} ${t.count || ''} ${t.duty || ''}`),
+      ...Object.values(db?.teams_mil || {}).map(t => `${t.commander || ''} ${t.strength || ''}`)
+    ].join(' ');
+    const locSegM = curLocText.match(/[▸►]\s*([^｜|]+)/);
+    const rawLocSeg = (locSegM ? locSegM[1] : curLocText).trim();
+    const strippedRegion = rawLocSeg
+      .replace(/^(?:加拿大|美国|中国|日本|英国|法国|德国|俄罗斯|澳大利亚)[·•\s]*/, '')
+      .replace(/^(?:[A-Za-z]{2}省|[\u4e00-\u9fa5]{1,6}(?:省|州|自治区|特别行政区))[·•\s]*/, '')
+      .trim();
+    const firstSeg = strippedRegion.split(/[·•—\-\s>＞]/)[0].trim();
+    const corePlace = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(strippedRegion) : '';
+    const cityPrefixM = firstSeg.match(/^([\u4e00-\u9fa5]{2,6}(?:岛|市|城|港|镇|湾|谷|堡))/);
+    const locStems = [...new Set([corePlace, cityPrefixM ? cityPrefixM[1] : '', firstSeg].filter(s => s && s.length >= 2))];
+    const isSameBaseNpc = (npc) => locStems.length > 0 && locStems.some(st => String(npc?.location || '').includes(st));
+    const proseTail = extractPureProseFromAiFloor(opts.prevAiMes || '').slice(-600);
+    const isAcuteCombatField = /(?:交火|激战|枪声未歇|尸潮围|阵地血腥|突围途中|战地抢修)/.test(`${curLocText} ${proseTail}`);
+
+    const eligible = Object.values(db?.npcs || {}).filter(n => {
+      if (!n || n.archived || isMinorNpc(n) || !isAdultFemaleGenderAge(n.genderAge)) return false;
+      if (isDormantPreOutbreakContact(n, db, activeTeamBlob)) return false;
+      const rel = extractRelationNum(n.score);
+      return rel >= 40 || hasNsfwContent(n.nsfw);
+    });
+    const last56FloorByName = new Map();
+    for (const h of hist) {
+      for (const nm of (h.targets56 || [])) last56FloorByName.set(nm, h.floor || 0);
+    }
+    const nonCooling = eligible.filter(n => !cooldown1.includes(n.name) && !activePartnerSet.has(n.name)).sort((a, b) => {
+      const aSame = isSameBaseNpc(a) ? 1 : 0;
+      const bSame = isSameBaseNpc(b) ? 1 : 0;
+      if (bSame !== aSame) return bSame - aSame;
+      const aRel = extractRelationNum(a.score);
+      const bRel = extractRelationNum(b.score);
+      const aTop = (aRel >= 70 || hasNsfwContent(a.nsfw)) ? 1 : 0;
+      const bTop = (bRel >= 70 || hasNsfwContent(b.nsfw)) ? 1 : 0;
+      if (bTop !== aTop) return bTop - aTop;
+      const aUsed = last56FloorByName.has(a.name) ? last56FloorByName.get(a.name) : -1;
+      const bUsed = last56FloorByName.has(b.name) ? last56FloorByName.get(b.name) : -1;
+      if (aUsed !== bUsed) return aUsed - bUsed;
+      return bRel - aRel;
+    });
+    const sameBaseCands = isAcuteCombatField ? [] : nonCooling.filter(isSameBaseNpc);
+    const sameBaseActiveOrCooling = !isAcuteCombatField && eligible.some(isSameBaseNpc);
+
+    if (cooldown1.length > 0 || exemptPartners.length > 0) {
+      if (cooldown1.length > 0) {
+        const cdStr = `${cooldown1.join('、')}${exemptNote ? ' ' + exemptNote : ''}`;
+        if (sameBaseCands.length >= 2) {
+          const topCands = sameBaseCands.slice(0, 5).map(n => n.name);
+          lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜同驻地优先轮换候选：${topCands.join('、')}（切入多元私人生活场景，勿连轮温泉泡汤或提公文账本字眼）`);
+        } else if (sameBaseCands.length === 1) {
+          lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜当前同驻地可轮换候选：${sameBaseCands[0].name}（另一张卡须退化为就地独处休整或当地新见闻，严禁强塞跨城折返主基地行程）`);
+        } else if (locStems.length > 0) {
+          lines.push(`行动卡5/6防复读与驻地锁（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；当前外勤/战地现场无其他同驻地常驻女性，本轮5/6卡须100%退化为前线独处休整、夜巡或当地新见闻，严禁强塞跨城专机折返主基地或瞬移异地角色）`);
+        } else if (nonCooling.length >= 1) {
+          const topCands = nonCooling.slice(0, 5).map(n => n.name);
+          lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜可轮换候选：${topCands.join('、')}（切入多元私人生活场景，禁跨城瞬移）`);
+        } else {
+          lines.push(`行动卡5/6防复读（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；可用候选较少时优先转入独处休整/寻访新契机）`);
+        }
+      } else if (exemptNote) {
+        if (sameBaseCands.length >= 1) {
+          const topCands = sameBaseCands.slice(0, 5).map(n => n.name);
+          lines.push(`行动卡5/6轮换与续接提示：${exemptNote}｜其余卡位同驻地优先轮换候选：${topCands.join('、')}（切入多元私人生活场景，勿连轮温泉泡汤）`);
+        } else {
+          lines.push(`行动卡5/6轮换与续接提示：${exemptNote}`);
+        }
+      }
+    } else if (locStems.length > 0 && eligible.length > 0 && !sameBaseActiveOrCooling) {
+      lines.push(`行动卡5/6外勤驻地硬锁：主角当前身处外勤/战地现场（${locStems[0]}），现场无已识常驻女性同驻地，本轮5/6卡必须100%退化为前线独处休整、夜巡打磨或当地新见闻，严禁生成跨城折返主基地泡温泉/留宿卡！`);
+    }
+
+    // 2. Unchosen 1~3 card stale-pitch detector (surfacing stripped prior pitches so the model stops repeating ignored quests)
+    const lastRec = hist[hist.length - 1];
+    const prevRecs = hist.slice(0, -1);
+    if (lastRec && Array.isArray(lastRec.cards13) && lastRec.cards13.length) {
+      const unchosen = lastRec.cards13.filter(c => c && !selectedNums.has(String(c.num)));
+      if (unchosen.length) {
+        const formatted = unchosen.map(c => {
+          const repeatedBefore = prevRecs.some(pr => (pr.cards13 || []).some(pc => calcClauseBigramOverlap(c.text, pc.text) >= 0.24));
+          const disp = sliceAtBoundary(c.text, 34, 18);
+          return `${c.num}号「${disp}」${repeatedBefore ? '[已连2轮未选·本轮必撤换!]' : ''}`;
+        });
+        lines.push(`上轮未选1~3卡备查（冷落1~2轮须换新支线，禁复推）：${formatted.join('；')}`);
+      }
+    }
+    return lines;
+  }
+
+  function detectRecentProseRepetitions(recentAiMsgs, db = null) {
+    if (!Array.isArray(recentAiMsgs) || recentAiMsgs.length < 2) return [];
+    const msgs = recentAiMsgs.slice(-5).map(m => extractPureProseFromAiFloor(m)).filter(s => s.length >= 120);
+    if (msgs.length < 2) return [];
+    // Focus on narration (strip quoted dialogue) so opening/closing/transition/prop clichés stand out cleanly
+    const narrs = msgs.map(s => s.replace(/「[^「」\n]*」/g, '。').replace(/[ \t]+/g, ''));
+    const heads = narrs.map(s => s.slice(0, 480));
+    const tails = narrs.map(s => s.slice(-480));
+
+    // Build dynamic entity-name exclusion list from current save DB (100% save-agnostic, zero hardcoded nouns)
+    const entityTerms = new Set();
+    const addTerm = (t) => {
+      const clean = String(t || '').replace(/[（(][^）)]*[）)]/g, '').trim();
+      if (clean.length >= 3) entityTerms.add(clean);
+      for (const part of clean.split(/[·・\s/／\-::：]+/)) {
+        if (part.length >= 3) entityTerms.add(part);
+      }
+    };
+    if (db) {
+      for (const n of Object.values(db.npcs || {})) { addTerm(n.name); addTerm(n.org); addTerm(n.location); }
+      for (const s of Object.values(db.sites || {})) { addTerm(s.siteName); addTerm(s.zoneName); }
+      for (const nd of Object.values(db.nodes || {})) { addTerm(nd.name); }
+      for (const tc of Object.values(db.teams_civ || {})) { addTerm(tc.name); }
+      for (const tm of Object.values(db.teams_mil || {})) { addTerm(tm.name); }
+      for (const ec of Object.values(db.equips_civ || {})) { addTerm(ec.model); }
+      for (const em of Object.values(db.equips_mil || {})) { addTerm(em.model); }
+      if (db.ai_core?.name) addTerm(db.ai_core.name);
+      if (db.player_ledger?.originName) addTerm(db.player_ledger.originName);
+      if (db.player_ledger?.title) addTerm(db.player_ledger.title);
+      if (db.player_ledger?.home) addTerm(db.player_ledger.home);
+    }
+    const sortedEntities = [...entityTerms].sort((a, b) => b.length - a.length);
+    const PURE_PLACE_OR_FACILITY_RE = /^[\u4e00-\u9fa5A-Za-z0-9·-]{2,14}(?:大楼|主楼|副楼|主厅|大厅|办公楼|研究站|研究院|研究所|实验室|指挥部|指挥大楼|监听室|会议室|办公室|机房|营区|基地|医院|总院|学院|学校|银行|总署|船厂|船坞|农场|牧场|工坊|电站|水厂|电台|电视台|港|码头|机场|海岸|海峡|河谷|岛|市|省|县|镇|广场|街|航次)$/;
+
+    const isEntityOrDateNoise = (phrase) => {
+      if (/^(?:20\d{2}年|\d{1,2}月\d{1,2}日|星期[一二三四五六日天]|上午|下午|傍晚|清晨|深夜|凌晨)/.test(phrase)) return true;
+      if (PURE_PLACE_OR_FACILITY_RE.test(phrase) && !/(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着)/.test(phrase)) return true;
+      for (const ent of sortedEntities) {
+        if (ent.includes(phrase)) return true;
+      }
+      let rem = phrase;
+      for (const ent of sortedEntities) {
+        if (rem.includes(ent)) rem = rem.split(ent).join('');
+      }
+      rem = rem.replace(/[\d一二三四五六七八九十两百千万年月日点分时号层栋楼室区东西南北内外中的了着在把将与和及或]/g, '');
+      return rem.length < 4;
+    };
+
+    const K = 6;
+    const gramMap = new Map();
+    const floorClauses = narrs.map(text => text.split(/[。！？!?\n；;，,：:「」『』（）()—…《》【】\[\]]+/).map(c => c.trim()).filter(c => c.length >= K));
+    for (let fi = 0; fi < floorClauses.length; fi++) {
+      const seenInFloor = new Set();
+      for (const cl of floorClauses[fi]) {
+        for (let i = 0; i <= cl.length - K; i++) {
+          const g = cl.slice(i, i + K);
+          if (seenInFloor.has(g)) continue;
+          seenInFloor.add(g);
+          if (!gramMap.has(g)) gramMap.set(g, new Set());
+          gramMap.get(g).add(fi);
+        }
+      }
+    }
+
+    const candMap = new Map();
+    for (const [g, fSet] of gramMap.entries()) {
+      if (fSet.size < 2) continue;
+      const fArr = [...fSet];
+      const baseFi = fArr[0];
+      for (const cl of floorClauses[baseFi]) {
+        let pos = cl.indexOf(g);
+        while (pos >= 0) {
+          let end = pos + K;
+          while (end < cl.length && end - pos < 24) {
+            const nextSub = cl.slice(pos, end + 1);
+            let matchCnt = 0;
+            for (const fi of fArr) {
+              if (narrs[fi].includes(nextSub)) matchCnt++;
+            }
+            if (matchCnt >= 2) end++;
+            else break;
+          }
+          let phrase = cl.slice(pos, end)
+            .replace(/^[个份名道盏座间层台辆架艘把只张页条项次轮的了着在将把便已正而与和也还这那从向于]+/, '')
+            .replace(/[的了着在将把便已正而与和也还这那从向于一二三四五六七八九十两百千万\d]+$/, '');
+          if (phrase.length >= 6 && !isEntityOrDateNoise(phrase)) {
+            let totalF = 0, headF = 0, tailF = 0;
+            for (let fi = 0; fi < narrs.length; fi++) {
+              if (narrs[fi].includes(phrase)) totalF++;
+              if (heads[fi].includes(phrase)) headF++;
+              if (tails[fi].includes(phrase)) tailF++;
+            }
+            if (totalF >= 2) {
+              const score = totalF * 12 + (headF >= 2 ? 14 : 0) + (tailF >= 2 ? 14 : 0) + Math.min(phrase.length, 20) * 0.6;
+              const prev = candMap.get(phrase);
+              if (!prev || score > prev.score) candMap.set(phrase, { phrase, totalF, headF, tailF, score });
+            }
+          }
+          pos = cl.indexOf(g, pos + 1);
+        }
+      }
+    }
+
+    const ranked = [...candMap.values()].sort((a, b) => b.score - a.score || b.phrase.length - a.phrase.length);
+    const picked = [];
+    for (const item of ranked) {
+      if (picked.length >= 5) break;
+      const dup = picked.some(p => {
+        if (p.includes(item.phrase) || item.phrase.includes(p)) return true;
+        for (let i = 0; i <= item.phrase.length - 4; i++) {
+          if (p.includes(item.phrase.slice(i, i + 4))) return true;
+        }
+        return false;
+      });
+      if (!dup) picked.push(item.phrase);
+    }
+    // Also scan quoted dialogue across >=3 recent floors to catch cross-character dialogue catchphrases
+    if (msgs.length >= 3 && picked.length < 6) {
+      const dlgGramMap = new Map();
+      for (let fi = 0; fi < msgs.length; fi++) {
+        const quotes = (msgs[fi].match(/「([^「」\n]{6,})」/g) || []).map(q => q.slice(1, -1));
+        const seenDlg = new Set();
+        for (const qt of quotes) {
+          for (const cl of qt.split(/[。！？!?；;，,：:—…]+/).map(c => c.trim()).filter(c => c.length >= K)) {
+            for (let i = 0; i <= cl.length - K; i++) {
+              const g = cl.slice(i, i + K);
+              if (seenDlg.has(g)) continue;
+              seenDlg.add(g);
+              if (!dlgGramMap.has(g)) dlgGramMap.set(g, new Set());
+              dlgGramMap.get(g).add(fi);
+            }
+          }
+        }
+      }
+      for (const [g, fSet] of dlgGramMap.entries()) {
+        if (picked.length >= 6) break;
+        if (fSet.size >= 3 && !isEntityOrDateNoise(g) && !picked.some(p => p.includes(g) || g.includes(p))) {
+          picked.push(g);
+        }
+      }
+    }
+    return picked;
+  }
+
+  function buildPrevTurnHotContinuity(prevAiMes, opts = {}) {
+    const raw = String(prevAiMes || '');
+    const isTimeSkip = Boolean(opts && opts.isTimeSkip);
+    const resolvedQuery = String((opts && opts.resolvedQuery) || '');
+    const identityLock = String((opts && opts.identityLock) || '');
+    const omitDuplicateIdentity = Boolean(opts && opts.omitDuplicateIdentity);
+    const actionGuardLines = Array.isArray(opts && opts.actionGuardLines) ? opts.actionGuardLines : [];
+    const repetitionGuards = Array.isArray(opts && opts.repetitionGuards) ? opts.repetitionGuards : [];
+    if (!raw && !actionGuardLines.length && !repetitionGuards.length) return '';
+    const bits = [];
+    const barM = raw.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    if (barM) {
+      const barTxt = sliceAtBoundary(barM[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(), 140, 80);
+      if (barTxt) bits.push(`状态栏：${barTxt}`);
+    }
+    const selfM = raw.match(/<details\b[^>]*apoc-self[^>]*>([\s\S]*?)<\/details>/i);
+    if (selfM) {
+      const body = selfM[1];
+      const pick = (re, cap, minCap) => {
+        const m = body.match(re);
+        return m ? sliceAtBoundary(m[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim(), cap, minCap) : '';
+      };
+      const phys = pick(/\*\*生理与衣着\*\*[：:]\s*([^\n]+)/, 120, 60);
+      const goal = pick(/\*\*当前阶段目标\*\*[：:]\s*([^\n]+)/, 100, 50);
+      const sParts = [
+        (!omitDuplicateIdentity && identityLock) ? `固定身份:${identityLock}` : '',
+        phys ? `生理衣着:${phys}` : '',
+        goal ? `目标:${goal}` : ''
+      ].filter(Boolean);
+      if (sParts.length) bits.push(`主角即时态：${sParts.join(' ｜ ')}`);
+    } else if (!omitDuplicateIdentity && identityLock) {
+      bits.push(`主角固定身份：${identityLock}`);
+    }
+    const npcsM = raw.match(/<details\b[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
+    if (npcsM) {
+      const cards = [];
+      let cur = null;
+      for (const line of npcsM[1].split(/\r?\n/)) {
+        const trimL = line.trim();
+        const m = trimL.match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]([^）)]*)[）)]/);
+        if (m && !/(?:外貌|性格|语态|关系|独立内心|唇舌|胸乳|胸部|乳首|乳头|腰腹|臀部|外阴|小穴|幽径|体香|气息|同场|列席|陪站|旁听|其余|背景|在座)/.test(m[1])) {
+          const nm = canonicalNpcName(m[1]);
+          if (nm) {
+            cur = { name: nm, pose: '', inner: '' };
+            cards.push(cur);
+          }
+          continue;
+        }
+        if (cur) {
+          const innerM = trimL.match(/^\-\s*\*\*独立内心\*\*[：:]\s*(.+)$/);
+          const poseM = trimL.match(/^\-\s*\*\*外貌与姿态\*\*[：:]\s*(.+)$/);
+          if (innerM) {
+            const cleaned = innerM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim();
+            cur.inner = sliceAtBoundary(cleaned, 96, 52);
+          } else if (poseM) {
+            const cleaned = stripEphemeralLookPropsForL2(poseM[1].replace(/<[^>]+>/g, '').replace(/\*\*+/g, '').trim());
+            cur.pose = sliceAtBoundary(cleaned, 68, 36);
+          }
+        }
+      }
+      if (cards.length) {
+        if (isTimeSkip) {
+          bits.push(`上轮终场曾同场（跨期已散场，仅备查）：${cards.slice(0, 6).map(c => c.name).join('、')}`);
+        } else {
+          const ordered = resolvedQuery
+            ? cards.slice().sort((a, b) => {
+                const hit = (nm) => [nm, ...nm.split('·')].some(t => t && t.length >= 2 && resolvedQuery.includes(t)) ? 1 : 0;
+                return hit(b.name) - hit(a.name);
+              })
+            : cards;
+          const focal = ordered.slice(0, 3).map(c => {
+            const detail = [c.pose ? `姿态:${c.pose}` : '', c.inner ? `未出口心绪:${c.inner}` : ''].filter(Boolean).join('｜');
+            return detail ? `${c.name}（${detail}）` : c.name;
+          });
+          const extraNames = ordered.slice(3, 6).map(c => c.name);
+          bits.push(`上轮焦点状态参考（转场/独行自动退场；未出口心绪仅作神态潜台词底色，禁照念说破或读心）：${focal.join('；')}${extraNames.length ? `；上轮其余同场(非必续演)：${extraNames.join('、')}` : ''}`);
+        }
+      }
+    }
+    const worldM = raw.match(/<details\b[^>]*apoc-world[^>]*>([\s\S]*?)<\/details>/i);
+    if (worldM) {
+      const coordM = worldM[1].match(/\*\*当前坐标\*\*[：:]\s*([^\n]+)/);
+      const sitM = worldM[1].match(/\*\*区域客观态势\*\*[：:]\s*([^\n]+)/);
+      const wParts = [
+        coordM ? `坐标:${sliceAtBoundary(coordM[1].replace(/<[^>]+>/g, '').trim(), 110, 60)}` : '',
+        sitM ? `态势:${sliceAtBoundary(sitM[1].replace(/<[^>]+>/g, '').trim(), 120, 65)}` : ''
+      ].filter(Boolean);
+      if (wParts.length) bits.push(`现场时空：${wParts.join(' ｜ ')}`);
+    }
+    const newsM = raw.match(/<details\b[^>]*apoc-news[^>]*>([\s\S]*?)<\/details>/i);
+    if (newsM) {
+      const commM = newsM[1].match(/\*\*实时通讯\*\*[：:]\s*([^\n]+)/);
+      if (commM && !/无新接入通讯|无新通讯/.test(commM[1])) {
+        bits.push(`上轮已结通讯（无新触发勿强行回拨）：${sliceAtBoundary(commM[1].replace(/<[^>]+>/g, '').trim(), 120, 65)}`);
+      }
+    }
+    for (const ag of actionGuardLines) {
+      if (ag) bits.push(ag);
+    }
+    if (repetitionGuards.length) {
+      bits.push(`近5轮高频复用句式自动检出（本轮必须换新描写，严禁照搬）：${repetitionGuards.map(p => `「${p}」`).join('、')}`);
+    }
+    if (!bits.length) return '';
+    return `[一B、上轮终场热态备查（仅同地紧接参考连续性；转场、跨期或独处自动脱钩）]\n` + bits.map(b => `  • ${b}`).join('\n');
+  }
+
+  function extractCoPresentNpcNames(prevAiMes) {
+    const names = new Set();
+    const npcsM = String(prevAiMes || '').match(/<details\b[^>]*apoc-npcs[^>]*>([\s\S]*?)<\/details>/i);
+    if (!npcsM) return names;
+    for (const line of npcsM[1].split(/\r?\n/)) {
+      if (names.size >= 4) break;
+      const m = line.trim().match(/^-\s*\*\*([^*]{2,20})\*\*\s*[（(]/);
+      if (m && !/(?:外貌|性格|语态|关系|独立内心|唇舌|胸乳|胸部|乳首|乳头|腰腹|臀部|外阴|小穴|幽径|体香|气息|同场|列席|陪站|旁听|其余|背景|在座)/.test(m[1])) {
+        const nm = canonicalNpcName(m[1]);
+        if (nm) names.add(nm);
+      }
+    }
+    return names;
+  }
+
+  function retrieveAndAssemblePrompt(db, opts = {}) {
+    if (isDbEmpty(db)) return buildStarkAiPromptSection(db).trim();
+    const prevAiMes = opts.prevAiMes || '';
+    const recentContext = opts.recentContext || extractPureProseFromAiFloor(prevAiMes).slice(-1600);
+    const parsedSel = opts.parsedAction || parseActionCardSelection(opts.userQuery || '', prevAiMes, db);
+    const resolvedQuery = parsedSel.resolvedQuery;
+    const nsfwOpen = parsedSel.soloDegraded56 ? false : detectNsfwIntent(resolvedQuery);
+    const activeDomains = getDomainTags(resolvedQuery);
+    const bgDomains = getDomainTags(recentContext.slice(-800));
+
+    const coPresentNames = extractCoPresentNpcNames(prevAiMes);
+    const timeSkipPreview = computeTimeSkipPreview(db, resolvedQuery);
+    const isTimeSkipTurn = Boolean(timeSkipPreview);
+    const barLocM = prevAiMes.match(/<div\b[^>]*class=["'][^"']*\b(?:custom-)?apoc-bar\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
+    const curLocText = barLocM ? barLocM[1].replace(/<[^>]+>/g, '') : '';
+    const l1 = buildL1Index(db, { curLocText, resolvedQuery, coPresentNames });
+    const idPfx = (r) => (r && r.id) ? `[${r.id}] ` : '';
+    let fullNsfwNpcNames = new Set();
+
+    const BLACKBOX_ASSET_RE = /(?:地下B[1-9]|秘密|绝密|极轨|轨道卫星|星穹|储物空间|随身空间|时间静止|振金|冷核聚变|重核聚变)/;
+
+    const fmtNpc = (n) => {
+      const allowAdultNsfw = nsfwOpen && !isMinorNpc(n) && fullNsfwNpcNames.has(n.name);
+      const speechGuide = buildNpcSpeechGuide(n, { nsfwOpen: allowAdultNsfw });
+      const isAdultFem = !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge);
+      const displayScore = (!isAdultFem || (!hasNsfwContent(n.nsfw) && extractRelationNum(n.score) < 60))
+        ? String(n.score || '-').replace(/[（(]未定名分[）)]/g, '').trim() || '-'
+        : (n.score || '-');
+      let line = `  - [人物] ${idPfx(n)}${n.name}｜${n.genderAge || '-'}｜人种:${n.heritage || '依出身自然推演'}｜${n.role || '-'}｜所属:${n.org || '-'}｜${displayScore}｜战力:${n.tier || 'E'}｜位置:${n.location || '-'}`;
+      if (n.look) {
+        const l2Look = stripEphemeralLookPropsForL2(n.look);
+        if (l2Look) line += `\n    体貌基线(衣着与随身物随季节场合变化)：${l2Look}`;
+      }
+      if (n.personality) {
+        const l2Per = stripCompulsivePropTicsForL2(n.personality);
+        if (l2Per) line += `\n    性格：${l2Per}`;
+      }
+      if (speechGuide) line += `\n    语态锚点：${speechGuide}`;
+      if (n.note) {
+        const ageDays = getRecordAgeDays(n.updatedDate, db.currentUtc);
+        const noteLabel = (ageDays !== null && ageDays > 30)
+          ? `过往档案(${n.updatedDate}·仅供参考，勿作今日突发新闻)`
+          : '近况';
+        line += `\n    ${noteLabel}：${n.note}`;
+      } else if (!n.personality && n.trait) line += `\n    性格与近况：${n.trait}`;
+      if (allowAdultNsfw && hasNsfwContent(n.nsfw)) {
+        const ns = n.nsfw;
+        const pLines = [];
+        for (const p of NSFW_PART_SCHEMA) {
+          if (ns.parts && ns.parts[p.key]) pLines.push(`      · ${p.label}：${ns.parts[p.key]}`);
+        }
+        if (ns.anatomy) pLines.push(`      · 补充特征：${ns.anatomy}`);
+        pLines.push(`      · 亲密进展与名分锁：${formatNsfwStageDisplay(ns) || '依当前关系推进(未亲口确立名分禁封伴侣)'}`);
+        if (ns.traits) pLines.push(`      · 敏感带与体位癖好：${ns.traits}`);
+        const scCnt = Number(ns.sceneCount) || 1;
+        const relN = extractRelationNum(n.score);
+        const hasTitle = /(?:正式伴侣|女友|妻子|夫人|未婚妻)/.test(`${n.score || ''} ${ns.stage || ''}`);
+        const phaseAnchor = relN < 45
+          ? '依附博弈期（低情感高依附·写出权衡与防备松动）'
+          : (scCnt <= 2
+            ? `渐熟期（累计${scCnt}次·保留些许生涩反差与偏好探索，禁当成初夜重写）`
+            : `深度默契期（累计${scCnt}次·熟稔迎合与主动互动${hasTitle ? '' : '，未定名分时保留一丝克制留白'}，禁当成初夜重写）`);
+        pLines.push(`      · 亲密阶段锚点：${phaseAnchor}`);
+        line += `\n    [私密详档·已解锁]\n${pLines.join('\n')}`;
+      } else if (allowAdultNsfw && isAdultFemaleGenderAge(n.genderAge)) {
+        const relN = extractRelationNum(n.score);
+        const initAnchor = relN < 45 ? '低关系初探（重心理权衡与边界试探，禁无故倒贴）' : '初探期（0次·重心理防线松动与试探分寸）';
+        line += `\n    [待建库私密微距：${initAnchor}；若本轮实际发生亲密互动，须贴合衣着关系写透7部位并在 apoc-delta 用9槽 NSFW | NPC 建库]`;
+      }
+      return line;
+    };
+    const fmtTeamCiv = (t) => `  - [民事团队] ${idPfx(t)}${t.name}（${t.category}）｜负责:${t.leader || '-'}｜编制:${t.count || '-'}｜驻地:${t.location || '-'}｜职能:${t.duty || '-'}｜状态:${t.state || '在岗'}`;
+    const fmtTeamMil = (t) => `  - [武装团队] ${idPfx(t)}${t.name}（${t.branch}）｜主官:${t.commander || '-'}｜兵力:${t.strength || '-'}｜驻防:${t.deployment || '-'}${t.duty ? '｜职责:' + t.duty : ''}｜装备:${t.gear || '-'}｜状态:${t.readiness || '战备'}`;
+    const fmtEqCiv = (e) => {
+      const bbTag = BLACKBOX_ASSET_RE.test(`${e.model || ''} ${e.location || ''} ${e.spec || ''}`) ? '［黑箱底牌·未授权NPC仅知脱敏代称］' : '';
+      return `  - [民用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}）｜规格:${e.spec || '标准在役'}｜位置:${e.location || '-'}${bbTag}`;
+    };
+    const fmtEqMil = (e) => {
+      const bbTag = BLACKBOX_ASSET_RE.test(`${e.model || ''} ${e.location || ''} ${e.loadout || ''}`) ? '［黑箱底牌·未授权NPC仅知脱敏代称］' : '';
+      return `  - [军用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}${e.originCiv ? '·民改军' : ''}）｜挂载:${e.loadout || '制式列装'}｜部署:${e.location || '-'}${bbTag}`;
+    };
+    const fmtSite = (s) => `  - [${s.stage === 'wip' ? '在建/在途(禁作实景)' : '已落成实景'}] ${idPfx(s)}${s.siteName} · ${s.zoneName}：${s.detail}`;
+    const fmtNode = (n) => `  - [周边节点] ${idPfx(n)}${n.name}（${n.vector || '-'}）｜威胁：${n.threat || '-'}｜设施：${n.assets || '-'}｜状态：${n.status || '已探明'}`;
+    const fmtChron = (c) => `  - [历史纪事 ${c.id}] ${c.date}（${c.place}）：${c.summary}`;
+
+    const femaleLookup = buildAdultFemaleAliasLookup(db);
+    const allAliasLookup = buildAllActiveNpcAliasLookup(db);
+    const activeTeamBlobForL2 = [
+      ...Object.values(db.teams_civ).map(t => `${t.leader || ''} ${t.count || ''} ${t.duty || ''}`),
+      ...Object.values(db.teams_mil).map(t => `${t.commander || ''} ${t.strength || ''}`)
+    ].join(' ');
+    const rawCurLocSeg = ((curLocText.match(/[▸►]\s*([^｜|]+)/) || [])[1] || curLocText)
+      .replace(/^(?:加拿大|美国|中国|日本|英国|法国|德国|俄罗斯|澳大利亚)[·•\s]*/, '')
+      .replace(/^(?:[A-Za-z]{2}省|[\u4e00-\u9fa5]{1,6}(?:省|州|自治区|特别行政区))[·•\s]*/, '')
+      .trim();
+    const curPlaceStem = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(rawCurLocSeg) : rawCurLocSeg.split(/[·•—\-\s>＞]/)[0].trim();
+    const homePrimaryStem = (db.player_ledger?.home || '').split(/[·•\s]/)[0].slice(0, 4);
+
+    const npcList = Object.values(db.npcs).filter(n => !n.archived).map(n => {
+      const aliases = allAliasLookup.get(n.name) || [n.name, n.id].filter(Boolean);
+      let sc = scoreRecord(`${n.name} ${n.heritage || ''} ${n.role} ${n.org} ${n.location} ${n.personality || ''} ${n.note || ''}`, aliases, resolvedQuery, recentContext, activeDomains, bgDomains);
+      if (coPresentNames.has(n.name)) sc += isTimeSkipTurn ? 9 : 16;
+      const npcLocCore = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(n.location || '') : '';
+      if (npcLocCore && npcLocCore.length >= 2 && resolvedQuery.includes(npcLocCore)) {
+        sc += 22;
+      } else if (curPlaceStem && curPlaceStem.length >= 2 && (!homePrimaryStem || !curPlaceStem.includes(homePrimaryStem)) && String(n.location || '').includes(curPlaceStem)) {
+        sc += 16;
+      }
+      if (isDormantPreOutbreakContact(n, db, activeTeamBlobForL2) && !aliases.some(a => a && a.length >= 2 && resolvedQuery.includes(a))) {
+        sc -= 18;
+      }
+      if (nsfwOpen && !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 70)) sc += 18;
+      return { item: n, score: sc + (n.updatedFloor || 0) * 0.02 };
+    });
+
+    const buildTeamKeyTokens = (t, leaderField) => {
+      const stripped = typeof stripGenericTeamAffixes === 'function' ? stripGenericTeamAffixes(t.name || '') : '';
+      return [t.id, t.name, stripped.length >= 3 ? stripped : '', leaderField].filter(x => x && x.length >= 2);
+    };
+
+    const teamCivList = Object.values(db.teams_civ).map(t => ({
+      item: t,
+      score: scoreRecord(`${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`, buildTeamKeyTokens(t, t.leader), resolvedQuery, recentContext, activeDomains, bgDomains)
+    }));
+
+    const teamMilList = Object.values(db.teams_mil).map(t => ({
+      item: t,
+      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, buildTeamKeyTokens(t, t.commander), resolvedQuery, recentContext, activeDomains, bgDomains)
+    }));
+
+    const extractCanonicalLeaderNames = (raw) => String(raw || '')
+      .replace(/[（(][^）)]*[）)]/g, '')
+      .split(/[/／与及和、,，]/)
+      .map(s => canonicalNpcName(s))
+      .filter(Boolean);
+    const topTeamLeaders = new Set([
+      ...teamCivList.filter(x => x.score >= 18).sort((a, b) => b.score - a.score).slice(0, 3).flatMap(x => extractCanonicalLeaderNames(x.item.leader)),
+      ...teamMilList.filter(x => x.score >= 18).sort((a, b) => b.score - a.score).slice(0, 3).flatMap(x => extractCanonicalLeaderNames(x.item.commander))
+    ]);
+    for (const entry of npcList) {
+      if (topTeamLeaders.has(entry.item.name)) entry.score += 18;
+    }
+
+    const buildEquipKeyTokens = (e) => {
+      const rawModel = String(e.model || '').trim();
+      const baseNoParen = rawModel.replace(/[（(][^）)]*[）)]/g, '').trim();
+      const tailM = baseNoParen.match(/([\u4e00-\u9fa5]{3,10})$/);
+      const tailNoun = tailM ? tailM[1] : '';
+      return [...new Set([e.id, rawModel, baseNoParen, tailNoun].filter(x => x && x.length >= 3))];
+    };
+
+    const equipCivList = Object.values(db.equips_civ).map(e => ({
+      item: e,
+      score: scoreRecord(`${e.model} ${e.category} ${e.spec} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, bgDomains)
+    }));
+
+    const equipMilList = Object.values(db.equips_mil).map(e => ({
+      item: e,
+      score: scoreRecord(`${e.model} ${e.category} ${e.loadout} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, bgDomains)
+    }));
+
+    const siteList = Object.values(db.sites).map(s => {
+      let sc = scoreRecord(`${s.siteName} ${s.zoneName} ${s.detail}`, [s.id, s.siteName, s.zoneName], resolvedQuery, recentContext, activeDomains, bgDomains);
+      if (s.stage === 'wip') sc += 16;
+      if (curLocText && s.siteName && s.siteName.length >= 2 && curLocText.includes(s.siteName.slice(0, Math.min(4, s.siteName.length)))) sc += 10;
+      return { item: s, score: sc };
+    });
+
+    const nodeList = Object.values(db.nodes || {}).map(n => {
+      let sc = scoreRecord(`${n.name} ${n.vector} ${n.threat} ${n.assets} ${n.status}`, [n.id, n.name], resolvedQuery, recentContext, activeDomains, bgDomains);
+      const pr = classifyNodePriority(n, db._postOutbreakFloor >= 0).rank;
+      if (pr <= 2) sc += 14;
+      return { item: n, score: sc };
+    });
+
+    const chronList = db.chronicle.map(c => ({
+      item: c,
+      score: scoreRecord(`${c.date} ${c.place} ${c.summary}`, [c.place, c.id], resolvedQuery, recentContext, activeDomains, bgDomains)
+    }));
+
+    const sortDesc = arr => arr.sort((a, b) => b.score - a.score);
+    sortDesc(npcList); sortDesc(teamCivList); sortDesc(teamMilList);
+    sortDesc(equipCivList); sortDesc(equipMilList); sortDesc(siteList); sortDesc(nodeList); sortDesc(chronList);
+
+    if (nsfwOpen) {
+      const adultFemale = npcList.map(x => x.item).filter(n => !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge));
+      const mentioned = adultFemale.filter(n => {
+        const alList = femaleLookup.aliasesByName.get(n.name) || [n.name, ...n.name.split('·')];
+        return alList.some(al => al && al.length >= 2 && resolvedQuery.includes(al));
+      });
+      const coPresentBonded = adultFemale.filter(n => coPresentNames.has(n.name) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 65));
+      const hasPluralCue = /(?:等人?|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
+      const targetMap = new Map();
+      for (const n of mentioned) targetMap.set(n.name, n);
+      if (mentioned.length === 0 || hasPluralCue) {
+        for (const n of coPresentBonded) {
+          if (targetMap.size >= 4) break;
+          targetMap.set(n.name, n);
+        }
+      }
+      if (targetMap.size === 0) {
+        for (const n of adultFemale.slice(0, 2)) targetMap.set(n.name, n);
+      }
+      fullNsfwNpcNames = new Set(targetMap.keys());
+    }
+
+    const selNums = parsedSel.selectedNums || [];
+    const coSelected4And56 = selNums.includes('4') && (selNums.includes('5') || selNums.includes('6')) && !parsedSel.soloDegraded56;
+    const timingTail56 = coSelected4And56
+      ? '【多选时序硬锁（3600~4600字）】：必须先完整写透当晚5/6号卡亲密正戏，次日再按4号卡跨期收束，严禁先跨期再把亲密卡敷衍成喝茶拉灯！'
+      : '除非玩家明令，否则严禁快进至次日清晨或擅自跨日跳期。';
+    let nsfwHiddenLinkage = '';
+    if (parsedSel.soloDegraded56) {
+      nsfwHiddenLinkage = '\n  ▸ 【5/6号卡独处休整/寻访态确认】：所选卡面无亲密交互对象，严禁跨地瞬移或捏造陌生人，须写实呈现独处休整或见闻。';
+    } else if (selNums.includes('6')) {
+      nsfwHiddenLinkage = `\n  ▸ 【6号卡联动已激活】：玩家已点选执行，依模块 I 直白具象写透完整深度亲密互动（8:2镜头聚焦女方衣料阻滞、肌理触感与[文化×性格]私语反差，禁刷“酸/涨/麻/烫”套话、生理部位禁用“少女”二字）；${timingTail56}`;
+    } else if (selNums.includes('5')) {
+      nsfwHiddenLinkage = `\n  ▸ 【5号卡联动已激活】：玩家已点选执行，依模块 I 直白具象展开贴合场景衣着与关系的近身暧昧与亲密互动（8:2镜头聚焦对手戏反应，禁刷“酸/涨/麻/烫”套话、生理部位禁用“少女”二字，禁敷衍写成普通喝茶谈公事）；${timingTail56}`;
+    }
+    const bareClickSovereigntyGuard = (parsedSel.expandedCardsOnly && (parsedSel.extraNoteLen || 0) < 30)
+      ? '\n  ▸ 【快捷选卡防夺舍硬锁】：玩家本轮未附长台词，「你」直接引号台词全篇严控在 0~2 句（合计 ≤45 字简短定调），严禁替「你」捏造「第一、第二、第三」分点训话、连环追问捧哏或道德口号，严禁越权拍板卡面未写明的主官任免、无偿物资赠送或开战杀伐（若卡面含“决定是否…”开放分叉且玩家未注明倾向，须写至幕僚呈报备选方案即切镜收束，留待玩家下轮定夺）！'
+      : '';
+    const actionHeaderBody = `${resolvedQuery}${nsfwHiddenLinkage}${bareClickSovereigntyGuard}${timeSkipPreview}`;
+    const actionAnchor = parsedSel.expandedCardsOnly
+      ? `[零、本轮玩家快捷点选行动卡精确指令（须完整串联落地执行）]：${actionHeaderBody}\n`
+      : (nsfwOpen
+        ? `[零、本轮玩家自定义亲密指令联动已激活]：${resolvedQuery}（依模块 I 与 [亲密阶段锚点] 贴合角色性格文化写实展开，2400~3800字，非明令禁快进次日）${timeSkipPreview}\n`
+        : (timeSkipPreview ? `[零、本轮跨期指令系统日历预校验]：${timeSkipPreview.trim()}\n` : ''));
+    const taskClockLines = buildBackgroundTaskClockGuard(db, {
+      timeSkipPreview,
+      isTimeSkip: isTimeSkipTurn,
+      resolvedQuery
+    });
+    const actionGuardLines = [
+      ...buildActionCardCooldownGuard(db, {
+        curLocText,
+        selectedNums: selNums,
+        isTimeSkip: isTimeSkipTurn,
+        userQuery: opts.userQuery || '',
+        prevAiMes,
+        parsedSel,
+        resolvedQuery
+      }),
+      ...taskClockLines
+    ];
+    const repetitionGuards = detectRecentProseRepetitions(opts.recentAiMsgs || [], db);
+    const idLockForHot = formatPlayerIdentityLock(db);
+    const hotContinuity = buildPrevTurnHotContinuity(prevAiMes, {
+      isTimeSkip: isTimeSkipTurn,
+      resolvedQuery,
+      identityLock: idLockForHot,
+      omitDuplicateIdentity: Boolean(l1 && idLockForHot),
+      actionGuardLines,
+      repetitionGuards
+    });
+    const starkAiSection = buildStarkAiPromptSection(db);
+
+    // Balanced L2 budget with 4-tier monotonic tail reserves (prevents Sites/Nodes/NPCs from starving Teams & Military Equipment!)
+    const hasExplicitMax = typeof opts.maxChars === 'number' && opts.maxChars > 0;
+    const TOTAL_SOFT_CAP = hasExplicitMax ? opts.maxChars : 30000;
+    const fixedOverheadChars = l1.length + actionAnchor.length + hotContinuity.length + starkAiSection.length + 300;
+    const L2_MIN = 8800;
+    const L2_BUDGET = hasExplicitMax
+      ? Math.max(0, TOTAL_SOFT_CAP - fixedOverheadChars)
+      : Math.max(L2_MIN, TOTAL_SOFT_CAP - fixedOverheadChars);
+    const l2Sections = [];
+    let usedL2Chars = 0;
+
+    const pickWithinBudget = (scoredArr, maxItems, minScore, formatter, maxSectionChars = Infinity, reserveTailChars = 0) => {
+      const lines = [];
+      let secChars = 0;
+      const effectiveCap = Math.max(usedL2Chars, L2_BUDGET - reserveTailChars);
+      for (let i = 0; i < scoredArr.length && lines.length < maxItems; i++) {
+        if (i >= 3 && scoredArr[i].score < minScore) break;
+        const formatted = formatter(scoredArr[i].item);
+        if (usedL2Chars + formatted.length > effectiveCap) continue;
+        if (lines.length > 0 && secChars + formatted.length > maxSectionChars) continue;
+        lines.push(formatted);
+        usedL2Chars += formatted.length + 1;
+        secChars += formatted.length + 1;
+      }
+      return lines;
+    };
+
+    const totalEntities = npcList.length + teamCivList.length + teamMilList.length + equipCivList.length + equipMilList.length + siteList.length;
+    const minSc = totalEntities <= 35 ? 0 : 4;
+    const isLargeGathering = /(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|检阅)/.test(resolvedQuery);
+    const npcMax = isLargeGathering ? 12 : 7;
+    const npcMinSc = isLargeGathering ? minSc : (totalEntities <= 20 ? 0 : 10);
+    const tightL2 = L2_BUDGET <= 9600;
+    const npcBudget = isLargeGathering
+      ? (nsfwOpen ? 7200 : 6000)
+      : (nsfwOpen ? 5800 : (tightL2 ? 3200 : 4400));
+    const RES_AFTER_NPCS   = Math.min(3800, Math.floor(L2_BUDGET * 0.44)); // Guaranteed floor for teams + eq_mil + eq_civ + chron
+    const RES_AFTER_TEAMS  = Math.min(2650, Math.floor(L2_BUDGET * 0.31)); // Guaranteed floor for eq_mil + eq_civ + chron
+    const RES_AFTER_EQ_MIL = Math.min(1500, Math.floor(L2_BUDGET * 0.18)); // Guaranteed floor for eq_civ + chron
+    const RES_AFTER_EQ_CIV = Math.min(600,  Math.floor(L2_BUDGET * 0.07)); // Guaranteed floor for chron
+
+    const pickedSites = pickWithinBudget(siteList, 7, minSc, fmtSite, tightL2 ? 1500 : 2000, RES_AFTER_NPCS);
+    if (pickedSites.length) l2Sections.push(`▸ 相关落脚空间与进行中队列详档：\n${pickedSites.join('\n')}`);
+
+    const pickedNodes = pickWithinBudget(nodeList, 6, minSc, fmtNode, tightL2 ? 1050 : 1400, RES_AFTER_NPCS);
+    if (pickedNodes.length) l2Sections.push(`▸ 已探明周边环境与外部战略节点详档：\n${pickedNodes.join('\n')}`);
+
+    const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, RES_AFTER_NPCS);
+    if (pickedNpcs.length) {
+      const nsfwHdr = nsfwOpen ? '；私密微距已解锁（禁刷“酸/涨/麻/烫”与生理部位“少女”二字）' : '';
+      l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：未在场勿硬拉入戏；在场对白贴合[人种×性格×语态]，禁成段朗读报表或必刷小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
+    }
+
+    const pickedTeamMil = pickWithinBudget(teamMilList, 6, minSc, fmtTeamMil, tightL2 ? 800 : 1250, RES_AFTER_TEAMS);
+    const pickedTeamCiv = pickWithinBudget(teamCivList, 7, minSc, fmtTeamCiv, tightL2 ? 800 : 1200, RES_AFTER_TEAMS);
+    if (pickedTeamCiv.length || pickedTeamMil.length) {
+      l2Sections.push(`▸ 本轮关联民事与武装团队编制详档：\n${[...pickedTeamMil, ...pickedTeamCiv].join('\n')}`);
+    }
+
+    const pickedEqMil = pickWithinBudget(equipMilList, 11, minSc, fmtEqMil, tightL2 ? 1150 : 1600, RES_AFTER_EQ_MIL);
+    const pickedEqCiv = pickWithinBudget(equipCivList, 9, minSc, fmtEqCiv, tightL2 ? 1050 : 1350, RES_AFTER_EQ_CIV);
+    if (pickedEqMil.length || pickedEqCiv.length) {
+      l2Sections.push(`▸ 本轮关联军用与民用设备精确型号详档：\n${[...pickedEqMil, ...pickedEqCiv].join('\n')}`);
+    }
+
+    const pickedChron = pickWithinBudget(chronList, 4, 6, fmtChron, 700, 0);
+    if (pickedChron.length) l2Sections.push(`▸ 关联历史编年因果：\n${pickedChron.join('\n')}`);
+
+    const assembledOut = [
+      actionAnchor,
+      '【档案总库 · 本轮自动检索与现场拼装上下文（系统实时生成 · 严禁在回复中全量复抄旧账，仅在末尾 apoc-delta 块输出本轮新增/变更增量）】',
+      l1,
+      hotContinuity,
+      l2Sections.length ? `\n[二、本轮备查调出详档（L2 Passive Reference Dossiers · 仅作事实/驻地/语态查证，严禁将未在场条目强拉入戏${nsfwOpen ? ' ＋ 高密度直白露骨NSFW特写锚点[禁擦边禁跨夜快进]' : ' · 日常正剧态已隔离私密栏'}）]\n` + l2Sections.join('\n\n') : '',
+      starkAiSection
+    ].filter(Boolean).join('\n');
+    return (hasExplicitMax && assembledOut.length > opts.maxChars)
+      ? sliceAtBoundary(assembledOut, opts.maxChars, Math.floor(opts.maxChars * 0.7))
+      : assembledOut;
+  }
+
+  function buildStarkAiPromptSection(db) {
+    if (!db || (!db._hasStarkTech && !db._hasOfflineAiSystem && !(db.ai_core && db.ai_core.online))) return '';
+    if (!db.ai_core || !db.ai_core.online) {
+      if (db._hasOfflineAiSystem) {
+        return '\n[三、系统级离线战术AI中枢激活与面板契约（规则见 03/H3）]\n  - 主角已绑定【离线战术 AI 中枢】系统（由随身私密终端/意识链路原生承载，无需等待自建大型机房硬件组装即可实时响应；后续并网据点传感器与服务器集群可进一步扩展全域遥测半径）。一旦中枢在剧情中激活响应（名称与语调人设100%遵照玩家自定义），请紧接 apoc-self 后输出 <details class="apoc-aicore"> 遥测巡检折叠栏，并于当轮 apoc-delta 输出：UPSERT | AI_CORE | <AI名称> | <承载终端与算力层级> | <并网范围与权限> | <语调人设> | <初始后台课题>，完成正式建档。';
+      }
+      return '\n[三、自研离线AI中枢未建成门禁（当前严禁提前输出 apoc-aicore 面板！规则见 03/H3）]\n  - 主角拥有支持自研强AI的科技体系，但目前尚未完成离线AI服务器硬件组装与通电上线（若尚在在建进度WIP中亦算未建成）。一旦后续剧情中主角备齐服务器硬件、完成内核编译并正式上线自研AI（名称与语调人设100%遵照玩家自定义；仅当玩家未起名时按该科技树惯例命名），请于当轮 apoc-delta 输出：UPSERT | AI_CORE | <AI名称> | <硬件集群与算力层级> | <并网范围与权限> | <语调人设> | <初始后台课题>，即可正式解锁离线AI遥测巡检与量化执行系统。';
+    }
+    const ai = db.ai_core;
+    const aiName = ai.name || '离线AI中枢';
+    const spaceCovertClause = db._hasStorageSpace
+      ? '（有随身空间时可异地持牌仓交割后直收带回，绕开跨洋集装箱海运与目的国海关扫描死结）'
+      : '（明面受限时优先走第三国防务经纪或持牌PMSC隔离暗线）';
+    const calClause = ai.calibration ? `｜校准提示=${ai.calibration.slice(0, 120)}` : '';
+    return `\n[三、自研离线AI「${aiName}」运行档案与折叠栏契约（规则见 03/H3）]
+  - 档案：名称=${aiName}｜硬件=${ai.hardware || '离线异构主机集群'}｜并网=${ai.network || '加密专网与私密终端'}｜语调=${ai.persona || '冷静克制、重实测数据的工程智脑语调'}｜课题=${ai.task || '跨据点遥测巡检与量化排程测算'}${calClause}
+  - 执行锁：对外100%物理静默、零外部社交接口禁马甲，仅经私密终端呈报并出无署名静态文档；离线AI仅据主角录入台账核算空间物料（禁写成传感器直扫意识空间）；未点名下属暗线属单线最高机密暗棋禁夺舍泄密；白线/隔离灰黑线/底牌正向闭环${spaceCovertClause}，零说教，独行不插科打诨；升级发 UPSERT | AI_CORE。
+  - 折叠栏（紧接 apoc-self 后，默认折叠；值内禁**、每项单行、硬件与拓扑用｜分隔）：
+    <details class="apoc-aicore">
+    <summary>${aiName} · 遥测巡检与量化执行</summary>
+
+    - **算力与并网负载**：<硬件集群、功耗散热｜已并网节点拓扑>
+    - **全局遥测与后台微调**：<电网/库存/耗材扫描实况及自动抚平参数>
+    - **量化测算与路线提示**：<精准执行排程与闭环路线（零合规说教；仅遇硬赤字/物理悖论或实名闯关自爆给1~2条隔离改路）>
+    - **脱敏图谱与后台课题**：<工程仿真、现代合规图纸编译或监测进度>
+
+    </details>`;
+  }
+
+  // =========================================================================
+  // Block-Aligned Stepped Cache Window — Golden Tier (18~30 Rounds + Pinned Floor 1 Dossier)
+  // - Balances 95% Implicit Cache discount ($0.15/1M) with low cold-start cost ($0.38 vs $0.92) after >5min reading pauses
+  // - 8-table #ID RAG handles all long-term structured memory beyond 30 rounds with 0% detail loss
+  // - Pure static conversation char ceiling (excludes dynamic @Depth 0/1/2 injections) + Monotonic Ratchet
+  // =========================================================================
+  const STEP_BASE_MSGS = 36;          // 18 full rounds baseline verbatim prose (~120K-180K Chinese chars)
+  const STEP_JUMP_MSGS = 24;          // 12 full rounds per cache step (breathes 18 -> 30 rounds = 36 -> 60 msgs)
+  const STEP_SAFE_MAX_CHARS = 320000; // Pure static prefix+conv ceiling (~200K tokens)
+  const STEP_PER_MSG_CAP_CHARS = 6000; // Prevents unstripped depth=1 panels from causing turn-to-turn char shrinkage
+
+  let steppedWindowRatchet = { anchorSig: '', convLen: 0, dropConvCount: 0 };
+
+  function resetSteppedWindowRatchet() {
+    steppedWindowRatchet = { anchorSig: '', convLen: 0, dropConvCount: 0 };
+  }
+
+  function getSteppedWindowRatchet() {
+    return { ...steppedWindowRatchet };
+  }
+
+  function setSteppedWindowRatchet(nextObj) {
+    if (!nextObj || typeof nextObj !== 'object') {
+      resetSteppedWindowRatchet();
+      return;
+    }
+    steppedWindowRatchet = {
+      anchorSig: '',
+      convLen: 0,
+      dropConvCount: 0,
+      ...nextObj
+    };
+  }
+
+  function getApiMsgText(m) {
+    if (!m) return '';
+    if (typeof m.content === 'string') return m.content;
+    if (Array.isArray(m.content)) {
+      return m.content.map(p => String(p?.text || '')).join('\n');
+    }
+    return '';
+  }
+
+  function getApiMsgCharLen(m) {
+    return getApiMsgText(m).length;
+  }
+
+  function applySteppedCacheWindowToApiChat(apiChat, opts = {}) {
+    if (!Array.isArray(apiChat) || apiChat.length < 10) {
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0 };
+    }
+    const baseKeep = opts.baseKeepMsgs || STEP_BASE_MSGS;
+    const stepJump = opts.stepJumpMsgs || STEP_JUMP_MSGS;
+    const maxChars = opts.maxChars || STEP_SAFE_MAX_CHARS;
+    const useRatchet = opts.useRatchet !== false;
+
+    let firstConvIdx = 0;
+    while (firstConvIdx < apiChat.length && apiChat[firstConvIdx]?.role === 'system') {
+      firstConvIdx++;
+    }
+    if (firstConvIdx >= apiChat.length) {
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0 };
+    }
+
+    const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
+    const earlyConvIndices = [];
+    for (let i = firstConvIdx; i < apiChat.length && earlyConvIndices.length < 8; i++) {
+      const r = apiChat[i]?.role;
+      if (r === 'user' || r === 'assistant') earlyConvIndices.push(i);
+    }
+
+    let pinnedEnd = firstConvIdx;
+    let dossierUserIdx = -1;
+    let openerAsstIdx = -1;
+    for (const ci of earlyConvIndices) {
+      const txt = getApiMsgText(apiChat[ci]);
+      if (apiChat[ci]?.role === 'user' && DOSSIER_ANCHOR_RE.test(txt)) {
+        dossierUserIdx = ci;
+        break;
+      }
+      if (openerAsstIdx < 0 && apiChat[ci]?.role === 'assistant' && ((FLOOR_ZERO_OPENER_RE && FLOOR_ZERO_OPENER_RE.test(txt)) || DOSSIER_ANCHOR_RE.test(txt))) {
+        openerAsstIdx = ci;
+      }
+    }
+    if (dossierUserIdx >= 0) {
+      pinnedEnd = dossierUserIdx + 1;
+    } else if (openerAsstIdx >= 0) {
+      const nextUserAfterOpener = earlyConvIndices.find(ci => ci > openerAsstIdx && apiChat[ci]?.role === 'user');
+      pinnedEnd = nextUserAfterOpener !== undefined ? (nextUserAfterOpener + 1) : (openerAsstIdx + 1);
+    } else if (apiChat[firstConvIdx]?.role === 'assistant' && apiChat[firstConvIdx + 1]?.role === 'user') {
+      pinnedEnd = firstConvIdx + 2;
+    } else if (apiChat[firstConvIdx]?.role === 'user') {
+      pinnedEnd = firstConvIdx + 1;
+    } else if (earlyConvIndices.length >= 2) {
+      pinnedEnd = earlyConvIndices[1] + 1;
+    } else if (earlyConvIndices.length === 1) {
+      pinnedEnd = earlyConvIndices[0] + 1;
+    }
+
+    const anchorMsg = apiChat[pinnedEnd - 1];
+    const anchorText = getApiMsgText(anchorMsg).slice(0, 96);
+    const anchorSig = `${pinnedEnd}:${anchorText.length}:${anchorText}`;
+
+    const tail = apiChat.slice(pinnedEnd);
+    const convIndices = [];
+    for (let i = 0; i < tail.length; i++) {
+      const r = tail[i]?.role;
+      if (r === 'user' || r === 'assistant') convIndices.push(i);
+    }
+
+    let dropConvCount = 0;
+    if (convIndices.length > baseKeep + stepJump) {
+      const excess = convIndices.length - baseKeep;
+      const steps = Math.floor((excess - 1) / stepJump);
+      dropConvCount = steps * stepJump;
+    }
+
+    // Strictly sum ONLY static leading prompts + real user/assistant conversation messages (capped per msg)
+    // Excludes dynamic tail role==='system' injections (@Depth 1 Routed WB, @Depth 1 Dynamic RAG, @Depth 0 Execution Anchor — NEVER place dynamic blocks at @Depth >= 2!)
+    const calcPureStaticChars = (dc) => {
+      let sum = 0;
+      for (let i = 0; i < pinnedEnd; i++) sum += getApiMsgCharLen(apiChat[i]);
+      for (let c = dc; c < convIndices.length; c++) {
+        sum += Math.min(getApiMsgCharLen(tail[convIndices[c]]), STEP_PER_MSG_CAP_CHARS);
+      }
+      return sum;
+    };
+    while (dropConvCount + stepJump < convIndices.length - Math.min(baseKeep, 24) && calcPureStaticChars(dropConvCount) > maxChars) {
+      dropConvCount += stepJump;
+    }
+
+    // Monotonic forward ratchet: never jump backward to an earlier cut point during forward gameplay or same-floor swipe/regen
+    if (useRatchet) {
+      if (steppedWindowRatchet.anchorSig === anchorSig && convIndices.length >= steppedWindowRatchet.convLen) {
+        if (steppedWindowRatchet.dropConvCount > dropConvCount && steppedWindowRatchet.dropConvCount < convIndices.length - 20) {
+          dropConvCount = steppedWindowRatchet.dropConvCount;
+        }
+      }
+    }
+
+    if (dropConvCount <= 0) {
+      if (useRatchet) {
+        steppedWindowRatchet = { anchorSig, convLen: convIndices.length, dropConvCount: 0 };
+      }
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+    }
+
+    let pinnedLastRole = null;
+    for (let i = pinnedEnd - 1; i >= firstConvIdx; i--) {
+      const r = apiChat[i]?.role;
+      if (r === 'user' || r === 'assistant') { pinnedLastRole = r; break; }
+    }
+    if (pinnedLastRole === 'user' && tail[convIndices[dropConvCount]]?.role === 'user' && dropConvCount + 1 < convIndices.length) {
+      dropConvCount += 1;
+    }
+
+    const tailCutIdx = convIndices[dropConvCount];
+    if (!tailCutIdx || tailCutIdx <= 0) {
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+    }
+
+    if (useRatchet) {
+      steppedWindowRatchet = { anchorSig, convLen: convIndices.length, dropConvCount };
+    }
+
+    const firstTailConvIdx = convIndices.length > 0 ? convIndices[0] : 0;
+    const preservedSystemMsgs = tail.slice(0, firstTailConvIdx).filter(m => m && m.role === 'system');
+    const rebuilt = [
+      ...apiChat.slice(0, pinnedEnd),
+      ...preservedSystemMsgs,
+      ...tail.slice(tailCutIdx)
+    ];
+    apiChat.splice(0, apiChat.length, ...rebuilt);
+    return {
+      trimmed: true,
+      dropped: dropConvCount,
+      anchorConvOffset: dropConvCount,
+      keptConvMsgs: convIndices.length - dropConvCount
+    };
+  }
+
+  // =========================================================================
+  // 4D Deterministic State × Intent Worldbook Micro-Module Router (26 Atomic Modules)
+  // - Eliminates scan_depth=3 false triggers from CoT, panels, & unselected Action Cards
+  // - Hard Gates: Era × Paradigm/Scale × Active-Intent × Clean-Domain
+  // =========================================================================
+  const ACTIVE_GUN_PERMIT_INTENT_RE = /(?:买枪|购枪|持枪|枪店|枪械|枪支|步枪|卡宾枪|手枪|霰弹枪|狙击枪|冲锋枪|左轮|机枪|重机枪|高炮|迫击炮|火炮|火箭筒|防空导弹|便携防空|单兵防空|装甲车|步战车|步兵火力|轻重.*火力|重火力|军规弹药|百万发.*弹|弹药.*(?:采购|货源|采买|锁定|囤)|实弹靶场|靶场.*(?:练|射|打)|FFL|PAL|RPAL|狩猎执照|狩猎证|狩猎安全|枪证|持枪证|消音器|军火|军火商|防务经纪|防务展|私营防务|私营安保|防务承包|军用设备|军用装备|军备|军品|军购|防务装备|制式武器|重武器|弹药采购|(?:灰线|灰市|暗线|黑市)[^，。；\n]{0,18}(?:买枪|枪|军|武|防务|弹|炮|械|火器)|(?:买枪|枪|军|武|防务|弹|炮|械|火器)[^，。；\n]{0,18}(?:灰线|灰市|暗线|黑市)(?:[^，。；\n]{0,12}(?:资金|采购|拿货|交割|渠道))?|武器采购|验货仓|保税军械|PMSC)/i;
+
+  function purifySceneFor4DRouter(prevAiMes) {
+    if (!prevAiMes) return '';
+    let s = typeof stripApocCotBlocks === 'function' ? stripApocCotBlocks(String(prevAiMes)) : String(prevAiMes);
+    // Strip CoT, Delta, System Blind-Box Banners, Vault/Base UI roots, Undercurrent boilerplate, and ALL unselected Action Cards!
+    s = s
+      .replace(/<details\b[^>]*apoc-(?:cot|delta|vault-root|base-overview-root|task-root)[^>]*>[\s\S]*?<\/details>/gi, '')
+      .replace(/<apoc[-_]delta\b[^>]*>[\s\S]*?(?:<\/apoc[-_]delta>|$)/gi, '')
+      .replace(/<div\b[^>]*apoc-(?:undercurrent|act|sys|trunc-warn)[^>]*>[\s\S]*?<\/div>/gi, '')
+      .replace(/```[1-9][\s\S]*?```/g, '')
+      .replace(/```(?:Delta|apoc[-_]delta)[\s\S]*?```/gi, '');
+    const rawBar = (s.match(/<div\b[^>]*apoc-bar[^>]*>([\s\S]*?)<\/div>/i) || [])[1] || '';
+    const barM = rawBar.replace(/✦\s*战力[^｜|]+/g, '').trim();
+    const prosePart = (s.split(/\n---\s*\n/)[0] || '').replace(/<details[\s\S]*?<\/details>/gi, '').trim();
+    return [barM, prosePart.slice(-750)].filter(Boolean).join('\n');
+  }
+
+  function compute4DWorldbookRouteSeed(db, opts = {}) {
+    const rawUser = String(opts.userQuery || '').trim();
+    const prevAi = String(opts.prevAiMes || '');
+    const parsed = opts.parsedAction || parseActionCardSelection(rawUser, prevAi, db);
+    const activeIntent = String(parsed.resolvedQuery || rawUser).trim();
+    const cleanScene = purifySceneFor4DRouter(prevAi);
+    const isTurn1 = !db || isDbEmpty(db);
+    const intentForScan = isTurn1
+      ? activeIntent.replace(/【世界观与时间轴载入】[\s\S]*?(?=\n【|$)/g, '').trim()
+      : activeIntent;
+
+    // 1. Dimension 1 — Hard Era Gate (diffD0 relative to 2019-08-18)
+    let diffD0 = 0;
+    const anchorUtc = db ? (db.currentUtc ?? db.firstUtc) : null;
+    if (anchorUtc !== null && anchorUtc !== undefined) {
+      diffD0 = Math.round((anchorUtc - D0_UTC_MS) / 86400000);
+    } else if (db && db._postOutbreakFloor >= 0) {
+      diffD0 = 10;
+    } else {
+      const explicitAnchorDm = activeIntent.match(/开局时间锚点[：:]\s*(20\d{2})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
+      const dm = explicitAnchorDm || activeIntent.match(/(20\d{2})[.年/-](\d{1,2})[.月/-](\d{1,2})/);
+      const dTagM = activeIntent.match(/\bD([+-]\d+)\b/i);
+      const ymM = !dm ? activeIntent.match(/(201[0-9]|202\d)\s*[.年/-]\s*(\d{1,2})\s*月/) : null;
+      const yOnlyM = (!dm && !ymM) ? activeIntent.match(/(201[5-9])\s*年\s*(春|夏|秋|冬|初|中|底|末)?/) : null;
+      if (dm) {
+        const u = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]));
+        diffD0 = Math.round((u - D0_UTC_MS) / 86400000);
+      } else if (dTagM) {
+        diffD0 = Number(dTagM[1]);
+      } else if (ymM) {
+        const yy = Number(ymM[1]), mm = Number(ymM[2]);
+        const dayGuess = (yy === 2019 && mm === 8) ? (/(?:上旬|月初|初)/.test(activeIntent) ? 5 : (/(?:下旬|月底)/.test(activeIntent) ? 25 : 18)) : 15;
+        const u = Date.UTC(yy, mm - 1, dayGuess);
+        diffD0 = Math.round((u - D0_UTC_MS) / 86400000);
+      } else if (yOnlyM) {
+        const yy = Number(yOnlyM[1]);
+        const season = yOnlyM[2] || '';
+        let mm = 6;
+        if (season === '春' || season === '初') mm = 3;
+        else if (season === '夏' || season === '中') mm = 6;
+        else if (season === '秋') mm = 10;
+        else if (season === '冬' || season === '底' || season === '末') mm = 12;
+        if (yy === 2019 && !season && /(?:爆发后|末世后|沦陷后)/.test(activeIntent)) mm = 10;
+        const u = Date.UTC(yy, mm - 1, 15);
+        diffD0 = Math.round((u - D0_UTC_MS) / 86400000);
+      } else if (/(?:两年|一年|半年|灾前|和平期|筹备期)/.test(activeIntent)) {
+        diffD0 = -365;
+      }
+    }
+
+    // Check if an active time-skip crosses into the D-14..D+15 outbreak window (strip reference "距【2019.08.04冻土破土D-14】" clauses first!)
+    const previewSkip = (!isTurn1 && db) ? computeTimeSkipPreview(db, activeIntent) : '';
+    const previewTargetOnly = previewSkip.replace(/距【[^】]*】|当日即为[^；｜)\n]*/g, '');
+    const allPreviewDs = [...previewTargetOnly.matchAll(/(?:精确标尺=|→跨\d+天·)D([+-]\d+)/g)].map(m => Number(m[1])).filter(isFinite);
+    const effectiveEndD0 = allPreviewDs.length ? Math.max(...allPreviewDs) : diffD0;
+    const exactDeltaM = previewSkip.match(/精确跨度=(\d+)天/);
+    const fuzzyDeltas = [...previewSkip.matchAll(/→跨(\d+)天/g)].map(m => Number(m[1])).filter(isFinite);
+    const skipDeltaDays = exactDeltaM ? Number(exactDeltaM[1]) : (fuzzyDeltas.length ? Math.max(...fuzzyDeltas) : 0);
+
+    const maxD0 = Math.max(diffD0, effectiveEndD0);
+    const allowPreOutbreak = diffD0 < 0;
+    const isCriticalWindow = (diffD0 <= 15 && maxD0 >= -14);
+    const allowOutbreakUrban = maxD0 >= -2;
+    const allowPostWasteland = maxD0 >= 0;
+
+    // 2. Dimension 2 — Hard Paradigm & Scale Gate (0% supernatural leakage on mortal saves!)
+    const posTurn1Intent = isTurn1 && typeof stripNegatedAbilityClauses === 'function'
+      ? stripNegatedAbilityClauses(intentForScan)
+      : intentForScan;
+    const turn1NoSys = isTurn1 && /(?:无外挂系统|无系统|纯凡人)/.test(intentForScan);
+    const turn1Mortal = isTurn1 && /(?:纯凡人|无超凡能力|无异能)/.test(intentForScan);
+    const hasSystem = Boolean(
+      db?._hasAnySystem ||
+      db?._hasDailyCheckIn ||
+      (isTurn1 && !turn1NoSys && /(?:［\s*系统|\[\s*系统|系统［|系统\s*\[|打卡系统|签到系统|商城系统|成就系统|里程碑系统|红警|基地车|返利系统|词条|领主系统|招募系统|盲盒系统)/.test(posTurn1Intent))
+    );
+    const hasBlackTech = Boolean(db?._hasBlackTech || db?._hasStarkTech || (isTurn1 && BLACK_TECH_RE.test(posTurn1Intent)));
+    const hasOfflineAiSystem = Boolean(db?._hasOfflineAiSystem || (isTurn1 && /离线战术\s*AI\s*中枢/i.test(posTurn1Intent)));
+    const aiCoreOnline = Boolean(db?.ai_core && db.ai_core.online);
+    const hasSuperOrSpace = Boolean(
+      db?._hasSuperpowerOrBloodline ||
+      db?._hasStorageSpace ||
+      (isTurn1 && !turn1Mortal && (SUPERPOWER_OR_BLOODLINE_RE.test(posTurn1Intent) || STORAGE_SPACE_RE.test(posTurn1Intent)))
+    );
+
+    const worthBlob = `${db?.player_ledger?.netWorth || ''} ${db?._latestNetWorthStr || ''} ${isTurn1 ? intentForScan : ''}`;
+    const isHighCapital = /(?:\d+(?:\.\d+)?\s*亿(?!\s*(?:日元|韩元|越南盾|印尼盾|人口|平米|平方|美元债))|[1-9]\d{3,}\s*万(?!\s*(?:日元|韩元|越南盾|印尼盾|人口|面积|平米|平方))|(?<!\d)千万(?!不要|别|日元|韩元|越南盾|印尼盾|人口|平米|平方)|家族办公室|离岸|控股|财团|私行|全款买岛)/.test(worthBlob);
+    const anchors = db ? detectStrategicAnchorSettlements(db) : [];
+    const hasMacroSettlement = anchors.length > 0 || /(?:买岛|购岛|全岛|\d{3,}\s*英亩|要塞|地下城|五千人|千人|四区|多区|深水港|重型跑道)/.test(`${intentForScan}\n${cleanScene}`);
+
+    const teamCount = db ? (Object.keys(db.teams_civ || {}).length + Object.keys(db.teams_mil || {}).length) : 0;
+    const hasPolityScale = teamCount >= 3 || /(?:宪章|法典|工分|配给|流民|收容|小镇|城邦|居民|百业|税制|议会|治安法庭|\d{3,4}\s*人)/.test(`${intentForScan}\n${cleanScene}`);
+
+    const routeSet = new Set();
+
+    // 3. Dimension 3 — Active-Intent Exclusive Locks (A4 Peacetime Guns & I NSFW)
+    const nsfwActive = !parsed.soloDegraded56 && detectNsfwIntent(intentForScan);
+    if (nsfwActive) {
+      routeSet.add('I');
+    }
+    if (allowPreOutbreak && ACTIVE_GUN_PERMIT_INTENT_RE.test(intentForScan)) {
+      routeSet.add('A4');
+    }
+
+    const selCardNums = (parsed.selectedNums || []).map(String);
+    const isPure56CardTurn = selCardNums.length > 0 && selCardNums.every(n => n === '5' || n === '6');
+    const userSupplementOnly = activeIntent.includes('玩家补充要求：') ? activeIntent.split('玩家补充要求：').slice(1).join(' ') : '';
+    const hasTechOrMilSupplement = Boolean(userSupplementOnly) && /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图)/.test(userSupplementOnly);
+    const dampenPassiveScene = isPure56CardTurn && nsfwActive && !hasTechOrMilSupplement;
+    const paradigmScanBlob = dampenPassiveScene ? intentForScan : `${intentForScan}\n${cleanScene}`;
+
+    // Paradigm H1~H4 Routing
+    if (hasSystem) {
+      const hasExplicitSysKeywords = /(?:打卡|签到|系统|商城|积分|兑换|抽奖|盲盒|词条|里程碑|成就|返利|基地车|红警)/.test(intentForScan);
+      const hasDailyCheckInTrigger = Boolean(db?._hasDailyCheckIn) && (
+        !db?._todayCheckedIn ||
+        Boolean(previewSkip) ||
+        /(?:推进至|跨过|次日|明早|明晨|明日|明天|明晚|明夜|明午|后天|翌日|次晨|睡到)/.test(intentForScan)
+      );
+      const isMultiDayOrSysIntent = isTurn1 || hasExplicitSysKeywords || hasDailyCheckInTrigger;
+      if (isMultiDayOrSysIntent) routeSet.add('H1');
+    }
+    if (hasBlackTech) {
+      const h2Re = /(?:工坊|车间|研发|立项|母机|反应堆|聚变|战甲|外骨骼|反重力|蓝图|制造|切削|3D打印|算力|机房|报建|分包|设计|改装|振金|血清|科技树|科技点|纳米|义体|水滴|智子|高达|米诺夫斯基|炼金|实验室|冶炼|锻造)/;
+      const h2PassiveHits = !dampenPassiveScene ? (cleanScene.match(new RegExp(h2Re.source, 'g')) || []).length : 0;
+      if (isTurn1 || h2Re.test(intentForScan) || h2PassiveHits >= 2) {
+        routeSet.add('H2');
+      }
+    }
+    if (!aiCoreOnline && (hasOfflineAiSystem || (hasBlackTech && /(?:AI|人工智能|智脑|智能中枢|副脑|红后|MOSS|服务器集群|液冷集群)/i.test(paradigmScanBlob)))) {
+      routeSet.add('H3');
+    }
+    if (hasSuperOrSpace) {
+      if (isTurn1 || (db?._hasStorageSpace && routeSet.has('A4')) || /(?:特训|训练|血脉|异能|权能|电磁|念力|重力|靶场|交火|战斗|清剿|突围|折跃|信标|增幅|子弹时间|超频|(?:储物|随身|次元|异|折叠)空间|空间(?:异能|内|取出|存入|收容)|存入|取出|收入空间|收进空间|释放)/.test(paradigmScanBlob)) {
+        routeSet.add('H4');
+      }
+    }
+
+    // 4. Dimension 4 — Clean-Domain Active-First Top-K Scoring
+    const candidates = [];
+    const sceneWeight = dampenPassiveScene ? 0.25 : 1;
+    const minDomainScore = dampenPassiveScene ? 3 : 0.01;
+    const scorePair = (code, re, bonus = 0, passiveAlways = false) => {
+      const actHits = (intentForScan.match(new RegExp(re.source, 'gi')) || []).length;
+      const scnHits = (cleanScene.match(new RegExp(re.source, 'gi')) || []).length;
+      const effBonus = (passiveAlways || actHits > 0) ? bonus : (scnHits > 0 ? bonus * sceneWeight : 0);
+      const sc = effBonus + actHits * 12 + (Math.min(scnHits, 3) * 3) * sceneWeight;
+      if (sc >= minDomainScore) candidates.push({ code, sc, actHits });
+    };
+
+    const pendingRecruitWips = detectPendingRecruitmentWips(db);
+    const hasRecruitOrTimeWake = pendingRecruitWips.length > 0 && (
+      Boolean(previewSkip) ||
+      /(?:猎头|招募|招聘|挖角|雇佣|聘请|终面|面试|签约|入职|报到|到岗|团队|主管|总监|班底)/.test(intentForScan)
+    );
+
+    if (allowPreOutbreak) {
+      const a1Re = /(?:房东|物业|租房|退租|公寓|宿舍|小额贷|信用卡|网贷|抵押|超市|囤货|采买|便利店|辞职|请假|快递|学籍|签到听课)/;
+      if (!isHighCapital || a1Re.test(intentForScan)) {
+        scorePair('A1', a1Re, (!isHighCapital && diffD0 < 0) ? 8 : 0);
+      }
+      // Once a macro settlement is established, A2 only activates when activeIntent itself touches finance/M&A/tax/legal (cuts off previous turn's lawyer scene inertia!)
+      const a2Re = /(?:资本|金融|做空|期货|期权|美股|波动率|比特币|以太坊|矿场|律所|律师|税筹|离岸|私行|信托|买岛|购岛|过户|尾款|定金|尽调|置地|收购|并购|海关|管制|实体设立|空壳公司|离岸账户|跨境汇款|结汇|外贸|保税|大宗商品)/;
+      if (!hasMacroSettlement || a2Re.test(intentForScan)) {
+        scorePair('A2', a2Re, 0);
+      }
+      const forceA3 = hasRecruitOrTimeWake && skipDeltaDays >= 7;
+      if (forceA3) {
+        routeSet.add('A3');
+      } else {
+        scorePair('A3', /(?:猎头|招募|招聘|挖角|雇佣|聘请|人选|背调|保密协议|NDA|终面|面试|签约入职|入职|护照|双籍|签证|移民|居留|工签|绿卡|终审|团建|发薪)/, hasRecruitOrTimeWake ? 18 : 0);
+      }
+    } else if (hasRecruitOrTimeWake) {
+      routeSet.add('G3');
+    }
+
+    if (isCriticalWindow) {
+      const d1Cross = (diffD0 <= 15 && maxD0 >= -4) || (diffD0 < -14 && maxD0 >= -14);
+      const d1Bonus = d1Cross ? 18 : 10;
+      scorePair('D1', /(?:警报|弹窗|WEA|J-Alert|Alert Ready|封控|停航|熔断|挤兑|抢购|断网|停电|停水|8月4日|8月18日|爆发|戒严|急诊爆满|宵禁)/, d1Bonus, d1Cross);
+    }
+    if (allowOutbreakUrban) {
+      scorePair('D2', /(?:逃生|突围|潜行|(?<!和风|中轴|居住|商业|生态)街区|城区|市区|废墟|弃城|死城|楼道|消防斧|撬棍|搜刮|拾荒|便利店|药店|五金店|商超|商场|医院废墟|仓库区|宠物医院|兽医|迷你仓|引怪|防咬|破门|破拆|摸排|清道|搜寻物资)/, diffD0 >= 0 && diffD0 <= 15 && !hasMacroSettlement ? 12 : 0);
+    }
+
+    // B1 / B2 / B3 Settlement Construction & Hard Reality (allow B1 on explicit active expedition safehouse intent even after macro base exists)
+    const b1Re = /(?:公寓|安全屋|防盗门|封窗|浴缸蓄水|静音发电|一氧化碳|楼道封堵|独栋加固|室内避难)/;
+    if (!hasMacroSettlement || b1Re.test(intentForScan)) {
+      scorePair('B1', b1Re, diffD0 >= 0 && diffD0 <= 10 && !hasMacroSettlement ? 6 : 0);
+    }
+    scorePair('B2', /(?:庄园|山谷|农庄|小型掩体|地堡|冻土|保温|地源热泵|水井|双水源|化粪池|排污|暖通|主楼.*层|副楼|围墙|铁丝网|光伏|蓄电|柴发|地暖|冷库|水塔|净水|蓄水池)/, 0);
+    scorePair('B3', /(?:全岛|海岛|\d{2,5}\s*(?:英亩|公顷|平方公里)|要塞|多区|核心区|防务港|干船坞|重型跑道|机库|小镇.*管网|轻工业区|重工业|防爆隔离|(?:多线|分标段|全线|\d+线|十[二]?线).*动工|总基建|基建|竣工|封顶|土建|一期|二期|水电站|大坝|抽水蓄能|混凝土|围界|哨塔|工地)/, hasMacroSettlement ? 2 : 0);
+
+    // C1 / C2 / C3 Mobility & Logistics
+    scorePair('C1', /(?:越野车|重卡|皮卡|房车|装甲车|SUV|车队|高速|公路|加油站|抽油|死车|清障|防滑链|爆胎|油耗|油罐车|拖车|工程车|挖掘机|推土机|改装车|防撞梁)/, 0);
+    scorePair('C2', /(?:火车|列车|铁路|铁轨|铁道|内燃机车|货运站|编组站|道岔|公铁两用|车皮|压轨|枕木|钢轨|机务段|车厢|专列|铁道线|短支线)/, 0);
+    scorePair('C3', /(?:湾流|大力神|L-100|公务机|运输机|直升机|水上飞机|固定翼|机场|航油|Jet-A|起降|飞赴|航线|跑道|游艇|快艇|驳船|滚装|轮渡|货轮|破冰船|海运|渡口|海峡|泊位|码头|船队|机队|锚地|集装箱)/, 0);
+
+    // E1 / E2 Medical & Virology (peacetime E1 requires active or acute trauma/surgery cues rather than background hospital mentions)
+    const e1Re = diffD0 >= -14
+      ? /(?:急救|外伤|止血|清创|缝合|手术|骨折|气胸|抗生素|感染(?!体)|咬伤|抓伤|高烧|霍乱|防疫|隔离|检疫|医生|护士|外科|医院|诊所|伤员|输血|ICU|消杀|麻醉)/
+      : /(?:急救|外伤|止血|清创|缝合|手术|骨折|气胸|高烧|霍乱|伤员|输血|ICU|麻醉)/;
+    scorePair('E1', e1Re, 0);
+    scorePair('E2', /(?:病毒|BSL|P-0|毒株|实验站|隔离实验|测序|抗体|疫苗|血清|阻断剂|PEP|(?:细胞|毒株)?培养(?:基)?|离心机|动物实验|生物安全|冻存|灭活|突变|基因)/, 0);
+
+    // F1 / F2 Infected Ecology, Disasters & Tactical Combat
+    if (allowPostWasteland || maxD0 >= -7) {
+      scorePair('F1', /(?:丧尸|感染体|行尸|尸潮|尸群|疾行体|胀尸|酸蚀体|畸行体|暴君|核电站|化工厂|毒气|辐射|柴油菌|腐败|冻僵|尸臭|变异|进化|极寒|暴雪)/, diffD0 >= 0 ? 2 : 0);
+    }
+    const f2Re = /(?:交火|枪战|清剿|清场|突击|狙击|CQB|消音|亚音速|弹药基数|合成营|防卫营|特遣|火力掩护|迫击炮|近防炮|防空|巡逻防线|伏击|侦察|拉练|演习|哨兵|防线|布防|增援|炮击|无人机侦察)/;
+    const f2PeaceActiveRe = /(?:交火|枪战|突击|狙击|CQB|消音|亚音速|伏击|战术演练|实弹演习)/;
+    if (allowOutbreakUrban || f2PeaceActiveRe.test(intentForScan)) {
+      scorePair('F2', f2Re, 0);
+    }
+
+    // G1 / G2 / G3 Factions, Barter & Polity Governance
+    if (maxD0 >= 0) {
+      scorePair('G1', /(?:军阀|掠夺者|帮派|官方安全区|国民警卫队|财阀避难所|教团|流民|难民|俘虏|审讯|外交|结盟|幸存者|求援|广播|电台|谈判|收编|势力和谈)/, 0);
+    }
+    if (maxD0 >= 1) {
+      scorePair('G2', /(?:黑市|商队|以物易物|易物|汇率|硬通货|贸易站|前哨交易|悬赏|交易|换购|物资交换|烟酒|抗生素换)/, 0);
+    }
+    if (maxD0 >= 1 && hasPolityScale) {
+      scorePair('G3', /(?:宪章|律法|法典|工分|信用点|配给|抚养比|治安|法庭|学徒|学校|民生|小镇.*人口|士气|派系|婚姻|户籍|百业|议会|人口普查|积分制|奖惩)/, diffD0 >= 30 ? 2 : 0);
+    }
+
+    // J1 / J2 Self-Sufficiency Agriculture & Industrial Re-production
+    scorePair('J1', /(?:农业|农牧|立体农业|植物工厂|温室|大棚|水培|留种|传家宝种|主粮|冬麦|小麦|马铃薯|土豆|大豆|海水.*养殖|水产|渔业|畜牧|肉牛|奶牛|养猪|养羊|养鸡|猪场|鸡舍|种猪|种禽|家禽|孵化|饲草|越冬热量|千卡|收割|播种|耕地)/, 0);
+    scorePair('J2', /(?:精锻|五轴CNC|五轴|母机|车床|铣床|三酸两碱|硫酸|硝酸|烧碱|合成氨|化肥|复装弹|底火|发射药|冶金|炼钢|铸造|木炭气|生物柴油|青霉素发酵|产业链|备件自制|炼油|砖窑|水泥|玻璃|造纸|纺织)/, 0);
+
+    candidates.sort((a, b) => b.sc - a.sc);
+    const activeCands = candidates.filter(c => c.actHits > 0);
+    const passiveCands = candidates.filter(c => !(c.actHits > 0));
+    const maxActiveSlots = nsfwActive ? 3 : 5;
+    const maxTotalDomainSlots = nsfwActive ? 3 : 5;
+    const maxPassiveFill = nsfwActive ? 0 : 2;
+    let domainPicked = 0;
+    for (let i = 0; i < activeCands.length && domainPicked < maxActiveSlots; i++) {
+      routeSet.add(activeCands[i].code);
+      domainPicked++;
+    }
+    let passivePicked = 0;
+    for (let i = 0; i < passiveCands.length && domainPicked < maxTotalDomainSlots && passivePicked < maxPassiveFill; i++) {
+      routeSet.add(passiveCands[i].code);
+      domainPicked++;
+      passivePicked++;
+    }
+
+    // Fallback baseline if pure conversational turn matched 0 domain modules
+    if (candidates.length === 0 && !nsfwActive) {
+      if (isCriticalWindow) routeSet.add('D1');
+      else if (allowPreOutbreak) routeSet.add(hasMacroSettlement ? 'B3' : (isHighCapital ? 'A2' : 'A1'));
+      else routeSet.add(hasPolityScale ? 'G3' : 'F1');
+    }
+
+    const orderedCodes = [...routeSet].sort();
+    const tokens = orderedCodes.map(c => `__WB_ROUTE_${c}__`);
+    return {
+      codes: orderedCodes,
+      seedText: tokens.join(' ')
+    };
+  }
+
+    return {
+      parseActionCardSelection,
+      resolveUserQueryWithActionCard,
+      detectNsfwIntent,
+      isDormantPreOutbreakContact,
+      buildL1Index,
+      scoreRecord,
+      getRecordAgeDays,
+      extractPureProseFromAiFloor,
+      calcClauseBigramOverlap,
+      buildBackgroundTaskClockGuard,
+      buildActionCardCooldownGuard,
+      detectRecentProseRepetitions,
+      buildPrevTurnHotContinuity,
+      extractCoPresentNpcNames,
+      retrieveAndAssemblePrompt,
+      buildStarkAiPromptSection,
+      STEP_BASE_MSGS,
+      STEP_JUMP_MSGS,
+      STEP_SAFE_MAX_CHARS,
+      STEP_PER_MSG_CAP_CHARS,
+      resetSteppedWindowRatchet,
+      getSteppedWindowRatchet,
+      setSteppedWindowRatchet,
+      getApiMsgCharLen,
+      applySteppedCacheWindowToApiChat,
+      ACTIVE_GUN_PERMIT_INTENT_RE,
+      purifySceneFor4DRouter,
+      compute4DWorldbookRouteSeed
+    };
+  }
+
+  if (isNode) {
+    const deps = Object.assign(
+      {},
+      require('./L1_core'),
+      require('./L2_radar'),
+      require('./L3_entities'),
+      require('./L4_delta_scanner')
+    );
+    module.exports = factory(deps, globalThis);
+  } else {
+    const regToken = reg.define('L6', ['L1', 'L2', 'L3', 'L4'], factory, localWin);
+    if (localWin && typeof localWin.addEventListener === 'function') {
+      const onUnload = () => reg.undefine('L6', regToken);
+      localWin.addEventListener('pagehide', onUnload, { once: true });
+      localWin.addEventListener('unload', onUnload, { once: true });
+    }
+  }
+})();

@@ -1,13 +1,15 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const { buildEntriesSpec } = require('./worldbook_entries.js');
 
 const PKG_PATH = path.join(__dirname, '..', 'package.json');
 const BASE_CARD_PATH = path.join(__dirname, 'templates', 'base_card.json');
 const OPENER_PATH = path.join(__dirname, 'templates', 'base_opener.html.md');
 const THEME_CSS_PATH = path.join(__dirname, 'templates', 'base_theme.css');
-const ENGINE_JS_PATH = path.join(__dirname, 'apoc_rag_engine.js');
+const MODULES_DIR = path.join(__dirname, 'modules');
+const MANIFEST_PATH = path.join(MODULES_DIR, 'manifest.json');
 
 const RELEASE_DIR = path.join(__dirname, '..', 'release');
 fs.mkdirSync(RELEASE_DIR, { recursive: true });
@@ -16,20 +18,41 @@ const OUT_CARD_PATH = path.join(RELEASE_DIR, '末日大世界_正式版_V1.0.jso
 const OUT_CSS_PATH = path.join(RELEASE_DIR, 'fold8-unified-theme-正式版_V1.0.css');
 const OUT_GUIDE_PATH = path.join(RELEASE_DIR, '末日大世界_正式版_V1.0_说明.txt');
 
-const CARD_VERSION = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8')).version;
+const pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
+const CARD_VERSION = pkg.version;
 if (!CARD_VERSION || typeof CARD_VERSION !== 'string') {
   throw new Error('Missing valid version in package.json');
 }
+const ENGINE_VERSION = pkg.engineVersion || '2.4.1-Modular';
+const FULL_VERSION = 'Formal-V' + CARD_VERSION + '-EngineV' + ENGINE_VERSION;
+
 const baseCard = JSON.parse(fs.readFileSync(BASE_CARD_PATH, 'utf8'));
 const opener = fs.readFileSync(OPENER_PATH, 'utf8');
 const css = fs.readFileSync(THEME_CSS_PATH, 'utf8');
-const engineJs = fs.readFileSync(ENGINE_JS_PATH, 'utf8');
-const dbVersionMatch = engineJs.match(/const\s+DB_VERSION\s*=\s*['"]([^'"]+)['"]/);
-if (!dbVersionMatch) {
-  throw new Error('Missing DB_VERSION in ' + ENGINE_JS_PATH);
+const modulesManifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+
+if (!Array.isArray(modulesManifest) || modulesManifest.length !== 8) {
+  throw new Error('Expected 8 modular scripts in src/modules/manifest.json');
 }
-const DB_VERSION = dbVersionMatch[1];
-const FULL_VERSION = 'Formal-V' + CARD_VERSION + '-EngineV' + DB_VERSION;
+
+let totalEngineChars = 0;
+const builtScripts = modulesManifest.map((mod) => {
+  const modPath = path.join(MODULES_DIR, mod.file);
+  const content = fs.readFileSync(modPath, 'utf8');
+  // Syntax gate on every layer before bundling into release card
+  new vm.Script(content, { filename: mod.file });
+  totalEngineChars += content.length;
+  return {
+    type: mod.type || 'script',
+    enabled: mod.enabled !== false,
+    name: mod.name,
+    id: mod.id,
+    content,
+    info: mod.info || '',
+    button: mod.button || { enabled: false, buttons: [] },
+    data: mod.data || {}
+  };
+});
 
 function toCharacterBookEntry(wiEntry) {
   const posStr = wiEntry.position === 0 ? 'before_char' : 'after_char';
@@ -82,9 +105,14 @@ function toCharacterBookEntry(wiEntry) {
 }
 
 const entriesSpec = buildEntriesSpec(css);
+const spineCnt = entriesSpec.filter(e => e.constant && !e.disable && e.depth !== 0).length;
+const d0Cnt = entriesSpec.filter(e => e.constant && !e.disable && e.depth === 0).length;
+const selCnt = entriesSpec.filter(e => !e.constant && !e.disable).length;
+const bakCnt = entriesSpec.filter(e => e.disable).length;
+
 const cardOut = JSON.parse(JSON.stringify(baseCard));
 cardOut.data.description = String(cardOut.data.description || '').replace(/正式版\s*V\d+\.\d+\.\d+/g, '正式版 V' + CARD_VERSION);
-cardOut.data.creator_notes = String(cardOut.data.creator_notes || '').replace(/Formal\s+V\d+\.\d+\.\d+\s*·\s*Engine\s+V\d+\.\d+\.\d+/g, 'Formal V' + CARD_VERSION + ' · Engine V' + DB_VERSION);
+cardOut.data.creator_notes = String(cardOut.data.creator_notes || '').replace(/Formal\s+V\d+\.\d+\.\d+\s*·\s*Engine\s+V[^\s）)]+/g, 'Formal V' + CARD_VERSION + ' · Engine V' + ENGINE_VERSION);
 cardOut.data.first_mes = opener;
 cardOut.data.character_version = FULL_VERSION;
 cardOut.name = cardOut.data.name;
@@ -105,7 +133,7 @@ if (cardOut.data.extensions) {
 }
 cardOut.data.character_book = {
   name: '末日大世界·纯丧尸沙盒世界书',
-  description: '《末日大世界》通用纯丧尸沙盒世界书（' + FULL_VERSION + ' · 共 ' + entriesSpec.length + ' 条：8 条常驻底座 + 26 条 4D 路由原子微模块 + 1 条默认关闭 CSS 备份）',
+  description: `《末日大世界》通用纯丧尸沙盒世界书（${FULL_VERSION} · 共 ${entriesSpec.length} 条：${spineCnt} 条正交静态缓存脊柱 + ${selCnt} 条 4D 路由原子微模块 + ${d0Cnt} 条 Depth-0 终末执行锚点 + ${bakCnt} 条默认关闭 CSS 备份）`,
   scan_depth: 1,
   token_budget: null,
   recursive_scanning: false,
@@ -113,28 +141,18 @@ cardOut.data.character_book = {
   entries: entriesSpec.map(toCharacterBookEntry)
 };
 cardOut.data.extensions.tavern_helper = {
-  scripts: [
-    {
-      type: 'script',
-      enabled: true,
-      name: '末日大世界 正式版 · 通用八表#ID档案库、4D路由与聚集点海陆空态势引擎',
-      id: 'apoc-v31-universal-rag-vault',
-      content: engineJs,
-      info: FULL_VERSION + ' · 通用八表 #ID 档案库、4D 确定性路由、阶梯定锚缓存与本地 0-Token [BASE]/[VAULT] 引擎。',
-      button: { enabled: false, buttons: [] },
-      data: {}
-    }
-  ]
+  scripts: builtScripts,
+  variables: {}
 };
 
 const guideTxt = [
-  '《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V' + CARD_VERSION + ' · Engine V' + DB_VERSION + '）',
+  `《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V${CARD_VERSION} · Engine V${ENGINE_VERSION}）`,
   '========================================================================',
   '',
-  '一、核心升级亮点（V' + CARD_VERSION + ' / Engine V' + DB_VERSION + '）：',
-  '1. 明暗双轨保密与跨国军备灰黑线＋随身空间无痕闭环：涉敏军购、灰黑市交易或配合未解密底牌的行动在未点名派下属经手时 100% 属主角单线保密暗棋（严禁夺舍主角向不知情下属或顾问开口商量泄密）；自动联动境外防务灰线/PMSC与随身空间零海关无痕收容（纯凡人档走海外保税库/隔离暗运），杜绝白线教条劝退。',
-  '2. 三维人际圈层权责隔离与跨期招募按期到岗闭环：外部按单顾问止步本行契约，内部直属执行层由雇主直接下令对口交办；跨期满寻访/检疫周期的在途招募自动签约建档入 NPC 与 TEAM_CIV/MIL。',
-  '3. 4D 状态×意图确定性世界书路由 ＋ 26 个通用原子微模块（scan_depth=1，Depth 1 ＋ strip-old-panels minDepth=1 ＋ @D1 紧凑热态续接块双锁同解，Gemini 4 稳态隐式前缀缓存命中率跃升至 75%~78%）＋ 通用五维质感与千人千面 NSFW 微模块 I ＋ 流式截断楼层底账保护与终身唯一 [#ID] 九维复检。',
+  `一、核心升级亮点（V${CARD_VERSION} / Engine V${ENGINE_VERSION}）：`,
+  '1. 八层 DAG 模块化 TavernHelper 引擎（L1 内核底座 ~ L8 运行控制）：配合 __apocModReg v2 跨 iframe 乱序热重载注册表，彻底解耦 #ID 历法底座、地理雷达、实体模型、Delta 编译器、自愈与九维复检、混合 RAG 与 4D 路由、战术视图与酒馆事件总线。',
+  '2. 四阶正交世界书（L0~L5 静态脊柱 ＋ 26 原子微模块 ＋ Depth-0 终末锚点）：物理规律、战力标尺、迷雾权责、文学群像、数据契约、交互控制正交分层，配合新增第 9 维 [TASKS] 在途任务时钟看板与自动跨日推进校验，长档不丢线程。',
+  '3. 八层 Fold 8 双卡统一主题 v3.4（152KB，暗夜/纸质双主题持久切换）＋ 增强版装备单位兼容语义去重 ＋ 纯凡人否定词剥离 ＋ 阶梯定锚缓存与本地 0-Token [BASE]/[VAULT]/[TASKS] 三联抽屉。',
   '',
   '二、快速导入与酒馆推荐设置：',
   '1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则，确认本角色卡已加入局部正则白名单 character_allowed_regex），并在扩展中开启 TavernHelper 脚本运行权限与 render.enabled = true。',
@@ -155,4 +173,4 @@ const guideTxt = [
 fs.writeFileSync(OUT_CARD_PATH, JSON.stringify(cardOut, null, 2), 'utf8');
 fs.writeFileSync(OUT_CSS_PATH, css, 'utf8');
 fs.writeFileSync(OUT_GUIDE_PATH, guideTxt, 'utf8');
-console.log('[BUILD OK] Built V' + CARD_VERSION + ' / Engine V' + DB_VERSION + ' release artifacts (' + entriesSpec.length + ' WB entries, ' + engineJs.length + ' engine chars).');
+console.log(`[BUILD OK] Built ${FULL_VERSION} release artifacts (${entriesSpec.length} WB entries, ${builtScripts.length} modular scripts / ${totalEngineChars} chars, ${css.length} CSS chars).`);

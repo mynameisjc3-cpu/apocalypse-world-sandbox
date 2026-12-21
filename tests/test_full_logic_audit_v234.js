@@ -6,13 +6,8 @@ const vm = require('vm');
 
 const cardPath = path.join(__dirname, '..', 'release', '末日大世界_正式版_V1.0.json');
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
-const engineCode = card.data.extensions.tavern_helper.scripts[0].content;
-
-const nodeSandbox = { module: { exports: {} }, console };
-vm.runInNewContext(engineCode, nodeSandbox);
-const eng = nodeSandbox.module.exports;
-
-const { semverGte, cardVersionGte } = require('./_semver');
+const { semverGte, cardVersionGte, loadCardEngine } = require('./_semver');
+const eng = loadCardEngine(card);
 assert.ok(semverGte(eng.DB_VERSION, '2.3.4'), 'Expected Engine V2.3.4+');
 assert.ok(cardVersionGte(card.data.character_version, '1.2.3', '2.3.4'), 'Expected Formal V1.2.3+ / Engine V2.3.4+');
 
@@ -97,7 +92,7 @@ const r3 = eng.compute4DWorldbookRouteSeed(db28, { userQuery: '3', prevAiMes: fl
 assert.ok(r3.includes('H2') && r3.includes('A2') && !r3.includes('A4'), 'Card 3 (armor R&D + finance) must route H2 + A2 without A4: ' + r3);
 
 const r4 = eng.compute4DWorldbookRouteSeed(db28, { userQuery: '4', prevAiMes: floor28Mes }).codes;
-assert.ok(r4.includes('A4') && r4.includes('H4') && r4.includes('A3') && r4.includes('H1'), 'Card 4 (time-skip + new teams onboarding + dark-line funds) MUST route A3 + A4 + H1 + H4: ' + r4);
+assert.ok(r4.includes('A3') && r4.includes('H1') && !r4.includes('A4'), 'Card 4 (time-skip + new teams onboarding + bare dark-line funds without arms keywords) routes A3 + H1 without false-triggering A4: ' + r4);
 
 const r56 = eng.compute4DWorldbookRouteSeed(db28, { userQuery: '5 6', prevAiMes: floor28Mes }).codes;
 assert.ok(!r56.includes('I'), 'Solo relaxation Cards 5 & 6 must NOT false-trigger NSFW module I: ' + r56);
@@ -171,12 +166,15 @@ function runFrontendEdgeSim() {
     set(v) { taInternalVal = String(v); }
   });
 
-  // Boot iframe #1, #2, #3 in sequence (simulating 3 TavernHelper hot-reloads on same window.parent!)
+  // Boot iframe #1, #2, #3 in sequence (simulating 3 TavernHelper 8-layer modular hot-reloads on same window.parent!)
+  const bundledScripts = card.data.extensions.tavern_helper.scripts;
   for (let reload = 1; reload <= 3; reload++) {
-    const iframeWin = Object.create(hostWin);
-    iframeWin.parent = hostWin;
-    iframeWin.addEventListener = (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); };
-    vm.runInNewContext(engineCode, { window: iframeWin, console, queueMicrotask });
+    for (const s of bundledScripts) {
+      const iframeWin = Object.create(hostWin);
+      iframeWin.parent = hostWin;
+      iframeWin.addEventListener = (ev, fn) => { (winListeners[ev] = winListeners[ev] || []).push(fn); };
+      vm.runInNewContext(s.content, { window: iframeWin, globalThis: iframeWin, console, queueMicrotask }, { filename: s.id + '.js' });
+    }
   }
   assert.strictEqual((docListeners.click || []).length, 1, 'Reloading iframe 3x must leave EXACTLY 1 click listener (zero double-toggle leak)!');
   assert.strictEqual((docListeners.touchend || []).length, 1, 'Reloading iframe 3x must leave EXACTLY 1 touchend listener!');

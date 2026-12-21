@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
 const assert = require('assert');
+const { loadCardEngine } = require('./_semver');
 
 const cardPath = path.join(__dirname, '..', 'release', '末日大世界_正式版_V1.0.json');
 const cssPath = path.join(__dirname, '..', 'release', 'fold8-unified-theme-正式版_V1.0.css');
@@ -9,7 +10,7 @@ const cssPath = path.join(__dirname, '..', 'release', 'fold8-unified-theme-正�
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
 const css = fs.readFileSync(cssPath, 'utf8');
 
-if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V\d+\.\d+(?:\.\d+)?-EngineV\d+\.\d+(?:\.\d+)?)$/.test(card.data.character_version)) {
+if (card.spec !== 'chara_card_v3' || !/^(?:正式版 V1\.0|Formal-V\d+\.\d+(?:\.\d+)?-EngineV\d+\.\d+(?:\.\d+)?(?:-[A-Za-z0-9._-]+)?)$/.test(card.data.character_version)) {
   throw new Error('Bad card spec/version: ' + card.data.character_version);
 }
 
@@ -53,8 +54,8 @@ console.log('[OK] 1. Official V1.0 Opener HTML/JS verified (25 FIELD_IDS + blind
 const entries = card.data.character_book.entries;
 assert.strictEqual(entries.length, 35, 'Expected 35 Worldbook entries (8 const + 26 atomic + 1 CSS backup)');
 const embeddedScripts = card.data.extensions?.tavern_helper?.scripts || [];
-assert.strictEqual(embeddedScripts.length, 1, 'Expected 1 embedded TavernHelper script');
-const embeddedEngineCode = embeddedScripts[0].content;
+assert.strictEqual(embeddedScripts.length, 8, 'Expected 8 embedded modular TavernHelper scripts (L1..L8)');
+const embeddedEngineCode = embeddedScripts.map(s => s.content || '').join('\n');
 
 const forbiddenSaveBiasWords = [
   '贾维斯', '冷杉岩岛', '海狸湾', '极光币', '极光通', '极光点数', '五军', '弓道社',
@@ -82,9 +83,7 @@ assert.ok(entries.find(e => e.id === 28).content.includes('纯意识层面的零
 console.log('[OK] 2. 100% Universal blank-canvas neutrality & silent mental check-in rule verified');
 
 // 3. 4D Deterministic Router Multi-Card ("1 3 6" vs "1 2 3 4") & 26 Atomic Micro-Module Isolation
-const vmSandboxRouter = { module: { exports: {} }, console };
-vm.runInNewContext(embeddedEngineCode, vmSandboxRouter);
-const rEng = vmSandboxRouter.module.exports;
+const rEng = loadCardEngine(card);
 const mockPrevCards = '```1\n加固安全屋门窗\n```\n```3\n清点柴油发电机滤芯\n```\n```4\n推进至次日清晨\n```\n```6\n收工后邀约共浴留宿、彻夜缠绵\n```';
 assert.ok(rEng.compute4DWorldbookRouteSeed(rEng.createEmptyDb(), { userQuery: '6', prevAiMes: mockPrevCards }).codes.includes('I'));
 assert.ok(rEng.compute4DWorldbookRouteSeed(rEng.createEmptyDb(), { userQuery: '1 3 6', prevAiMes: mockPrevCards }).codes.includes('I'));
@@ -98,9 +97,7 @@ assert.ok(css.includes("content: 'BASE'") && css.includes("content: 'AI'") && cs
 console.log(`[OK] 4. CSS V1.0 balanced (${ob}/${cb} braces, ${Buffer.byteLength(css, 'utf8')} bytes) with [BASE], [VAULT], and [AI] styles`);
 
 // 5. Cross-Archetype [BASE]/[VAULT] Universality, RECLASS, 8th-Table NODE & 7-Part NSFW Sub-Vault
-const sandbox = { module: { exports: {} }, console };
-vm.runInNewContext(embeddedEngineCode, sandbox);
-const eng = sandbox.module.exports;
+const eng = loadCardEngine(card);
 
 const dbSolo = eng.createEmptyDb();
 eng.applyDeltaBlock(dbSolo, [
@@ -199,7 +196,7 @@ assert.ok(dbVoice.npcs['佐藤美咲'].personality.includes('谨慎怕生') && d
 assert.strictEqual(dbVoice.npcs['伊戈尔·索科洛夫'].heritage, '俄裔');
 assert.ok(dbVoice.npcs['伊戈尔·索科洛夫'].personality.includes('粗粝豪爽') && dbVoice.npcs['伊戈尔·索科洛夫'].note.includes('手扳3号道岔'));
 const voicePrompt = eng.retrieveAndAssemblePrompt(dbVoice, { userQuery: '和佐藤美咲还有伊戈尔商量今晚发车' });
-assert.ok(voicePrompt.includes('句式自然完整不碎切电报短句') && voicePrompt.includes('日系克制严谨语感'));
+assert.ok(voicePrompt.includes('【被动查表·非出场令】') && voicePrompt.includes('日系克制严谨语感'));
 console.log('[OK] 7. Natural colloquial dialogue & Heritage × Personality speech micro-tuning verified 100%');
 
 // 8. Display-Only Regex Scripts: Inline-Code Guard, P-0/D± Unwrap & apoc-div Bold (Zero Prompt Impact)

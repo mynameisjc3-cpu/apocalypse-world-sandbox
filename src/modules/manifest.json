@@ -1,0 +1,106 @@
+[
+  {
+    "file": "L1_core.js",
+    "id": "apoc-l1-core",
+    "name": "【L1·内核底座层】#ID注册表、双倒计时UTC历法与通用工具",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L2_radar.js",
+    "id": "apoc-l2-radar",
+    "name": "【L2·地理雷达层】正式聚集点识别与三维海陆空周边态势",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L3_entities.js",
+    "id": "apoc-l3-entities",
+    "name": "【L3·实体模型层】人物人种语态、NSFW子档、军民建制与双层空间",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L4_delta_scanner.js",
+    "id": "apoc-l4-delta-scanner",
+    "name": "【L4·增量解析层】apoc-delta指令编译器与历史楼层对账扫描",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L5_healer_auditor.js",
+    "id": "apoc-l5-healer-auditor",
+    "name": "【L5·自愈复检层】跨表归一化、确定性守门员与九维AI书记员",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L6_rag_router.js",
+    "id": "apoc-l6-rag-router",
+    "name": "【L6·检索路由层】L1/L2混合RAG、热续接防复读、4D路由与阶梯缓存窗",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L7_ui_views.js",
+    "id": "apoc-l7-ui-views",
+    "name": "【L7·战术视图层】[BASE]全景棋盘与[VAULT]八表图鉴渲染器",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  },
+  {
+    "file": "L8_runtime.js",
+    "id": "apoc-l8-runtime",
+    "name": "【L8·运行控制层】酒馆事件总线、Fold8防跳屏锁、多卡直填与G4桥接",
+    "type": "script",
+    "enabled": true,
+    "info": "",
+    "button": {
+      "enabled": false,
+      "buttons": []
+    },
+    "data": {}
+  }
+]

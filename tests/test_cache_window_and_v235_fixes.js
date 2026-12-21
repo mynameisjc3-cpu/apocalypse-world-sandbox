@@ -6,13 +6,8 @@ const vm = require('vm');
 
 const cardPath = path.join(__dirname, '..', 'release', '末日大世界_正式版_V1.0.json');
 const card = JSON.parse(fs.readFileSync(cardPath, 'utf8'));
-const engineCode = card.data.extensions.tavern_helper.scripts[0].content;
-
-const nodeSandbox = { module: { exports: {} }, console };
-vm.runInNewContext(engineCode, nodeSandbox);
-const eng = nodeSandbox.module.exports;
-
-const { semverGte, cardVersionGte } = require('./_semver');
+const { semverGte, cardVersionGte, loadCardEngine } = require('./_semver');
+const eng = loadCardEngine(card);
 assert.ok(semverGte(eng.DB_VERSION, '2.3.5'), 'Expected Engine V2.3.5+');
 assert.ok(cardVersionGte(card.data.character_version, '1.2.4', '2.3.5'), 'Expected Formal-V1.2.4+');
 

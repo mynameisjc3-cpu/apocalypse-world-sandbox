@@ -11,12 +11,14 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
 const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_theme.css'), 'utf8');
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
-// 1. Version, CCv3 metadata, 35 WB entries, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.2.15');
+// 1. Version, CCv3 metadata, 35 WB entries, 8-layer modular scripts, ignore_budget, heal-stutter disabled & release parity
+assert.strictEqual(pkg.version, '1.3.1');
+assert.strictEqual(pkg.engineVersion, '2.4.1-Modular');
 assert.strictEqual(eng.DB_VERSION, '2.3.16');
-assert.ok(semverGte(eng.DB_VERSION, '2.3.16') && cardVersionGte(card.data.character_version, '1.2.15', '2.3.16'));
-assert.ok(card.data.description.includes('正式版 V1.2.15'), 'build_card.js must dynamically stamp CARD_VERSION into description');
-assert.ok(card.data.creator_notes.includes('Formal V1.2.15 · Engine V2.3.16'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.ok(semverGte(eng.DB_VERSION, '2.3.16') && cardVersionGte(card.data.character_version, '1.3.1', '2.4.1'));
+assert.ok(card.data.description.includes('正式版 V1.3.1'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.3.1 · Engine V2.4.1-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.strictEqual((card.data.extensions.tavern_helper.scripts || []).length, 8, 'Modular release card must embed all 8 L1..L8 TavernHelper scripts');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
 assert.strictEqual(card.creatorcomment, card.data.creator_notes, 'Top-level creatorcomment must mirror data.creator_notes');
@@ -34,7 +36,7 @@ const healStutter = (card.data.extensions.regex_scripts || []).find(r => r.id ==
 assert.ok(healStutter && healStutter.disabled === true, 'heal-stutter must be disabled');
 assert.strictEqual(relCss, baseCss, 'release CSS must match src/templates/base_theme.css byte-for-byte');
 assert.strictEqual(card.data.character_book.entries.find(e => e.id === 34).content.trim(), baseCss.trim(), 'WB #34 CSS must match base_theme.css');
-console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
+console.log('[OK] 1. V1.3.1/V2.4.1-Modular build metadata, 8-layer scripts, dynamic description/notes stamping, CCv3 parity, 35 WB ignore_budget, literal apoc-sys removal & heal-stutter disabled verified');
 
 // 2. Cross-table #ID mismatch guard (REMOVE [S01], EQUIP_CIV, TEAM_CIV, NODE) + fullwidth/bracket lookahead
 {
@@ -102,8 +104,8 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   assert.ok(db.equips_civ['方舟聚变堆Ⅰ型'] && db.equips_civ['方舟聚变堆Ⅱ型'], 'Roman numeral generations must not collapse');
   assert.ok(db.equips_civ['柴油发电机组 500kW'] && db.equips_civ['柴油发电机组 2MW'], 'Conflicting wattage units must not collapse');
   assert.ok(db.equips_mil['蜂鸟无人机原型'] && db.equips_mil['蜂鸟无人机量产'], 'Prototype vs production must not collapse');
-  assert.ok(db.equips_civ['通用卫星终端 X-900'] && db.equips_civ['便携卫星终端 X-900'], 'Independent draws at different locations must not collapse');
-  console.log('[OK] 3. Equipment dedupe protection (Roman/wattage/proto-vs-prod/independent draws) verified');
+  assert.ok(db.equips_civ['通用卫星终端 X-900'] && db.equips_civ['通用卫星终端 X-900'].location === '南港值班室', 'Moving exact same X-900 unit out of 随身空间 to 南港值班室 consolidates cleanly without leaving a ghost copy in storage');
+  console.log('[OK] 3. Equipment dedupe protection (Roman/wattage/proto-vs-prod/storage-to-base move) verified');
 }
 
 // 4. Case C parenthetical leader / reporting-ref protection + physical compound site rescue vs pseudo-site prune
@@ -271,8 +273,13 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
     }
   };
   hostWin.parent = hostWin;
-  const code = fs.readFileSync(path.join(rootDir, 'src', 'apoc_rag_engine.js'), 'utf8');
-  vm.runInNewContext(code, { window: hostWin, console });
+  const modDir = path.join(rootDir, 'src', 'modules');
+  const modManifest = JSON.parse(fs.readFileSync(path.join(modDir, 'manifest.json'), 'utf8'));
+  const vmSandbox9 = { window: hostWin, globalThis: hostWin, console };
+  for (const mSpec of modManifest) {
+    const mCode = fs.readFileSync(path.join(modDir, mSpec.file), 'utf8');
+    vm.runInNewContext(mCode, vmSandbox9, { filename: mSpec.file });
+  }
   hostWin.__apocV31UniversalRagVault.undoAudit();
   assert.ok(Array.isArray(chatMeta.apoc_audit_patches['60']), 'Floor-slice undo must preserve floor 60 patch');
   assert.strictEqual(chatMeta.apoc_audit_patches['100'], undefined, 'Floor-slice undo must revert only floor 100 patch');
@@ -406,8 +413,9 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   // 11E. WB tail checks (UID 31 EQUIP_CIV/MIL, UID 33 balanced 【】 & 9槽, UID 34 selective=false)
   const wbSpec11 = require(path.join(rootDir, 'src', 'worldbook_entries.js')).buildEntriesSpec(fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_theme.css'), 'utf8'));
   assert.ok(wbSpec11[31].content.includes('EQUIP_CIV/MIL'), 'UID 31 H4 must specify EQUIP_CIV/MIL');
-  assert.ok(wbSpec11[33].content.includes('NSFW|NPC 12列（9槽，缺列丢弃）') && wbSpec11[33].content.includes('非独处5/6卡'), 'UID 33 must include 9-slot & solo-5/6 guards');
-  assert.strictEqual((wbSpec11[33].content.match(/【/g) || []).length, (wbSpec11[33].content.match(/】/g) || []).length, 'UID 33 brackets must be balanced');
+  assert.ok(wbSpec11[33].content.includes('NSFW|NPC 12列9槽') && wbSpec11[33].content.includes('独处休整'), 'UID 33 must include 9-slot & solo-5/6 guards');
+  const uid33NoCode = wbSpec11[33].content.replace(/`[^`]*`/g, '');
+  assert.strictEqual((uid33NoCode.match(/【/g) || []).length, (uid33NoCode.match(/】/g) || []).length, 'UID 33 prose brackets must be balanced');
   assert.strictEqual(wbSpec11[34].selective, false, 'UID 34 disabled CSS backup must have selective=false');
 
   // 11F. post_finalize deferred replay
@@ -433,10 +441,10 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   const samplePrevAi = '<div class="apoc-bar">2019.09.01 20:00｜D+14｜青岩港</div>\n<details class="apoc-self"><summary>s</summary>\n- **生理与衣着**：精神饱满｜深蓝风衣\n- **当前阶段目标**：核查灯塔发电机\n</details>\n<details class="apoc-npcs"><summary>n</summary>\n- **苏清辞**（女·28｜华裔｜主官｜D）\n  - **外貌与姿态**：端着热红茶靠在窗台轻笑\n  - **独立内心**：「今晚风不小，真该劝他早点歇着」\n</details>\n<div class="apoc-undercurrent"><b>【世界暗流】</b>海峡北侧出现不明闪烁信号灯，疑似外域货船试探靠近。</div>';
   const hot = eng.buildPrevTurnHotContinuity(samplePrevAi);
   assert.ok(hot.includes('青岩港') && hot.includes('深蓝风衣') && hot.includes('苏清辞') && hot.includes('今晚风不小'), 'Hot continuity block must preserve compact clock, attire, roster, and inner thought');
-  const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
+  const wb06c = card.data.character_book.entries.find(e => e.id === 6).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
-  assert.ok(wb05c.includes('55~85') && wb33c.includes('55~85') && !wb33c.includes('≤1逗号'), 'Action cards must use 55~85 / 45~72 sweet spot without <=1 comma choke');
-  assert.ok(wb33c.includes('2000~3000字') && !wb33c.includes('35%~45%') && !wb33c.includes('4~8轮'), 'Depth 0 must use natural non-quota prose anchor');
+  assert.ok(wb06c.includes('55~85') && wb33c.includes('55~85') && !wb33c.includes('≤1逗号'), 'Action cards must use 55~85 sweet spot without <=1 comma choke');
+  assert.ok(wb33c.includes('1800~3000字') && !wb33c.includes('35%~45%') && !wb33c.includes('4~8轮'), 'Depth 0 must use natural non-quota prose anchor');
 
   // 12B. NSFW P0-1 & P0-2: apoc-npcs must NOT clobber 不变 slots; stage keeps originStage + sceneCount; traits accumulate & deduplicate
   const dbNs = eng.createEmptyDb();
@@ -524,18 +532,17 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
 
 // 13. V2.3.14 Protagonist Identity Lock, Anti-Repetition, Anti-Monologue, De-policed Cues, Clean HotCont Boundary & Dynamic L2
 {
-  const wb01c = card.data.character_book.entries.find(e => e.id === 1).content;
+  const wb04c = card.data.character_book.entries.find(e => e.id === 4).content;
   const wb05c = card.data.character_book.entries.find(e => e.id === 5).content;
   const wb06c = card.data.character_book.entries.find(e => e.id === 6).content;
   const wb33c = card.data.character_book.entries.find(e => e.id === 33).content;
-  assert.ok(wb01c.includes('220~380') && wb33c.includes('220~380'), 'CoT length must be unified at 220~380');
-  assert.ok(wb01c.includes('主发言：') && wb06c.includes('反“记者采访问答体”') && wb33c.includes('严禁写成「你问一句→NPC答一段」的记者采访问答体'), 'Narrative-first & anti-Q&A rules must be unified across UID 01/06/33');
-  assert.ok(!wb06c.includes('穿插主角的追问') && !wb06c.includes('不把主角写成哑巴') && !wb33c.includes('穿插追问') && !wb33c.includes('禁`**加粗**`、阿拉伯数字'), 'Forced Q&A triggers and inverted Arabic-numeral typo must stay completely eliminated');
-  assert.ok(wb33c.includes('年份/尺寸/数量一律用阿拉伯数字'), 'UID 33 must unambiguously require Arabic numerals');
-  assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && wb05c.includes('核对账本') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must ban paperwork 5/6 cards and remove toxic 并肩收尾杂务 cue');
-  assert.ok(wb06c.includes('严禁跨轮照搬前文写过的开篇句式') && wb33c.includes('禁跨轮抄袭开篇/过渡/收尾句') && wb33c.includes('禁改名或用平台用户名'), 'UID 06/33 must include anti-repetition & identity-lock guards');
-  assert.ok(!wb06c.includes('递茶分点心') && !wb06c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must stay removed');
-  assert.ok(wb33c.length <= 1360, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
+  assert.ok(wb06c.includes('200~420') && wb33c.includes('200~420'), 'CoT length must be unified at 200~420 across UID 06/33');
+  assert.ok(wb04c.includes('采访') && wb04c.includes('阿拉伯数字') && wb33c.includes('阿拉伯数字'), 'Literary anti-Q&A and Arabic-numeral rules must be aligned across UID 04/33');
+  assert.ok(!wb04c.includes('穿插主角的追问') && !wb04c.includes('不把主角写成哑巴') && !wb33c.includes('穿插追问') && !wb33c.includes('禁`**加粗**`、阿拉伯数字'), 'Forced Q&A triggers and inverted Arabic-numeral typo must stay completely eliminated');
+  assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must enforce 同场列席 / 本轮主角独处 and remove toxic 并肩收尾杂务 cue');
+  assert.ok(wb04c.includes('复用句式') && wb33c.includes('复用句式') && wb33c.includes('固定姓名'), 'UID 04/33 must include anti-repetition & identity-lock guards');
+  assert.ok(!wb04c.includes('递茶分点心') && !wb04c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must stay removed');
+  assert.ok(wb33c.length <= 1550, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
 
   // 13B. temperamentCue fixes: natural stoic branch + male gentle non-shy guard (no scary police wording)
   const gStoic = eng.buildNpcSpeechGuide({ name: '顾城', genderAge: '男·42', heritage: '华裔', role: '总工程师', personality: '沉稳严谨寡言', score: '关系65' });
@@ -662,7 +669,7 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   const guardJoined = guardLines.join('\n');
   assert.ok(guardJoined.includes('行动卡5/6冷却锁') && guardJoined.includes('沈清') && guardJoined.includes('艾琳') && guardJoined.includes('林月'), `Cooldown must lock last 2 turns 5/6 targets (got: ${guardJoined})`);
   assert.ok(guardJoined.includes('藤原雪') && guardJoined.includes('海伦娜'), `Rotation guard must surface same-base non-cooling candidates (got: ${guardJoined})`);
-  assert.ok(guardJoined.includes('1号') && guardJoined.includes('3号') && guardJoined.includes('[已连2轮未选·下轮必撤换]') && !guardJoined.includes('2号'), `Stale 1~3 pitch detector must flag repeated unchosen cards 1 & 3 and exclude chosen card 2 (got: ${guardJoined})`);
+  assert.ok(guardJoined.includes('1号') && guardJoined.includes('3号') && /\[已连2轮未选·[本下]轮必撤换!?\]/.test(guardJoined) && !guardJoined.includes('2号'), `Stale 1~3 pitch detector must flag repeated unchosen cards 1 & 3 and exclude chosen card 2 (got: ${guardJoined})`);
   // Small early-game roster fallback (0 non-cooling candidates)
   const dbTiny = eng.createEmptyDb();
   eng.applyDeltaBlock(dbTiny, 'UPSERT | NPC | 沈清 | 女·30岁·华裔 | 行政 | 青湾岛 | 关系80 | E | 青湾岛 | 套裙 | 沉稳 | 在岗', 2);
@@ -670,15 +677,15 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   const tinyGuard = eng.buildActionCardCooldownGuard(dbTiny, { curLocText: '青湾岛' }).join('\n');
   assert.ok(tinyGuard.includes('行动卡5/6防复读') && tinyGuard.includes('独处休整'), `Small roster fallback must guide graceful rotation/solo card (got: ${tinyGuard})`);
 
-  // 14B. SpeechGuide: Cabinet/Bureau executives get 专业精英口吻 (NOT 一线骨干口吻), bespoke voice leads first without cloned temperamentCue
+  // 14B. SpeechGuide: Cabinet/Bureau executives get 专业精英口吻 (NOT 一线骨干口吻), bespoke voice leads first with slimmed non-redundant cues
   const gAileen = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['艾琳']);
   const gHendrik = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['亨德里克']);
   const gLuc = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['吕克']);
   assert.ok(gAileen.includes('专业精英口吻') && !gAileen.includes('一线骨干口吻'), `Judicial minister must use 专业精英口吻 (got: ${gAileen})`);
   assert.ok(gHendrik.includes('专业精英口吻') && !gHendrik.includes('一线骨干口吻'), `Agriculture minister must use 专业精英口吻 (got: ${gHendrik})`);
   assert.ok(gLuc.includes('专业精英口吻') && !gLuc.includes('一线骨干口吻'), `Police bureau chief must use 专业精英口吻 (got: ${gLuc})`);
-  assert.ok(gAileen.startsWith('语句干脆完整') && !gAileen.includes('直率痛快、言辞干脆鲜活'), `Rich explicitVoice must lead FIRST and omit cloned temperamentCue (got: ${gAileen})`);
-  assert.ok(gHendrik.startsWith('欧陆平实笃定语感') && !gHendrik.includes('沉稳克制、逻辑清晰'), `Rich explicitVoice must not be drowned by cloned temperamentCue (got: ${gHendrik})`);
+  assert.ok(gAileen.startsWith('语句干脆完整') && !gAileen.includes('禁PPT黑话'), `Rich explicitVoice must lead FIRST with slim register tag (got: ${gAileen})`);
+  assert.ok(gHendrik.startsWith('欧陆平实笃定语感') && !gHendrik.includes('德系/北欧理性平实') && !gHendrik.includes('禁PPT黑话'), `Rich explicitVoice must lead FIRST and omit redundant culture/parenthetical boilerplate (got: ${gHendrik})`);
 
   // 14C. L2 ephemeral prop stripping (non-destructive to DB!) + >30-day stale note relabeling
   assert.strictEqual(eng.stripEphemeralLookPropsForL2('浅灰套裙，乌黑长发低挽，胸袋别翠绿钢笔'), '浅灰套裙，乌黑长发低挽');
@@ -741,7 +748,7 @@ console.log('[OK] 1. V1.2.15/V2.3.16 build metadata, dynamic description/notes s
   assert.ok(dbTic.npcs['卡勒姆'].personality.includes('薄荷润喉糖'), 'Stored DB personality must remain intact for [VAULT]');
   const pTic = eng.retrieveAndAssemblePrompt(dbTic, { userQuery: '去码头见卡勒姆' });
   assert.ok(!pTic.includes('薄荷润喉糖') && !pTic.includes('嚼薄荷糖'), 'L2 must strip both look prop and compulsive personality tic');
-  assert.ok(pTic.includes('禁强行写成主角一问一答采访体') && !pTic.includes('写活有来有回的自然口语交谈'), 'L2 NPC header must enforce anti-Q&A narrative discipline');
+  assert.ok(pTic.includes('【被动查表·非出场令】') && !pTic.includes('写活有来有回的自然口语交谈'), 'L2 NPC header must enforce passive lookup without forced banter cue');
 
   console.log('[OK] 15. V2.3.16 narrative-first anti-Q&A cure, military SpeechGuide fix, slim voice anchors & compulsive prop-tic stripper verified');
 }

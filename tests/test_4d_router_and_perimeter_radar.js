@@ -78,7 +78,7 @@ const routeNormal = engine.compute4DWorldbookRouteSeed(dbStep2, {
   prevAiMes: '<div class="apoc-act">```2\n去考取狩猎持枪证\n```\n```6\n邀约彻夜私密留宿\n```</div>'
 });
 assert.ok(!routeNormal.codes.includes('A4') && !routeNormal.codes.includes('I'), 'Unselected cards must never false-trigger A4 or I');
-assert.ok(routeNormal.codes.includes('A2') && routeNormal.codes.includes('H3'));
+assert.ok(routeNormal.codes.includes('A2') && !routeNormal.codes.includes('H3'), 'Once aiCoreOnline=true, routine non-AI turns suppress redundant H3 worldbook module');
 
 // 4. V2.3.1 Fixes:
 // (a) Pure owned-settlement expansion must route cleanly to B3 WITHOUT permanent A2 lawyer bias
@@ -121,7 +121,7 @@ const skipPrompt = engine.retrieveAndAssemblePrompt(dbStep3, {
   userQuery: '推进日程至 2018 年 3 月 25 日，督察全岛一期主体进度',
   prevAiMes: chat[chat.length - 1].mes
 });
-assert.ok(skipPrompt.includes('在途招募到期自动签约入库锁'), 'Time-skip preview must remind AI to finalize overdue recruitment WIP into NPC & TEAM tables');
+assert.ok(skipPrompt.includes('在途招募到期推进锁') || skipPrompt.includes('在途招募到期自动签约入库锁'), 'Time-skip preview must remind AI to finalize overdue recruitment WIP into NPC & TEAM tables');
 
 // Explicitly REMOVE companion 主楼 -> must not respawn ghost 主楼
 const companionHouse = Object.values(dbStep3.sites).find(s => /主楼/.test(s.zoneName));
@@ -144,7 +144,7 @@ const routeCovertArms = engine.compute4DWorldbookRouteSeed(dbStep4, {
   userQuery: '拿到海外护照后准备前往境外采购一批军用设备与防务装备',
   prevAiMes: chat[chat.length - 1].mes
 });
-assert.ok(routeCovertArms.codes.includes('A4') && routeCovertArms.codes.includes('H4') && routeCovertArms.codes.includes('H3'), 'Covert military equipment intent on spatial+AI save must wake A4 + H4 + H3');
+assert.ok(routeCovertArms.codes.includes('A4') && routeCovertArms.codes.includes('H4') && !routeCovertArms.codes.includes('H3'), 'Covert military equipment intent on spatial+online-AI save wakes A4 + H4 while suppressing redundant H3');
 const covertPrompt = engine.retrieveAndAssemblePrompt(dbStep4, {
   userQuery: '拿到海外护照后准备前往境外采购一批军用设备与防务装备',
   prevAiMes: chat[chat.length - 1].mes
