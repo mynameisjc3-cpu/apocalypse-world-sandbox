@@ -616,4 +616,101 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   console.log('[OK] 8. Fold 8 120Hz cumulative touch-scroll, [VAULT] search focus shield & lazy closed drawer hydration verified');
 }
 
+// =========================================================================
+// 9. [TASKS] Subsystem Accuracy: Universal Dedupe, Pending Gate, Return Status,
+//    Target-Date Clock Guard, Fuzzy REMOVE|TASK & Auditor tasks Contract
+// =========================================================================
+{
+  const l3Src = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'L3_entities.js'), 'utf8');
+  assert.ok(!/黄头走廊/.test(l3Src), 'L3_entities.js must contain zero hardcoded save-specific place names');
+
+  const dbT = eng.createEmptyDb();
+  dbT.currentDate = '2021.09.27';
+  dbT.currentUtc = Date.UTC(2021, 8, 27);
+  dbT.lastFloor = 50;
+  dbT._lastFloorDate = '2021.09.27';
+
+  // Use completely generic non-save-specific names (e.g. 苍狼 / 黑豹) to prove 100% universal logic!
+  eng.applyDeltaBlock(dbT, [
+    'UPSERT | TASK | 苍狼跨陆全地形远征车队 | 远征机动 | 陆远 | 98% | 2021年10月5日前后凯旋归建 | 已完成峡谷测绘，正沿河谷西返主基地',
+    'UPSERT | TASK | 黑豹跨陆全地形远征车队 | 远征机动 | 周明 | 92% | 2021年10月中旬回拢休整 | 完成高原扫测，准备西折回拢前沿基地大修',
+    'UPSERT | TASK | 2022铁路民用通航与哨口检修站规划 | 基建工程 | 林工 | 54% | 2022年夏通航 | 四处检修站主体成型，客车厢改造达90%',
+    'UPSERT | TASK | 六大区域专业培训基地体系建设计划 | 内政整训 | 苏晴 | 36% | 2021年冬至2022年春 | 六地校舍同步推进，河谷警消实训营房完工七成，10月中旬正式开班',
+    'UPSERT | TASK | 海峡第二笔物资交割 | 外交商贸 | 陈诚 | 90% | 2021年9月20日 | 筹备中',
+    'COMPLETE | TASK | [#TK05]海峡第二笔物资交割 | 原请示事项已批复落地，零摩擦交割完成',
+    // Mirror WIP entries that previously caused 4x cloning, self-concatenation, wrong owner, and % double-prefix
+    'UPSERT | SITE | 2022铁路民用通航与四处哨口农场检修站规划::2022铁路民用通航与四处哨口农场检修站规划 | 在建 | 54% ｜ 预计2022年夏通航 ｜ 龙门吊架设完毕',
+    'UPSERT | SITE | 2022铁路民用通航与四处哨口农场检修站规划::全境推进 | 在建 | 54%·2022年夏通航',
+    'UPSERT | SITE | 进行中工程与行动队列::联邦六大专业培训基地扩建与建校工程 | 在建 | 36% ｜ 预计2021年冬 ｜ 首期80人班定于10月中旬开训',
+    'UPSERT | SITE | 联邦六大专业培训基地扩建与建校工程::全境建校 | 在建 | 36% ｜ 预计2021年冬 ｜ 首期80人班10月中旬开训',
+    // Distinct same-base projects that must NOT collapse into each other
+    'UPSERT | SITE | 河畔大坝::标志高楼与商业镇 | 在建 | 45% ｜ 预计2022年夏秋封顶 ｜ 浇筑至五层',
+    'UPSERT | SITE | 河畔大坝::三号水轮机组大修 | 在建 | 30% ｜ 预计2021年11月完工 ｜ 叶片探伤中'
+  ].join('\n'), 50);
+
+  dbT._latestNewsAgenda = [
+    '苍狼车队预计10月5日前后经河谷凯旋抵主基地',
+    '河谷警消培训基地首期80人班排定10月中旬开训',
+    '东境矿区武装急待回复十月中旬冬季大宗易货清单'
+  ].join('；');
+
+  const unified = eng.collectUnifiedTasks(dbT);
+  assert.strictEqual(unified.completed.length, 1, 'Completed task with historical "请示" in summary must remain completed, never resurrected to pending');
+  assert.strictEqual(unified.completed[0].status, '已完成');
+  // Expected distinct active tasks: 东境矿区武装(pending agenda) + 苍狼 + 黑豹 + 铁路规划 + 六大基地 + 大坝高楼 + 大坝水轮机 = 7
+  assert.strictEqual(unified.active.length, 7, `Must dedupe all 4 clones + 2 sub-agendas while keeping 2 same-base projects distinct (got ${unified.active.length}: ${unified.active.map(t => t.title).join(' | ')})`);
+  assert.strictEqual(unified.active[0].status, '待决请示', 'Urgent "急待回复" agenda item must rank first as 待决请示');
+  assert.ok(unified.active[0].title.includes('东境矿区武装'));
+
+  const wolf = unified.active.find(t => t.title.includes('苍狼'));
+  const panther = unified.active.find(t => t.title.includes('黑豹'));
+  const rail = unified.active.find(t => t.title.includes('铁路民用通航'));
+  const school = unified.active.find(t => t.title.includes('专业培训基地'));
+  assert.ok(wolf && wolf.status === '返航推进', `Westbound returning convoy must be 返航推进 (got ${wolf?.status})`);
+  assert.ok(panther && panther.status === '返航推进', `Rallying convoy must be 返航推进 (got ${panther?.status})`);
+  assert.strictEqual(rail.owner, '林工', 'Explicit TASK owner must not be overwritten by site_wip');
+  assert.strictEqual(school.schedule, '2021年冬至2022年春', 'Same-floor site_wip must NOT overwrite richer explicit TASK schedule');
+  assert.ok(!/^\d+%/.test(school.detail), 'Merged detail must never contain duplicate leading percentage');
+
+  // Target-date parser & Clock Guard verification (+5d approaching, +10d overdue, pending lock, zero dupes)
+  const tDateExact = eng.parseTaskTargetDateUtc('2021年10月5日前后凯旋归建', dbT.currentUtc);
+  assert.strictEqual(tDateExact && tDateExact.utc, Date.UTC(2021, 9, 5), 'Must parse exact YYYY年M月D日 target date');
+  const tDateDec = eng.parseTaskTargetDateUtc('2021年10月中旬回拢休整', dbT.currentUtc);
+  assert.strictEqual(tDateDec && tDateDec.utc, Date.UTC(2021, 9, 15), 'Must parse decade-of-month 中旬 target date');
+  assert.strictEqual(eng.parseTaskTargetDateUtc('2022年夏通航', dbT.currentUtc), null, 'Seasonal horizon must return null');
+
+  const guard5 = eng.buildBackgroundTaskClockGuard(dbT, { isTimeSkip: true, timeSkipPreview: '精确跨度=5天' }).join('\n');
+  assert.ok(guard5.includes('临近排期节点(距目标约3天)'), '5d skip should flag 10月5日 target as approaching (3d left)');
+  assert.ok(guard5.includes('待决冻结锁') && guard5.includes('东境矿区武装'), 'Pending agenda must trigger hard decision freeze lock');
+  assert.strictEqual((guard5.match(/铁路民用通航/g) || []).length, 1, 'Clock guard must mention rail task exactly once (zero duplicate reminders)');
+
+  const guard10 = eng.buildBackgroundTaskClockGuard(dbT, { isTimeSkip: true, timeSkipPreview: '精确跨度=10天' }).join('\n');
+  assert.ok(guard10.includes('已达/越过排期节点(须落地结项COMPLETE|TASK或明示延误)'), '10d skip crossing 10月5日 must trigger overdue completion alert');
+
+  // L1 index must surface pending-decision agenda items & returning tags
+  const l1Txt = eng.buildL1Index(dbT);
+  assert.ok(l1Txt.includes('东境矿区武装') && l1Txt.includes('⚡待决请示'), 'L1 overview must include 待决请示 agenda items');
+  assert.ok(l1Txt.includes('返航·98%'), 'L1 overview must display returning status tag');
+
+  // UI board must render 返航 tag and exact deduped count
+  const boardHtml = eng.renderUniversalTaskBoardHtml(dbT);
+  assert.ok(boardHtml.includes('进行中 7 · 待决 1 · 已结项 1') && boardHtml.includes('返航 · 98%'), 'Task board HTML must show exact deduped counts and 返航 badge');
+
+  // Fuzzy REMOVE | TASK cancellation without #ID
+  eng.applyDeltaBlock(dbT, 'REMOVE | TASK | 联邦六大专业培训基地扩建与建校工程 | 计划取消作废', 51);
+  assert.ok(!dbT.tasks['六大区域专业培训基地体系建设计划'], 'Fuzzy REMOVE|TASK without #ID must locate and cancel matching task');
+
+  // Auditor tasks table UPDATE + completion + prompt schema exposure
+  const audRes = eng.applyVerifiedAuditOps(dbT, [
+    { op: 'UPDATE', table: 'tasks', id: 'TK01', fields: { progress: '100%', status: '已完成', detail: '已安全归建' } }
+  ], 52);
+  assert.strictEqual(audRes.applied, 1, 'Auditor UPDATE on tasks table must succeed');
+  assert.strictEqual(dbT.tasks['苍狼跨陆全地形远征车队'].status, '已完成');
+  assert.strictEqual(dbT.tasks['苍狼跨陆全地形远征车队'].pct, 100);
+  const l5Src = fs.readFileSync(path.join(rootDir, 'src', 'modules', 'L5_healer_auditor.js'), 'utf8');
+  assert.ok(l5Src.includes('sites|nodes|tasks'), 'L5 auditor prompt JSON contract must expose tasks table');
+
+  console.log('[OK] 9. [TASKS] universal dedupe, pending gate, return status, target-date clock guard, fuzzy REMOVE & auditor contract verified');
+}
+
 console.log('ALL V2.5.0 STEP-3 & GEMINI HELIUM TESTS PASSED 100%!');

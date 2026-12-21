@@ -965,9 +965,17 @@
             touched = true;
           }
         }
-        if (hit.table === 'tasks' && touched && rec.status === '已完成') {
-          rec.pct = 100;
-          rec.completedDate = rec.completedDate || stampDate();
+        if (hit.table === 'tasks' && touched) {
+          if (typeof f.progress === 'string' && f.progress.trim()) {
+            const pm = f.progress.match(/(?<!\d)(100|[1-9]?\d)(?:\.\d+)?\s*%/);
+            if (pm) rec.pct = Math.min(100, Math.max(0, Math.round(Number(pm[1]))));
+          }
+          if (rec.status === '已完成' || rec.pct === 100) {
+            rec.status = '已完成';
+            rec.pct = 100;
+            if (!rec.progress || !/100%|已结项/.test(rec.progress)) rec.progress = '100%·已结项';
+            rec.completedDate = rec.completedDate || stampDate();
+          }
         }
         if (hit.table === 'npcs' && typeof f.archived === 'boolean') {
           const isDeceasedUpd = DECEASED_AUDIT_RE.test(`${f.status || ''} ${f.note || ''} ${rec.status || ''} ${rec.note || ''}`);
@@ -1737,13 +1745,13 @@
       '  "summary": "30字以内中文复检摘要",',
       '  "missing_sys_banner": null | "<div class=\"apoc-sys\"><b>【系统通告】</b>...</div>",',
       '  "ops": [',
-      '    {"op":"MERGE_DUPLICATE","table":"equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","keep_id":"ID","drop_id":"ID","match_keep_name":"可选校验名","match_drop_name":"可选校验名","new_name":"可选","new_count":"可选","new_detail":"可选"},',
+      '    {"op":"MERGE_DUPLICATE","table":"equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes|tasks","keep_id":"ID","drop_id":"ID","match_keep_name":"可选校验名","match_drop_name":"可选校验名","new_name":"可选","new_count":"可选","new_detail":"可选"},',
       '    {"op":"MERGE_NPC_ALIAS","keep_id":"Pxx","drop_id":"Pyy","match_keep_name":"可选校验名","match_drop_name":"可选校验名","new_role":"可选","new_org":"可选"},',
       '    {"op":"ARCHIVE_NPC","id":"Pxx","match_name":"可选校验名","reason":"阵亡/永久退场原因"},',
       '    {"op":"PROMOTE_WIP","id":"Sxx","match_name":"可选校验名","new_site_name":"可选归属据点名","new_detail":"落成实景描述"},',
       '    {"op":"RECLASS_TO_MIL","id":"ECxx","match_name":"可选校验名","deduct_only":false,"new_name":"军用型号","count":"数量","category":"战术与军改航空器|武装与军用舰艇|陆铁装甲与特种战车|重火器与防空雷达|单兵军火与战术装备","loadout":"改装参数","location":"归属"},',
-      '    {"op":"REMOVE","table":"equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","id":"ID","match_name":"可选校验名","reason":"原因"},',
-      '    {"op":"UPDATE","table":"npcs|equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes","id":"ID","match_name":"可选校验名","fields":{"name":"可选更名(非npc/site)","location":"...","count":"...","category":"...","leader":"...","commander":"...","tier":"...","archived":false,"voice":"仅npc语态","note":"仅npc近况","spec":"...","loadout":"...","gear":"...","duty":"...","pct":88,"liveNote":"仅site实况","baseSpec":"仅site底账","status":"...","vector":"@聚集点·[海路] ..."}},',
+      '    {"op":"REMOVE","table":"equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes|tasks","id":"ID","match_name":"可选校验名","reason":"原因"},',
+      '    {"op":"UPDATE","table":"npcs|equips_mil|equips_civ|teams_mil|teams_civ|sites|nodes|tasks","id":"ID","match_name":"可选校验名","fields":{"name":"可选更名(非npc/site)","location":"...","count":"...","category":"...","leader":"...","commander":"...","owner":"仅task负责人","progress":"仅task进度如85%","schedule":"仅task排期","detail":"仅task/site实况","tier":"...","archived":false,"voice":"仅npc语态","note":"仅npc近况","spec":"...","loadout":"...","gear":"...","duty":"...","pct":88,"liveNote":"仅site实况","baseSpec":"仅site底账","status":"...","vector":"@聚集点·[海路] ..."}},',
       '    {"op":"UPSERT_NPC","name":"仅限正文确认出场且账本缺失的具名人物","genderAge":"男·40岁","role":"必填职务","org":"所属","location":"驻地","note":"简介"},',
       '    {"op":"UPSERT_EQUIP","table":"equips_civ|equips_mil","model":"仅限正文确认入库且账本缺失的装备型号","count":"必填数量含单位","category":"可选","spec":"民用规格","loadout":"军用挂载","location":"部署位置"},',
       '    {"op":"UPSERT_NODE","name":"真实周边市镇/渡口/机场名","vector":"@聚集点简称·[海路/陆路/铁道/空域] 真实方位·距离·机动耗时","threat":"常住人口规模与治安/灾后感染密度评估","assets":"码头/跑道/高速铁路/建材商超/医院重工等核心设施与下一步战略价值","status":"当前通航/采购/待搜刮/前哨/封锁状态"},',

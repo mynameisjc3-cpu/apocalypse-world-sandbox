@@ -1522,12 +1522,16 @@
     return m ? Math.min(100, Math.max(0, Math.round(Number(m[1])))) : null;
   }
 
+  const PENDING_TASK_STATUS_RE = /(?:待决|请示|待拍板|待定夺|待定调|待裁决|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|遇阻待命|挂起待命|等待指令)/;
+  const PENDING_AGENDA_RE = /(?:待决|请示|待敲定|待定夺|待定调|待拍板|待裁决|待返岛|待核定|待拨付|待配发|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|探询|正式询价|加密询价|发来[^，。；;\n]{0,12}询价)/;
+  const RETURN_LEG_RE = /(?:返航|归途|回撤|北返|西返|东返|南返|返程|回拢|凯旋归建|启程归建)/;
+
   function normalizeTaskStatus(rawStatus, pct = null, detailBlob = '') {
     const s = String(rawStatus || '').trim();
-    const hay = `${s} ${detailBlob || ''}`;
-    if (/(?:待决|请示|待拍板|待定夺|待裁决|遇阻待命|挂起待命|等待指令)/.test(hay)) return '待决请示';
     if (/(?:^已完成$|^已结项$|^已竣工$|^已贯通$|全线贯通交付|圆满收官归建|100%竣工交付|已归建结项)/.test(s) || pct === 100) return '已完成';
-    if (/(?:返航|归途|回撤|北返|返程)/.test(hay)) return '返航推进';
+    const hay = `${s} ${detailBlob || ''}`;
+    if (PENDING_TASK_STATUS_RE.test(hay)) return '待决请示';
+    if (RETURN_LEG_RE.test(hay)) return '返航推进';
     return '进行中';
   }
 
@@ -1537,6 +1541,71 @@
       .replace(/(?:任务|工程|计划|专项|行动|排期|事项|推进|跟踪|追踪)+$/g, '')
       .replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '')
       .toLowerCase();
+  }
+
+  function normalizeTaskCoreSlug(title) {
+    return normalizeTaskMatchSlug(title)
+      .replace(/(?:跨陆|全地形|远征|特遣|先遣|重装|联合|区域|联邦|体系|建设|扩建|改建|新建|筹建|建校|规划|工程|计划|项目|专项|任务|行动|排期|事项|全境|推进|工作|方案|统筹|整体|综合|与|及|和|的)/g, '');
+  }
+
+  function calcTextBigramOverlap(a, b) {
+    const na = String(a || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').toLowerCase();
+    const nb = String(b || '').replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '').toLowerCase();
+    if (na.length < 4 || nb.length < 4) return 0;
+    const setA = new Set();
+    for (let i = 0; i < na.length - 1; i++) setA.add(na.slice(i, i + 2));
+    const setB = new Set();
+    for (let i = 0; i < nb.length - 1; i++) setB.add(nb.slice(i, i + 2));
+    let hit = 0;
+    for (const g of setA) if (setB.has(g)) hit++;
+    return hit / Math.max(1, Math.min(setA.size, setB.size));
+  }
+
+  const GENERIC_WIP_SITE_RE = /^(?:进行中工程与行动队列|当前落脚空间|全境|全联邦|多地|跨区)$/;
+  const GENERIC_WIP_ZONE_RE = /^(?:全境推进|全境建校|全境铺开|全线推进|持续推进|推进中|总体推进|整体推进|主工程|总工程)$/;
+  const PROJECT_LIKE_SITE_RE = /(?:规划|计划|工程|建设|扩建|建校|通航|专项|行动|队列|体系|改造|研发|试制|远征|车队)/;
+
+  function areTaskTitlesEquivalent(titleA, titleB) {
+    if (!titleA || !titleB) return false;
+    if (typeof hasDistinctTeamDesignator === 'function' && hasDistinctTeamDesignator(titleA, titleB)) return false;
+
+    const partsA = String(titleA).split(/\s*·\s*/).map(s => s.trim()).filter(Boolean);
+    const partsB = String(titleB).split(/\s*·\s*/).map(s => s.trim()).filter(Boolean);
+    if (partsA.length >= 2 && partsB.length >= 2) {
+      const siteSlugA = normalizeTaskMatchSlug(partsA[0]);
+      const siteSlugB = normalizeTaskMatchSlug(partsB[0]);
+      const zoneA = partsA.slice(1).join('·');
+      const zoneB = partsB.slice(1).join('·');
+      if (siteSlugA && siteSlugA === siteSlugB && !GENERIC_WIP_ZONE_RE.test(zoneA) && !GENERIC_WIP_ZONE_RE.test(zoneB)) {
+        const zCoreA = normalizeTaskCoreSlug(zoneA);
+        const zCoreB = normalizeTaskCoreSlug(zoneB);
+        if (!zCoreA || !zCoreB) return false;
+        if (zCoreA === zCoreB) return true;
+        if (Math.min(zCoreA.length, zCoreB.length) >= 4 && (zCoreA.includes(zCoreB) || zCoreB.includes(zCoreA))) return true;
+        return Math.min(zCoreA.length, zCoreB.length) >= 5 && calcTextBigramOverlap(zCoreA, zCoreB) >= 0.65;
+      }
+    }
+
+    const slugA = normalizeTaskMatchSlug(titleA);
+    const slugB = normalizeTaskMatchSlug(titleB);
+    if (!slugA || !slugB) return false;
+    if (slugA === slugB) return true;
+    if (Math.min(slugA.length, slugB.length) >= 5 && (slugA.includes(slugB) || slugB.includes(slugA))) return true;
+
+    const coreA = normalizeTaskCoreSlug(titleA);
+    const coreB = normalizeTaskCoreSlug(titleB);
+    if (coreA.length >= 3 && coreB.length >= 3) {
+      if (coreA === coreB) return true;
+      const minCore = Math.min(coreA.length, coreB.length);
+      const maxCore = Math.max(coreA.length, coreB.length);
+      if (minCore >= 4 && (minCore >= 6 || maxCore / minCore <= 1.8) && (coreA.includes(coreB) || coreB.includes(coreA))) {
+        return true;
+      }
+      if (minCore >= 6 && calcTextBigramOverlap(coreA, coreB) >= 0.65) {
+        return true;
+      }
+    }
+    return false;
   }
 
   function findExistingTaskKey(db, candidateTitle, explicitId = '') {
@@ -1549,11 +1618,7 @@
     const cSlug = normalizeTaskMatchSlug(candidateTitle);
     if (!cSlug || cSlug.length < 3) return '';
     for (const k of Object.keys(db.tasks)) {
-      if (typeof hasDistinctTeamDesignator === 'function' && hasDistinctTeamDesignator(k, candidateTitle)) continue;
-      const kSlug = normalizeTaskMatchSlug(k);
-      if (!kSlug) continue;
-      if (kSlug === cSlug) return k;
-      if (Math.min(kSlug.length, cSlug.length) >= 5 && (kSlug.includes(cSlug) || cSlug.includes(kSlug))) return k;
+      if (areTaskTitlesEquivalent(k, candidateTitle)) return k;
     }
     return '';
   }
@@ -1618,28 +1683,41 @@
     if (!db) return { active: [], completed: [], all: [] };
     const active = [];
     const completed = [];
-    const seenSlugs = [];
 
-    const hasMatchingActive = (candTitle, candBlob = '') => {
-      const cSlug = normalizeTaskMatchSlug(candTitle);
+    const hasMatchingActive = (candTitle, opts = {}) => {
+      const mode = opts.mode || 'title';
+      const allowDetailMatch = Boolean(opts.allowDetailMatch);
+      const candNorm = normalizeTaskMatchSlug(candTitle);
+      let bestDetailItem = null;
+      let bestDetailScore = 0;
+
       for (const item of active) {
         if (typeof hasDistinctTeamDesignator === 'function' && hasDistinctTeamDesignator(item.title, candTitle)) continue;
-        const iSlug = normalizeTaskMatchSlug(item.title);
-        if (cSlug && iSlug && (cSlug === iSlug || (Math.min(cSlug.length, iSlug.length) >= 4 && (cSlug.includes(iSlug) || iSlug.includes(cSlug))))) {
-          return item;
-        }
-        const shortStem = iSlug.slice(0, 4);
-        if (shortStem.length >= 2 && /^(?:天枢|天璇|天玑|天权|玉衡|开阳|摇光|黄头走廊)/.test(item.title)) {
-          const lead2 = item.title.match(/^(天枢|天璇|天玑|天权|玉衡|开阳|摇光)/)?.[1] || shortStem;
-          if (`${candTitle} ${candBlob}`.includes(lead2)) return item;
+        if (areTaskTitlesEquivalent(item.title, candTitle)) return item;
+
+        if (mode === 'agenda') {
+          // Universal short-alias check: e.g. core("某代号跨陆全地形远征车队") = "某代号车队" contained inside agenda sentence
+          const itemCore = normalizeTaskCoreSlug(item.title);
+          if (itemCore.length >= 4 && !/^(?:进行中|全境|联邦|核心|重点|综合|主要|首批|常规)/.test(itemCore) && candNorm.includes(itemCore)) {
+            return item;
+          }
+          if (allowDetailMatch) {
+            const itemFull = `${item.title || ''} ${item.schedule || ''} ${item.detail || ''} ${item._aliasBlobs || ''}`;
+            const ov = calcTextBigramOverlap(candTitle, itemFull);
+            if (ov >= 0.48 && ov > bestDetailScore) {
+              bestDetailScore = ov;
+              bestDetailItem = item;
+            }
+          }
         }
       }
-      return null;
+      return bestDetailItem;
     };
 
     // 1. Explicit db.tasks records
     for (const t of Object.values(db.tasks || {})) {
       if (!t || !t.title) continue;
+      const normalizedStatus = normalizeTaskStatus(t.status || t.progress || '', t.pct ?? null, `${t.progress || ''} ${t.detail || ''}`);
       const item = {
         id: t.id || '',
         source: 'task',
@@ -1648,56 +1726,67 @@
         owner: t.owner || '',
         progress: t.progress || (t.pct !== null && t.pct !== undefined ? `${t.pct}%` : '进行中'),
         pct: t.pct ?? null,
-        status: t.status || '进行中',
+        status: normalizedStatus,
         schedule: t.schedule || '',
         detail: t.detail || '',
         startDate: t.startDate || t.updatedDate || '',
         updatedFloor: t.updatedFloor || 0,
         updatedDate: t.updatedDate || '',
-        completedDate: t.completedDate || ''
+        completedDate: t.completedDate || '',
+        _aliasBlobs: ''
       };
       if (item.status === '已完成') completed.push(item);
-      else {
-        active.push(item);
-        seenSlugs.push(normalizeTaskMatchSlug(item.title));
-      }
+      else active.push(item);
     }
 
     // 2. Live mirror of active db.sites (stage === 'wip') — rail lines, construction, passport/recruitment queues
     for (const s of Object.values(db.sites || {})) {
       if (!s || s.stage !== 'wip') continue;
-      const hasValidSite = s.siteName && !/^(?:进行中工程与行动队列|当前落脚空间)$/.test(s.siteName);
-      const fullTitle = hasValidSite ? `${s.siteName} · ${s.zoneName}` : (s.zoneName || s.siteName || '');
+      const cleanSn = cleanKey(s.siteName || '');
+      const cleanZn = cleanKey(s.zoneName || '');
+      const hasValidSite = Boolean(cleanSn && !GENERIC_WIP_SITE_RE.test(cleanSn));
+      const sameSnZn = hasValidSite && Boolean(cleanZn) && normalizeTaskMatchSlug(cleanSn) === normalizeTaskMatchSlug(cleanZn);
+      const isGenericZone = Boolean(cleanZn && GENERIC_WIP_ZONE_RE.test(cleanZn));
+      const fullTitle = !hasValidSite
+        ? (cleanZn || cleanSn || '')
+        : (!cleanZn || sameSnZn || isGenericZone ? cleanSn : `${cleanSn} · ${cleanZn}`);
       if (!fullTitle) continue;
-      const dup = hasMatchingActive(fullTitle, s.detail || '');
+      const cleanDetail = String(s.detail || '')
+        .replace(/^\s*\d+(?:\.\d+)?%\s*[｜|·]\s*/, '')
+        .trim();
+      const dup = hasMatchingActive(fullTitle, { mode: 'title' });
       if (dup) {
-        if ((s.updatedFloor || 0) >= (dup.updatedFloor || 0)) {
+        if (cleanDetail) dup._aliasBlobs = `${dup._aliasBlobs || ''} ${cleanDetail}`.trim();
+        const sFloor = s.updatedFloor || 0;
+        const dFloor = dup.updatedFloor || 0;
+        // Explicit db.tasks is authoritative on the same floor; only refresh it if site_wip is strictly newer
+        const shouldRefresh = dup.source === 'task' ? (sFloor > dFloor) : (sFloor >= dFloor);
+        if (shouldRefresh) {
           if (s.pct !== null && s.pct !== undefined) { dup.pct = s.pct; dup.progress = `${s.pct}%`; }
-          if (s.targetWindow) dup.schedule = s.targetWindow;
-          if (s.detail) dup.detail = s.detail;
-          dup.updatedFloor = Math.max(dup.updatedFloor || 0, s.updatedFloor || 0);
+          if (s.targetWindow && (!dup.schedule || sFloor > dFloor)) dup.schedule = s.targetWindow;
+          if (cleanDetail) dup.detail = cleanDetail;
+          dup.updatedFloor = Math.max(dFloor, sFloor);
           dup.updatedDate = s.updatedDate || dup.updatedDate;
         }
         continue;
       }
-      const cleanDetail = String(s.detail || '')
-        .replace(/^\s*\d+(?:\.\d+)?%\s*[｜|·]\s*/, '')
-        .trim();
+      const ownerVal = (hasValidSite && !PROJECT_LIKE_SITE_RE.test(cleanSn)) ? cleanSn : '';
       active.push({
         id: s.id || '',
         source: 'site_wip',
         title: fullTitle,
         category: normalizeTaskCategory('', `${fullTitle} ${s.detail || ''}`),
-        owner: hasValidSite ? s.siteName : '',
+        owner: ownerVal,
         progress: (s.pct !== null && s.pct !== undefined) ? `${s.pct}%` : '推进中',
         pct: s.pct ?? null,
-        status: normalizeTaskStatus('', s.pct ?? null, s.detail || ''),
+        status: normalizeTaskStatus('', s.pct ?? null, cleanDetail || s.detail || ''),
         schedule: s.targetWindow || '',
         detail: cleanDetail || s.detail || '',
         startDate: s.updatedDate || '',
         updatedFloor: s.updatedFloor || 0,
         updatedDate: s.updatedDate || '',
-        completedDate: ''
+        completedDate: '',
+        _aliasBlobs: ''
       });
     }
 
@@ -1709,7 +1798,7 @@
       if (!tm || !tm.name || !EXPEDITION_UNIT_RE.test(tm.name)) continue;
       const stateBlob = `${tm.deployment || ''} ${tm.readiness || ''}`;
       if (!ACTIVE_FIELD_STATE_RE.test(stateBlob) || AT_HOME_IDLE_RE.test(stateBlob)) continue;
-      if (hasMatchingActive(tm.name, stateBlob)) continue;
+      if (hasMatchingActive(tm.name, { mode: 'title' })) continue;
       const pct = extractTaskPct(stateBlob);
       active.push({
         id: tm.id || '',
@@ -1725,7 +1814,8 @@
         startDate: tm.updatedDate || '',
         updatedFloor: tm.updatedFloor || 0,
         updatedDate: tm.updatedDate || '',
-        completedDate: ''
+        completedDate: '',
+        _aliasBlobs: ''
       });
     }
 
@@ -1736,12 +1826,19 @@
         .map(s => s.replace(/^[①②③④⑤⑥\d.、\s]+/, '').replace(/[。；;！!\s]+$/, '').trim())
         .filter(s => s.length >= 6 && !/^(?:无|暂无|本轮无)/.test(s));
       for (const cl of clauses) {
-        const matched = hasMatchingActive(cl, cl);
+        const isPendingDecision = PENDING_AGENDA_RE.test(cl);
+        // Never absorb a pending-decision agenda item loosely via detail overlap; only match by title/core alias
+        const matched = hasMatchingActive(cl, { mode: 'agenda', allowDetailMatch: !isPendingDecision });
         if (matched) {
           if (!matched.schedule) matched.schedule = cl.length <= 54 ? cl : ((typeof sliceAtBoundary === 'function' ? sliceAtBoundary(cl, 52, 24) : cl.slice(0, 52)) + '…');
+          if (isPendingDecision && matched.status !== '待决请示') {
+            matched.status = '待决请示';
+            if (!matched.detail || !matched.detail.includes(cl.slice(0, 10))) {
+              matched.detail = matched.detail ? `${matched.detail} ｜ 待决：${cl}` : cl;
+            }
+          }
           continue;
         }
-        const isPendingDecision = /(?:待敲定|待定夺|待拍板|待返岛|探询|请示|待核定|待拨付|待配发)/.test(cl);
         const shortTitle = cl.length <= 36 ? cl : ((typeof sliceAtBoundary === 'function' ? sliceAtBoundary(cl, 34, 18) : cl.slice(0, 34)) + '…');
         active.push({
           id: '',
@@ -1749,7 +1846,7 @@
           title: shortTitle,
           category: normalizeTaskCategory('', cl),
           owner: '',
-          progress: isPendingDecision ? '待办排期' : '排期推进',
+          progress: isPendingDecision ? '待决请示' : '排期推进',
           pct: extractTaskPct(cl),
           status: isPendingDecision ? '待决请示' : '进行中',
           schedule: '',
@@ -1757,10 +1854,15 @@
           startDate: db.currentDate || '',
           updatedFloor: db.lastFloor || 0,
           updatedDate: db.currentDate || '',
-          completedDate: ''
+          completedDate: '',
+          _aliasBlobs: ''
         });
       }
     }
+
+    // Strip internal dedup helper property before returning
+    for (const item of active) delete item._aliasBlobs;
+    for (const item of completed) delete item._aliasBlobs;
 
     // Sort active: 待决请示 first -> explicit/WIP/expedition over agenda -> most recently updated
     const statusRank = (st) => (st === '待决请示' ? 0 : (st === '返航推进' ? 1 : 2));
@@ -1824,6 +1926,8 @@
     extractTaskPct,
     normalizeTaskStatus,
     normalizeTaskMatchSlug,
+    normalizeTaskCoreSlug,
+    areTaskTitlesEquivalent,
     findExistingTaskKey,
     upsertTaskRecord,
     completeTaskRecord,

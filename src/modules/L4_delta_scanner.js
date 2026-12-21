@@ -142,6 +142,7 @@
     areWipSitesCompatible,
     upsertSiteRecord,
     sanitizeAiCoreRecord,
+    findExistingTaskKey,
     upsertTaskRecord,
     completeTaskRecord
   } = deps;
@@ -295,8 +296,10 @@
         if (/^(?:TASK|MISSION|任务|委派任务|远征任务|工程任务|长线任务)$/i.test(tblRaw)) {
           const reasonStr = joinTailParts(parts, 3);
           if (/(?:取消|作废|终止|废弃|撤销)/.test(reasonStr) && db.tasks) {
-            const hitTk = idTok2.id ? findKeyByEntityId(db.tasks, idTok2.id) : (db.tasks[cleanKey(parts[2])] ? cleanKey(parts[2]) : '');
-            if (hitTk) delete db.tasks[hitTk];
+            const hitTk = typeof findExistingTaskKey === 'function'
+              ? findExistingTaskKey(db, idTok2.cleanText || cleanKey(parts[2]), idTok2.id)
+              : (idTok2.id ? findKeyByEntityId(db.tasks, idTok2.id) : (db.tasks[cleanKey(parts[2])] ? cleanKey(parts[2]) : ''));
+            if (hitTk && db.tasks[hitTk]) delete db.tasks[hitTk];
           } else if (typeof completeTaskRecord === 'function') {
             completeTaskRecord(db, parts[2], reasonStr, floor);
           }

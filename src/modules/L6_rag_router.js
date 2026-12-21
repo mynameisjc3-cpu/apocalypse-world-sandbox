@@ -639,12 +639,14 @@
 
       if (typeof collectUnifiedTasks === 'function') {
         const unified = collectUnifiedTasks(db);
-        const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda');
+        const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda' || t.status === '待决请示');
         if (coreTasks.length) {
           const fmtTaskList = coreTasks.slice(0, 14).map(t => {
             const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
             const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
-            const st = t.status === '待决请示' ? '⚡待决请示' : (t.progress || '进行中');
+            const st = t.status === '待决请示'
+              ? '⚡待决请示'
+              : (t.status === '返航推进' ? `返航·${t.progress || '推进中'}` : (t.progress || '进行中'));
             const dt = t.updatedDate ? `·更新${t.updatedDate}` : '';
             const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
             return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
@@ -893,12 +895,14 @@
 
     if (typeof collectUnifiedTasks === 'function') {
       const unified = collectUnifiedTasks(db);
-      const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda');
+      const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda' || t.status === '待决请示');
       if (coreTasks.length) {
         const fmtTaskList = coreTasks.slice(0, 14).map(t => {
           const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
           const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
-          const st = t.status === '待决请示' ? '⚡待决请示' : (t.progress || '进行中');
+          const st = t.status === '待决请示'
+            ? '⚡待决请示'
+            : (t.status === '返航推进' ? `返航·${t.progress || '推进中'}` : (t.progress || '进行中'));
           const dt = t.updatedDate ? `·更新${t.updatedDate}` : '';
           const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
           return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
@@ -986,6 +990,48 @@
     return hit / Math.max(1, Math.min(setA.size, setB.size));
   }
 
+  function parseTaskTargetDateUtc(scheduleStr, refUtc) {
+    const raw = String(scheduleStr || '').trim();
+    if (!raw || refUtc === null || refUtc === undefined || isNaN(refUtc)) return null;
+    const refDate = new Date(refUtc);
+    const refYear = refDate.getUTCFullYear();
+
+    // 1. Explicit full date: 2021年10月5日 / 2021.10.05 / 2021-10-5
+    const fullM = raw.match(/(20\d{2})\s*[.年/-]\s*(\d{1,2})\s*[.月/-]\s*(\d{1,2})/);
+    if (fullM) {
+      const y = Number(fullM[1]), m = Number(fullM[2]), d = Number(fullM[3]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        return { utc: Date.UTC(y, m - 1, d), approx: false };
+      }
+    }
+
+    // 2. Explicit month + day without year: 10月5日
+    const mdM = raw.match(/(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+    if (mdM) {
+      const m = Number(mdM[1]), d = Number(mdM[2]);
+      if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+        let u = Date.UTC(refYear, m - 1, d);
+        if (u < refUtc - 120 * 86400000) u = Date.UTC(refYear + 1, m - 1, d);
+        return { utc: u, approx: false };
+      }
+    }
+
+    // 3. Decade-of-month expression: 2021年10月中旬 / 10月上旬 / 10月底
+    const decM = raw.match(/(?:(20\d{2})\s*年\s*)?(?<!\d)(\d{1,2})\s*月\s*(初|上旬|中旬|下旬|底|末)/);
+    if (decM) {
+      const y = decM[1] ? Number(decM[1]) : refYear;
+      const m = Number(decM[2]);
+      const dayMap = { '初': 3, '上旬': 5, '中旬': 15, '下旬': 25, '底': 28, '末': 28 };
+      const d = dayMap[decM[3]] || 15;
+      if (m >= 1 && m <= 12) {
+        let u = Date.UTC(y, m - 1, d);
+        if (!decM[1] && u < refUtc - 120 * 86400000) u = Date.UTC(refYear + 1, m - 1, d);
+        return { utc: u, approx: true };
+      }
+    }
+    return null;
+  }
+
   function buildBackgroundTaskClockGuard(db, opts = {}) {
     if (!db || typeof collectUnifiedTasks !== 'function') return [];
     const unified = collectUnifiedTasks(db);
@@ -1004,14 +1050,29 @@
       plannedJumpDays = 3;
     }
 
+    const projectedUtc = (db.currentUtc !== null && db.currentUtc !== undefined && !isNaN(db.currentUtc))
+      ? (db.currentUtc + plannedJumpDays * 86400000)
+      : null;
+
     const dueItems = [];
     for (const t of coreTasks) {
       if (t.status === '待决请示') continue; // HARD GATE: never auto-advance tasks paused for player decision!
       const ageDays = getRecordAgeDays(t.updatedDate, db.currentUtc);
       const baseAge = (ageDays !== null && ageDays > 0) ? ageDays : 0;
       const totalElapsed = baseAge + plannedJumpDays;
-      if (totalElapsed >= 2 || plannedJumpDays >= 1) {
-        dueItems.push({ task: t, elapsed: Math.max(1, totalElapsed) });
+      const targetInfo = parseTaskTargetDateUtc(t.schedule, db.currentUtc);
+      const daysToTarget = (targetInfo && projectedUtc !== null)
+        ? Math.round((targetInfo.utc - projectedUtc) / 86400000)
+        : null;
+      const isDueOrOverdue = daysToTarget !== null && daysToTarget <= 0;
+      const isApproachingDue = daysToTarget !== null && daysToTarget > 0 && daysToTarget <= 3 && (plannedJumpDays >= 1 || !targetInfo.approx);
+      if (totalElapsed >= 2 || plannedJumpDays >= 1 || isDueOrOverdue || isApproachingDue) {
+        dueItems.push({
+          task: t,
+          elapsed: Math.max(1, totalElapsed),
+          daysToTarget,
+          dueUrgency: isDueOrOverdue ? 2 : (isApproachingDue ? 1 : 0)
+        });
       }
     }
     if (!dueItems.length && !(plannedJumpDays >= 1 && pendingGateTasks.length)) return [];
@@ -1023,11 +1084,14 @@
       return [`【⏸️ 在途待决事项防越权冻结锁】${pendingClause.slice(1)}！`];
     }
 
-    dueItems.sort((a, b) => b.elapsed - a.elapsed);
-    const itemDesc = dueItems.slice(0, 7).map(({ task: t, elapsed }) => {
+    dueItems.sort((a, b) => (b.dueUrgency - a.dueUrgency) || (b.elapsed - a.elapsed));
+    const itemDesc = dueItems.slice(0, 7).map(({ task: t, elapsed, daysToTarget, dueUrgency }) => {
       const idStr = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
       const tblHint = t.source === 'site_wip' ? 'SITE' : (t.source === 'team_exp' && t.id ? `TASK并更新[${t.id}]TEAM_MIL` : 'TASK');
-      return `${idStr}${t.title}(${t.category}·距上次更新已流逝约${elapsed}天·现态:${t.progress}${t.schedule ? '·排期:' + sliceAtBoundary(t.schedule, 22, 10) : ''}→同步${tblHint})`;
+      const dueNote = dueUrgency === 2
+        ? '·⏰已达/越过排期节点(须落地结项COMPLETE|TASK或明示延误)'
+        : (dueUrgency === 1 ? `·临近排期节点(距目标约${daysToTarget}天)` : '');
+      return `${idStr}${t.title}(${t.category}·距上次更新已流逝约${elapsed}天·现态:${t.progress}${t.schedule ? '·排期:' + sliceAtBoundary(t.schedule, 22, 10) : ''}${dueNote}→同步${tblHint})`;
     }).join('；');
 
     return [
@@ -2340,6 +2404,7 @@
       getRecordAgeDays,
       extractPureProseFromAiFloor,
       calcClauseBigramOverlap,
+      parseTaskTargetDateUtc,
       buildBackgroundTaskClockGuard,
       buildActionCardCooldownGuard,
       detectRecentProseRepetitions,

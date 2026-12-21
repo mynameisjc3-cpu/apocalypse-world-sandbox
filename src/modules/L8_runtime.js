@@ -1888,6 +1888,7 @@
 
       const unifiedTasks = typeof deps.collectUnifiedTasks === 'function' ? deps.collectUnifiedTasks(activeDb) : null;
       const activeTaskCnt = unifiedTasks ? (unifiedTasks.active || []).length : 0;
+      const pendingTaskCnt = unifiedTasks ? (unifiedTasks.active || []).filter(t => t.status === '待决请示').length : 0;
       const completedTaskCnt = unifiedTasks ? (unifiedTasks.completed || []).length : 0;
       let taskDrawer = latestEl.querySelector('.apoc-task-root');
       if (activeTaskCnt > 0 || completedTaskCnt > 0) {
@@ -1909,7 +1910,7 @@
             bindTaskDrawerControls(taskDrawer);
           }
         } else {
-          const lazyTaskHtml = `<summary>全局任务与在途工程追踪 [TASK] · ${activeTaskCnt} 项在途${completedTaskCnt ? ` / ${completedTaskCnt} 项已结` : ''}</summary>`;
+          const lazyTaskHtml = `<summary>全局任务与在途工程追踪 [TASK] · ${activeTaskCnt} 项在途${pendingTaskCnt ? ` · ⚡ ${pendingTaskCnt} 项待决` : ''}${completedTaskCnt ? ` / ${completedTaskCnt} 项已结` : ''}</summary>`;
           if (taskDrawer._apocLastHtml !== lazyTaskHtml) {
             taskDrawer.innerHTML = lazyTaskHtml;
             taskDrawer._apocLastHtml = lazyTaskHtml;

@@ -748,7 +748,7 @@
         : (isPend ? 'apoc-v-chip-red' : (t.pct !== null && t.pct >= 80 ? 'apoc-v-chip-gold' : 'apoc-v-chip-blue'));
       const statusLabel = isDone
         ? '✓ 已结项'
-        : (isPend ? '⚡ 待决请示' : (t.progress || '推进中'));
+        : (isPend ? '⚡ 待决请示' : (t.status === '返航推进' ? `返航 · ${t.progress || '推进中'}` : (t.progress || '推进中')));
       return `
         <div class="apoc-t-card ${isPend ? 'apoc-t-card-pending' : ''}">
           <div class="apoc-v-head">
