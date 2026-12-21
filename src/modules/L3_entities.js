@@ -1522,8 +1522,8 @@
     return m ? Math.min(100, Math.max(0, Math.round(Number(m[1])))) : null;
   }
 
-  const PENDING_TASK_STATUS_RE = /(?:待决|请示|待拍板|待定夺|待定调|待裁决|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|遇阻待命|挂起待命|等待指令)/;
-  const PENDING_AGENDA_RE = /(?:待决|请示|待敲定|待定夺|待定调|待拍板|待裁决|待返岛|待核定|待拨付|待配发|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|探询|正式询价|加密询价|发来[^，。；;\n]{0,12}询价)/;
+  const PENDING_TASK_STATUS_RE = /(?:待决|请示|待拍板|待定夺|待定调|待裁决|待定|待批|待复|待议|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|遇阻待命|挂起待命|等待指令)/;
+  const PENDING_AGENDA_RE = /(?:待决|请示|待敲定|待定夺|待定调|待拍板|待裁决|待定|待批|待复|待议|待返岛|待核定|待拨付|待配发|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|探询|正式询价|加密询价|发来[^，。；;\n]{0,12}询价)/;
   const RETURN_LEG_RE = /(?:返航|归途|回撤|北返|西返|东返|南返|返程|回拢|凯旋归建|启程归建)/;
 
   function normalizeTaskStatus(rawStatus, pct = null, detailBlob = '') {
@@ -1763,7 +1763,7 @@
         const shouldRefresh = dup.source === 'task' ? (sFloor > dFloor) : (sFloor >= dFloor);
         if (shouldRefresh) {
           if (s.pct !== null && s.pct !== undefined) { dup.pct = s.pct; dup.progress = `${s.pct}%`; }
-          if (s.targetWindow && (!dup.schedule || sFloor > dFloor)) dup.schedule = s.targetWindow;
+          if (s.targetWindow && (!dup.schedule || (sFloor > dFloor && !dup.schedule.startsWith(s.targetWindow)))) dup.schedule = s.targetWindow;
           if (cleanDetail) dup.detail = cleanDetail;
           dup.updatedFloor = Math.max(dFloor, sFloor);
           dup.updatedDate = s.updatedDate || dup.updatedDate;

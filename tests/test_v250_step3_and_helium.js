@@ -671,6 +671,8 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   assert.strictEqual(rail.owner, '林工', 'Explicit TASK owner must not be overwritten by site_wip');
   assert.strictEqual(school.schedule, '2021年冬至2022年春', 'Same-floor site_wip must NOT overwrite richer explicit TASK schedule');
   assert.ok(!/^\d+%/.test(school.detail), 'Merged detail must never contain duplicate leading percentage');
+  // Bare "待定" (e.g. 询价待定) must also trigger 待决请示 gate
+  assert.strictEqual(eng.normalizeTaskStatus('秋季易货询价待定', null, ''), '待决请示', 'Bare 待定 must trigger 待决请示');
 
   // Target-date parser & Clock Guard verification (+5d approaching, +10d overdue, pending lock, zero dupes)
   const tDateExact = eng.parseTaskTargetDateUtc('2021年10月5日前后凯旋归建', dbT.currentUtc);
