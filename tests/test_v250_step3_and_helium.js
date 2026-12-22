@@ -715,4 +715,184 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   console.log('[OK] 9. [TASKS] universal dedupe, pending gate, return status, target-date clock guard, fuzzy REMOVE & auditor contract verified');
 }
 
+// =========================================================================
+// 10. Super-Tech Dedicated Architecture (L1-L8 + CSS + WB) & Package B1-B4
+// =========================================================================
+{
+  // 10A. Multi-genre classifier + false-positive guards + 4D trait extractor
+  assert.strictEqual(eng.isSuperTechEquip({ model: '玄甲冷聚变装甲悬浮车', category: '陆铁装甲与特种战车', loadout: '2.4MW冷聚变·振金复合装甲·零下30℃稳态' }), true);
+  assert.strictEqual(eng.isSuperTechEquip({ model: '军用斯安威斯坦赛博义体', category: '单兵军火与战术装备', loadout: '神经超频矩阵' }), true);
+  assert.strictEqual(eng.isSuperTechEquip({ model: '魔导核心浮空艇', category: '战术与军改航空器', loadout: '以太炉·符文护盾' }), true);
+  assert.strictEqual(eng.isSuperTechEquip({ model: '原型便携侦察艇', category: '超时代科技', loadout: '自定义黑科技单元' }), true);
+  assert.strictEqual(eng.isSuperTechEquip({ model: 'AT-802F 模块化高强度钛合金机翼通用挂架原型', category: '战术与军改航空器', loadout: '兼容火箭巢与机枪吊舱' }), false, 'Passive hardpoint pylon must NOT classify as super-tech');
+  assert.strictEqual(eng.isSuperTechEquip({ model: '医用超导核磁共振MRI', category: '科研医疗与民生设施', spec: '1.5T超导磁体医学影像设备' }), false, 'Hospital MRI must NOT classify as super-tech');
+  assert.strictEqual(eng.isSuperTechEquip({ model: '工业光纤激光切割机', category: '工业母机与能源产线', spec: '6kW激光钢板切割' }), false, 'Conventional laser cutter must NOT classify as super-tech');
+  assert.strictEqual(eng.isSuperTechEquip({ model: 'M4卡宾枪', category: '单兵军火与战术装备', loadout: '5.56mm步枪弹·红点镜' }), false);
+
+  const trReactor15 = eng.extractSuperTechTraits({ model: 'Mark II 工业级紧凑冷核聚变能源堆(15MW)', spec: '高熵合金壳体' });
+  assert.strictEqual(trReactor15.energy, '15MW冷聚变', 'Must extract full 15MW without greedy digit truncation');
+  assert.strictEqual(trReactor15.missing.length, 0, 'Reactor must not trigger missing energy/weather prompts');
+  const trReactor50 = eng.extractSuperTechTraits({ model: 'Mark III 工业级主冷核聚变能源堆(50MW)', spec: '' });
+  assert.strictEqual(trReactor50.energy, '50MW冷聚变', 'Must extract full 50MW without truncating to 0MW');
+  const trSensor = eng.extractSuperTechTraits({ model: '哨戒预警桩', loadout: '高熵合金桩体·超导微震传感·自动组网' });
+  assert.strictEqual(trSensor.energy, '', '超导微震传感 is a sensor, never power/energy');
+  assert.ok(trSensor.material.includes('超导微震传感') && trSensor.missing.includes('能源'));
+  const trDrone = eng.extractSuperTechTraits({
+    model: '「暗隼-Ⅰ型」便携警戒无人机',
+    loadout: '高密度超导固态电池·零下21℃五十余雪夜实测稳态无衰减·微型低后坐电磁霰弹发射管'
+  });
+  assert.strictEqual(trDrone.energy, '超导固态电池');
+  assert.strictEqual(trDrone.weather, '-21℃稳态');
+  assert.ok(trDrone.material.includes('微型电磁武装'));
+  assert.strictEqual(trDrone.missing.length, 0);
+  const trOrb = eng.extractSuperTechTraits({ model: '自主主权双星载荷', loadout: '冷核电推·太阳同步轨道在轨运行' });
+  assert.strictEqual(trOrb.missing.length, 0, 'Orbital assets must not demand terrestrial weather');
+
+  // 10B. Spec preservation lock across L3/L4/L5 + col-3 defensive intercept
+  const keptSpec = eng.mergeEquipSpecPreservingTraits(
+    '高密度超导固态电池·振金复合外甲·零下30℃稳态运行',
+    '剩余6架于5月3日清晨下线并入防务监控',
+    { model: '「暗隼-Ⅰ型」无人机', superTech: true }
+  );
+  assert.ok(keptSpec.includes('高密度超导固态电池') && keptSpec.includes('｜近况：剩余6架于5月3日清晨下线并入防务监控'), 'Operational status update must append to ｜近况： without wiping core traits');
+  const fixedSpec = eng.mergeEquipSpecPreservingTraits(keptSpec, '修正：高密度超导固态电池·零下40℃稳态', { model: '「暗隼-Ⅰ型」无人机', superTech: true });
+  assert.strictEqual(fixedSpec, '高密度超导固态电池·零下40℃稳态', '修正： escape hatch must perform clean override');
+
+  const dbS = eng.createEmptyDb();
+  dbS.currentDate = '2021.10.09';
+  dbS.currentUtc = Date.UTC(2021, 9, 9);
+  dbS._postOutbreakFloor = 10;
+  dbS._hasBlackTech = true;
+  dbS.lastFloor = 20;
+  eng.applyDeltaBlock(dbS, [
+    'UPSERT | TEAM_MIL | 苍狼跨陆全地形远征车队 | 机动快反 | 陆远 | 12人 | 前沿基地待命 | 跨陆测绘与搜援 | 苍狼编组全套 | 战备',
+    'UPSERT | EQUIP_MIL | 「苍狼」冷聚变装甲悬浮五车编组 | 超时代科技 | 1套(5辆) | 2.4MW冷聚变·反重力阵列·振金复合装甲·零下30℃稳态 | 苍狼跨陆全地形远征车队(车库)',
+    'UPSERT | EQUIP_MIL | 「暗隼-Ⅰ型」便携武装警戒无人机 | 战术与军改航空器 | 12架 | 高密度超导固态电池·微型低后坐电磁霰弹·零下21℃稳态 | 苍狼跨陆全地形远征车队(三号车顶蜂巢)',
+    'UPSERT | EQUIP_MIL | M4卡宾枪 | 单兵军火与战术装备 | 40支 | 5.56mm步枪弹·红点镜 | 苍狼跨陆全地形远征车队',
+    'UPSERT | EQUIP_CIV | 柴油发电机组 | 工业母机与能源产线 | 4台 | 100kW常规柴油发电 | 机房',
+    'UPSERT | EQUIP_CIV | 工业级冷核聚变能源堆(15MW) | 超时代科技 | 1台 | 15MW冷核聚变·高熵合金屏蔽壳 | 能源中心'
+  ].join('\n'), 20);
+
+  const wolfVeh = dbS.equips_mil['「苍狼」冷聚变装甲悬浮五车编组'];
+  const civReac = dbS.equips_civ['工业级冷核聚变能源堆(15MW)'];
+  assert.strictEqual(wolfVeh.superTech, true, 'Col-3 超时代科技 must set superTech=true on EQUIP_MIL');
+  assert.ok(['单兵军火与战术装备', '陆铁装甲与特种战车', '重火器与防空雷达', '战术与军改航空器', '海防与水下装备'].includes(wolfVeh.category), `EQUIP_MIL category must stay inside 5 buckets (got ${wolfVeh.category})`);
+  assert.strictEqual(civReac.superTech, true, 'Col-3 超时代科技 must set superTech=true on EQUIP_CIV');
+  assert.ok(['载具与交通工具', '工业母机与能源产线', '科研医疗与民生设施'].includes(civReac.category), `EQUIP_CIV category must stay inside 3 buckets (got ${civReac.category})`);
+
+  // Subsequent short status update in L4 must NOT wipe super-tech traits
+  eng.applyDeltaBlock(dbS, 'UPSERT | EQUIP_MIL | 「暗隼-Ⅰ型」便携武装警戒无人机 | 战术与军改航空器 | 12架 | 10月9日已完成冬训前自检 | 苍狼跨陆全地形远征车队(三号车顶蜂巢)', 21);
+  assert.ok(dbS.equips_mil['「暗隼-Ⅰ型」便携武装警戒无人机'].loadout.includes('高密度超导固态电池') && dbS.equips_mil['「暗隼-Ⅰ型」便携武装警戒无人机'].loadout.includes('｜近况：10月9日已完成冬训前自检'));
+
+  // Partition exclusivity
+  const partS = eng.partitionEquipTables(dbS);
+  assert.strictEqual(partS.superTech.length, 3);
+  assert.strictEqual(partS.regularMil.length, 1);
+  assert.strictEqual(partS.regularCiv.length, 1);
+
+  // L5 auditor snapshot must tag [✦超时代]
+  const audSnap = eng.buildAuditCompactLedgerSnapshot(dbS);
+  assert.ok(audSnap.includes('[✦超时代]'), 'Auditor compact ledger snapshot must surface [✦超时代] tag');
+
+  // 10C. L6 Frozen L1 + Delta L1 diff + L2 ownership-first cascade + H2 bridge vs 1v1 NSFW zero-leakage
+  const frozenBase = eng.buildFrozenL1Baseline(dbS);
+  assert.ok(frozenBase.includes('超时代科技专栏') && frozenBase.includes('「暗隼-Ⅰ型」'), 'Frozen L1 must include uncapped super-tech column');
+  const dbS2 = eng.cloneDbDeep(dbS);
+  dbS2.lastFloor = 22;
+  dbS2.equips_mil['「暗隼-Ⅰ型」便携武装警戒无人机'].loadout = '高密度超导固态电池·零下40℃稳态·微型低后坐电磁霰弹';
+  dbS2.equips_mil['「暗隼-Ⅰ型」便携武装警戒无人机'].updatedFloor = 22;
+  const deltaL1 = eng.buildL1Index(dbS2, { frozenBaselineDb: dbS, frozenBaselineCutFloor: 21 });
+  assert.ok(deltaL1.includes('近期新增/变动超时代科技') && deltaL1.includes('-40℃稳态'), 'Delta L1 must detect super-tech spec upgrades via diffMap');
+
+  const l2Op = eng.retrieveAndAssemblePrompt(dbS2, { userQuery: '制定苍狼明年1月5日出行计划到12月23日回', prevAiMes: '' });
+  assert.ok(l2Op.includes('▸ 本轮关联超时代科技专档'), 'Operational turn naming team alias must inject L2 super-tech dossier');
+  assert.ok(l2Op.includes('「苍狼」冷聚变装甲悬浮五车编组') && l2Op.includes('「暗隼-Ⅰ型」便携武装警戒无人机'), 'Ownership-first cascade must pull all team-assigned super-tech gear');
+  const rOp = eng.compute4DWorldbookRouteSeed(dbS2, { userQuery: '制定苍狼明年1月5日出行计划到12月23日回', prevAiMes: '' });
+  assert.ok(rOp.codes.includes('H2'), 'Operational turn referencing team with super-tech assets must activate 4D Router H2 bridge');
+
+  // Intimate 1v1 turn must NOT leak super-tech or mil teams or H2 even when prev AI mentions "等人"
+  dbS2.npcs['林清'] = { id: 'P01', name: '林清', genderAge: '女·25岁', role: '首席顾问', org: '主基地', location: '主楼卧室', score: '95/98(伴侣)', tier: 'E', updatedFloor: 22, nsfw: { stage: '深度亲密' } };
+  const prevAiIntimate = '<div class="apoc-bar">2021.10.09｜主楼起居室</div>\n白日陆远等人刚汇报完毕，夜深后只剩林清留宿在卧室。\n---\n<div class="apoc-act">\n```5\n与林清在起居室独处谈心温存\n```\n```6\n留宿卧室与林清深入缠绵\n```\n</div>';
+  const l2Int = eng.retrieveAndAssemblePrompt(dbS2, { userQuery: '5 6', prevAiMes: prevAiIntimate });
+  assert.ok(!l2Int.includes('▸ 本轮关联超时代科技专档'), 'Pure 1v1 intimate turn must NOT leak super-tech dossier into L2');
+  assert.ok(!l2Int.includes('▸ 关联武装力量与防务编制'), 'Pure 1v1 intimate turn must NOT leak military teams into L2');
+  const rInt = eng.compute4DWorldbookRouteSeed(dbS2, { userQuery: '5 6', prevAiMes: prevAiIntimate });
+  assert.ok(rInt.codes.includes('I') && !rInt.codes.includes('H2'), 'Pure 1v1 intimate turn must activate I and suppress H2');
+
+  // 10D. L7 [VAULT] 3-way equipment order (军/民/✦超时代), #ID search, cross-tab jumpbar, [BASE] strip, Pure-Mortal zero leakage
+  const vRes = eng.renderVaultHtmlCore(dbS2, 'equips_super', '');
+  const idxMilTab = vRes.tabsHtml.indexOf('data-vtab="equips_mil"');
+  const idxCivTab = vRes.tabsHtml.indexOf('data-vtab="equips_civ"');
+  const idxSupTab = vRes.tabsHtml.indexOf('data-vtab="equips_super"');
+  assert.ok(idxMilTab >= 0 && idxCivTab > idxMilTab && idxSupTab > idxCivTab, '[VAULT] tabs must follow strict 军用设备 -> 民用设备 -> ✦ 超时代科技 order');
+  assert.ok(vRes.bodyHtml.includes('apoc-v-card-st') && vRes.bodyHtml.includes('apoc-v-trait-energy') && vRes.summaryText.includes('✦超时代 3'));
+
+  const vSearchId = eng.renderVaultHtmlCore(dbS2, 'equips_mil', `#${wolfVeh.id}`);
+  assert.ok(vSearchId.bodyHtml.includes('apoc-v-jumpbtn') && vSearchId.bodyHtml.includes('data-vtab="equips_super"'), 'Searching #ID from another tab must render clickable cross-tab jump button');
+  assert.ok(vSearchId.tabsHtml.includes('1/3'), 'Cross-tab search must display hits/count badge on matching tab');
+  const vSearchSup = eng.renderVaultHtmlCore(dbS2, 'equips_super', `#${wolfVeh.id}`);
+  assert.ok(vSearchSup.bodyHtml.includes('「苍狼」冷聚变装甲悬浮五车编组'), '#ID prefix search must normalize leading # and match item');
+
+  const baseSuperHtml = eng.renderUniversalBaseOverviewHtml(dbS2, {});
+  assert.ok(baseSuperHtml.includes('apoc-b-kpi-st') && baseSuperHtml.includes('apoc-b-st-strip'), '[BASE] must render super-tech KPI and strip when super-tech assets exist');
+
+  // Pure-mortal save zero-leakage across L1/L6/L7
+  const dbMortal = eng.createEmptyDb();
+  dbMortal.currentDate = '2020.03.10';
+  dbMortal.equips_mil['M4卡宾枪'] = { id: 'EM01', model: 'M4卡宾枪', count: '6支', category: '单兵军火与战术装备', location: '仓库', loadout: '5.56mm步枪弹' };
+  dbMortal.equips_civ['柴油皮卡'] = { id: 'EC01', model: '柴油皮卡', count: '2台', category: '载具与交通工具', location: '院子', spec: '四驱' };
+  const mVault = eng.renderVaultHtmlCore(dbMortal, 'equips_mil', '');
+  const mBase = eng.renderUniversalBaseOverviewHtml(dbMortal, {});
+  const mL1 = eng.buildL1Index(dbMortal);
+  assert.ok(!mVault.html.includes('超时代') && !mVault.tabsHtml.includes('equips_super') && mVault.summaryText.includes('八表检索图鉴'));
+  assert.ok(!mBase.includes('超时代') && !mL1.includes('超时代'), 'Pure-mortal saves must have 0% super-tech UI or prompt leakage');
+
+  // Worldbook pure-mortal isolation check (UID 01/04/05/06/33 must stay super-tech free; UID 29 H2 must lock 4D traits)
+  const wbEntries = Object.values(card.data.character_book.entries);
+  const byUid = Object.fromEntries(wbEntries.map(e => [e.id, e]));
+  for (const uid of [1, 4, 5, 6, 33]) {
+    const c = byUid[uid]?.content || '';
+    assert.ok(!/(?:超时代科技|冷核聚变|冷聚变|振金|方舟核心|反重力)/.test(c), `Pure-mortal / global WB UID ${uid} must NOT leak super-tech terms`);
+  }
+  assert.ok((byUid[29]?.content || '').includes('物理代差豁免') && (byUid[29]?.content || '').includes('能源/储能体制'), 'WB UID 29 (H2) must carry 4D trait preservation & anti-downscaling lock');
+  assert.ok((byUid[33]?.content || '').length <= 1350, `WB UID 33 must stay <= 1350 chars (got ${(byUid[33]?.content || '').length})`);
+
+  // 10E. Package B1-B4 Regression Guards
+  const dbB = eng.createEmptyDb();
+  dbB.currentDate = '2021.10.09';
+  dbB.currentUtc = Date.UTC(2021, 9, 9);
+  dbB.lastFloor = 100;
+  dbB._lastFloorDate = '2021.10.09';
+  eng.applyDeltaBlock(dbB, [
+    'UPSERT | TASK | 2022双线远征冬训筹备 | 远征机动 | 陆远 | 5% | 2022.01.05出征至2022.12.23返程 | 双线方案已定',
+    'UPSERT | TASK | 边境铁路延伸路线勘测与档案比选 | 远征机动 | 林工 | 待决请示 | 2021年冬前完成档案复核 | 两条线路档案比选待批',
+    'UPSERT | TASK | 入冬前北翼跑道与中继巡查 | 远征机动 | 周航 | 35% | 2021年10月下旬封雪前完成 | 跑道防冻巡检',
+    'UPSERT | TASK | 东境能源武装秋季大宗易货 | 外交商贸 | 陈诚 | 55% | 2021年10月中旬交割 | 铁路货运车「北风四号」载盐药冬装运往东境',
+    // Partial schedule update must NOT clobber full range
+    'UPSERT | TASK | [#TK01]2022双线远征冬训筹备 | 远征机动 | 陆远 | 12% | 2022.01.05前完成冬训筹备 | 车辆整备中',
+    // Synthetic WIP site must be dropped by L4
+    'UPSERT | SITE | [#S9002]进行中队列::虚假回填队列 | 在建 | 30% | 应被丢弃'
+  ].join('\n'), 100);
+
+  // Genuine reschedule must still overwrite range
+  assert.strictEqual(
+    eng.mergeTaskSchedulePreservingRange('2022.01.05出征至2022.12.23返程', '改期至2022.02.10出征'),
+    '改期至2022.02.10出征',
+    'Explicit reschedule keyword must be allowed to override range'
+  );
+  // Dot-date & month-day agenda protection + sub-agenda absorption
+  dbB._latestNewsAgenda = '10月10日研究院例行交付450剂疫苗；2021.10.11东港物资盘点；「北风四号」载盐药冬装已过峡谷，预计10月11日中午前抵东境';
+  const uB = eng.collectUnifiedTasks(dbB);
+  assert.ok(!uB.all.some(t => /^月\d+日/.test(t.title)), 'B1: Agenda stripping must NEVER chew leading day/month digits into 月10日');
+  assert.ok(uB.active.some(t => t.title.includes('10月10日研究院例行交付450剂疫苗')), 'B1: Valid month-day agenda must survive intact');
+  assert.ok(uB.active.some(t => t.title.includes('2021.10.11东港物资盘点')), 'B1: Dot-date YYYY.MM.DD agenda must survive intact');
+  assert.strictEqual(Object.keys(dbB.sites).length, 0, 'B2: Synthetic [#S9002] WIP site must be dropped at L4');
+  assert.strictEqual(dbB.tasks['2022双线远征冬训筹备'].schedule, '2022.01.05出征至2022.12.23返程', 'B3: Range-preserving merge must protect 2022.12.23 return bound');
+  assert.strictEqual(dbB.tasks['边境铁路延伸路线勘测与档案比选'].category, '基建工程', 'B4: Railway survey must classify as 基建工程');
+  assert.strictEqual(dbB.tasks['入冬前北翼跑道与中继巡查'].category, '远征机动', 'B4: Airstrip patrol must remain 远征机动');
+  assert.ok(!uB.active.some(t => t.source === 'agenda' && t.title.includes('北风四号')), 'B4: Sub-agenda sharing quoted callsign must absorb into parent task');
+
+  console.log('[OK] 10. Super-Tech full-stack (L1-L8/CSS/WB), pure-mortal zero-leakage & Package B1-B4 verified');
+}
+
 console.log('ALL V2.5.0 STEP-3 & GEMINI HELIUM TESTS PASSED 100%!');

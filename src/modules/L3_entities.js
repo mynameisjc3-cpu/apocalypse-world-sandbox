@@ -118,6 +118,9 @@
     isSameWipTopic,
     stripOwnedLandmarkSuffix,
     stripCompulsivePropTicsForL2,
+    isSyntheticId,
+    isSuperTechEquip,
+    extractSuperTechTraits,
     CONJUNCTION_AND_RE
   } = deps;
 
@@ -1499,17 +1502,115 @@
     };
   }
 
+  function mergeEquipSpecPreservingTraits(prevSpec, nextSpec, equipCtx = null) {
+    const prev = String(prevSpec || '').trim();
+    const next = String(nextSpec || '').trim();
+    if (!next || isUnchangedToken(next)) return prev;
+    if (/^(?:修正|重写)[：:]/.test(next)) return next.replace(/^(?:修正|重写)[：:]\s*/, '').trim();
+
+    const model = String(equipCtx?.model || '');
+    const cat = String(equipCtx?.category || '');
+    const flagged = Boolean(equipCtx?.superTech);
+    const isSt = typeof isSuperTechEquip === 'function' && (
+      isSuperTechEquip({ model, category: cat, spec: prev, loadout: prev, superTech: flagged }) ||
+      isSuperTechEquip({ model, category: cat, spec: next, loadout: next, superTech: flagged })
+    );
+    if (!isSt) return mergeField(prev, next);
+    if (!prev) return next;
+    if (next.includes(prev)) return next;
+    if (prev.includes(next)) return prev;
+
+    const liveIdx = prev.indexOf('｜近况：');
+    const prevCore = (liveIdx >= 0 ? prev.slice(0, liveIdx) : prev).trim();
+    const prevLive = (liveIdx >= 0 ? prev.slice(liveIdx + 4) : '').trim();
+    if (prevCore.includes(next)) return prev;
+    if (next.includes(prevCore)) return next;
+
+    const pTr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits({ model, spec: prevCore }) : {};
+    const nTr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits({ model, spec: next }) : {};
+    const countDims = (tr) => [tr.energy, tr.material, tr.weather, tr.output].filter(Boolean).length;
+    const pDimCnt = countDims(pTr);
+    const nDimCnt = countDims(nTr);
+
+    // 1. Full technical spec rephrase: next carries rich super-tech traits (>= 2 dims or covers all prev dims)
+    const nextIsFullSpec = nDimCnt >= 2 || (nDimCnt >= pDimCnt && nDimCnt >= 1 && next.length >= Math.min(prevCore.length, 32));
+    if (nextIsFullSpec) {
+      const lost = [];
+      if (pTr.energy && !nTr.energy) lost.push(pTr.energy);
+      if (pTr.material && !nTr.material) lost.push(pTr.material);
+      if (pTr.weather && !nTr.weather) lost.push(pTr.weather);
+      const grafted = lost.length ? `${next}（原特性：${lost.join('·')}）` : next;
+      return grafted.length <= 420 ? grafted : (typeof sliceAtBoundary === 'function' ? sliceAtBoundary(grafted, 416, 200) : grafted.slice(0, 416));
+    }
+
+    // 2. Permanent upgrade/retrofitting delta or adds a brand-new 4D trait dimension -> append into prevCore
+    const addsNewDim = Boolean(
+      (nTr.energy && !pTr.energy) ||
+      (nTr.material && !pTr.material) ||
+      (nTr.weather && !pTr.weather) ||
+      (nTr.output && !pTr.output)
+    );
+    const isUpgradeClause = /^(?:新增|加装|升级|换装|补录|冬改|扩容|强化|增配|改装)/.test(next);
+    if (addsNewDim || isUpgradeClause) {
+      let mergedCore = `${prevCore}；${next}`;
+      if (mergedCore.length > 400) {
+        mergedCore = typeof sliceAtBoundary === 'function' ? sliceAtBoundary(mergedCore, 396, 180) : mergedCore.slice(0, 396);
+      }
+      return prevLive ? `${mergedCore}｜近况：${prevLive}` : mergedCore;
+    }
+
+    // 3. Short deployment / relocation / status update -> preserve prevCore intact, replace only trailing live slot!
+    return `${prevCore}｜近况：${next}`;
+  }
+
+  function normDateCompactForSched(s) {
+    return String(s || '')
+      .replace(/(20\d{2})[.年/-]0?(\d{1,2})[.月/-]0?(\d{1,2})日?/g, '$1.$2.$3')
+      .replace(/(\d{1,2})[.月/-]0?(\d{1,2})日/g, '$1.$2')
+      .replace(/^预计/, '')
+      .replace(/\s+/g, '');
+  }
+
+  function mergeTaskSchedulePreservingRange(prevSched, nextSched) {
+    const prev = String(prevSched || '').trim();
+    const next = String(nextSched || '').trim();
+    if (!next || isUnchangedToken(next)) return prev;
+    if (!prev) return next;
+    const pNorm = normDateCompactForSched(prev);
+    const nNorm = normDateCompactForSched(next);
+    if (pNorm === nNorm) return prev.length >= next.length ? prev : next;
+    // Refuse truncating a range or richer schedule to a single-point/season prefix sharing the same start anchor
+    const prevIsRange = /(?:至|到|~|～|—)/.test(prev);
+    const nextIsRange = /(?:至|到|~|～|—)/.test(next);
+    const pAnchor = (pNorm.match(/^(20\d{2}\.\d{1,2}(?:\.\d{1,2})?|20\d{2}年[春夏秋冬])/) || [])[1] || '';
+    const nAnchor = (nNorm.match(/^(20\d{2}\.\d{1,2}(?:\.\d{1,2})?|20\d{2}年[春夏秋冬])/) || [])[1] || '';
+    if (prevIsRange && !nextIsRange && pAnchor && nAnchor && (pAnchor === nAnchor || pAnchor.startsWith(nAnchor) || nAnchor.startsWith(pAnchor))) {
+      return prev;
+    }
+    if (pNorm.startsWith(nNorm) && prev.length > next.length) return prev;
+    return next;
+  }
+
   // =========================================================================
   // Table 9: Universal All-Domain Tasks, Projects & Expeditions (db.tasks / TASK)
   // =========================================================================
   function normalizeTaskCategory(rawCat, textBlob = '') {
     const c = String(rawCat || '').trim();
     const hay = `${c} ${textBlob || ''}`;
-    if (/^(?:远征机动|远征|外派|探索|搜刮|测绘|侦察|车队|船队|巡航)/.test(c)) return '远征机动';
+    const CIVIL_INFRA_OVERRIDE_RE = /(?:铁路|铁道|铁轨|路基|桥隧|检修站|铺轨|合轨|清轨|公路|大坝|船坞)/;
+    const MIL_RND_GUARD_RE = /(?:装甲列车|机车[^\n]{0,8}(?:试制|研发|量产)|火炮|榴弹炮|战甲|无人机|反应堆|超算|疫苗|抗体|科研|研发|试制|量产|实验|攻关)/;
+    if (/^(?:远征机动|远征|外派|探索|搜刮|测绘|侦察|车队|船队|巡航)/.test(c)) {
+      if (CIVIL_INFRA_OVERRIDE_RE.test(textBlob) && !/(?:远征|车队|船队|巡查|巡航|护航|防务|战斗|清剿)/.test(textBlob) && !MIL_RND_GUARD_RE.test(textBlob)) return '基建工程';
+      return '远征机动';
+    }
     if (/^(?:基建工程|基建|工程|土木|铁道|铁路|电网|船坞|修筑|扩建)/.test(c)) return '基建工程';
-    if (/^(?:军工科研|军工|科研|研发|试制|量产|制造|生防|医疗攻关)/.test(c)) return '军工科研';
+    if (/^(?:军工科研|军工|科研|研发|试制|量产|制造|生防|医疗攻关)/.test(c)) {
+      if (CIVIL_INFRA_OVERRIDE_RE.test(textBlob) && !MIL_RND_GUARD_RE.test(textBlob)) return '基建工程';
+      return '军工科研';
+    }
     if (/^(?:外交商贸|外交|商贸|贸易|易货|采购|交割|金融|续约)/.test(c)) return '外交商贸';
     if (/^(?:内政整训|内政|整训|练兵|扩编|招募|民生|农业|行政|排期)/.test(c)) return '内政整训';
+    if (CIVIL_INFRA_OVERRIDE_RE.test(hay) && !/(?:远征|车队|船队|巡查)/.test(hay) && !MIL_RND_GUARD_RE.test(hay)) return '基建工程';
     if (/(?:远征|跨陆|大环线|前出|搜刮|侦察|测绘|巡航|护航|车队|探索)/.test(hay)) return '远征机动';
     if (/(?:铁轨|铁道|铁路|铺轨|合轨|清轨|走廊|电网|大坝|船坞|砖窑|防波堤|机库|营房|跑道|基建|施工|建造|改造工程)/.test(hay)) return '基建工程';
     if (/(?:试制|量产|研发|疫苗|抗体|机车|火炮|榴弹炮|战甲|反应堆|超算|攻关|实验)/.test(hay)) return '军工科研';
@@ -1636,7 +1737,7 @@
 
     const progRaw = isUnchangedToken(fields.progress) ? (prev.progress || '') : String(fields.progress || '').trim();
     const detailStr = mergeField(prev.detail, fields.detail);
-    const schedStr = mergeField(prev.schedule, fields.schedule);
+    const schedStr = mergeTaskSchedulePreservingRange(prev.schedule, fields.schedule);
     const ownerStr = mergeField(prev.owner, fields.owner);
     const parsedPct = extractTaskPct(progRaw) ?? extractTaskPct(detailStr) ?? (prev.pct ?? null);
     const statusStr = normalizeTaskStatus(progRaw || fields.status || prev.status || '', parsedPct, `${progRaw} ${detailStr}`);
@@ -1707,6 +1808,17 @@
             if (ov >= 0.48 && ov > bestDetailScore) {
               bestDetailScore = ov;
               bestDetailItem = item;
+            } else {
+              // Secondary matcher: quoted vehicle/vessel/project callsign + shared date or destination token
+              const qCallsigns = [...String(candTitle || '').matchAll(/[「『]([^」』]{3,16})[」』]/g)].map(m => m[1]);
+              if (qCallsigns.length && qCallsigns.some(cs => itemFull.includes(cs))) {
+                const candDates = [...String(candTitle || '').matchAll(/\d{1,2}月\d{1,2}日/g)].map(m => m[0]);
+                const sharedDate = candDates.some(dt => itemFull.includes(dt));
+                if ((sharedDate || ov >= 0.25) && bestDetailScore < 0.49) {
+                  bestDetailScore = 0.49;
+                  bestDetailItem = item;
+                }
+              }
             }
           }
         }
@@ -1756,6 +1868,7 @@
         .trim();
       const dup = hasMatchingActive(fullTitle, { mode: 'title' });
       if (dup) {
+        if (dup.detail) dup._aliasBlobs = `${dup._aliasBlobs || ''} ${dup.detail}`.trim();
         if (cleanDetail) dup._aliasBlobs = `${dup._aliasBlobs || ''} ${cleanDetail}`.trim();
         const sFloor = s.updatedFloor || 0;
         const dFloor = dup.updatedFloor || 0;
@@ -1763,7 +1876,7 @@
         const shouldRefresh = dup.source === 'task' ? (sFloor > dFloor) : (sFloor >= dFloor);
         if (shouldRefresh) {
           if (s.pct !== null && s.pct !== undefined) { dup.pct = s.pct; dup.progress = `${s.pct}%`; }
-          if (s.targetWindow && (!dup.schedule || (sFloor > dFloor && !dup.schedule.startsWith(s.targetWindow)))) dup.schedule = s.targetWindow;
+          if (s.targetWindow) dup.schedule = mergeTaskSchedulePreservingRange(dup.schedule, s.targetWindow);
           if (cleanDetail) dup.detail = cleanDetail;
           dup.updatedFloor = Math.max(dFloor, sFloor);
           dup.updatedDate = s.updatedDate || dup.updatedDate;
@@ -1772,7 +1885,7 @@
       }
       const ownerVal = (hasValidSite && !PROJECT_LIKE_SITE_RE.test(cleanSn)) ? cleanSn : '';
       active.push({
-        id: s.id || '',
+        id: (typeof isSyntheticId === 'function' && isSyntheticId(s)) ? '' : (s.id || ''),
         source: 'site_wip',
         title: fullTitle,
         category: normalizeTaskCategory('', `${fullTitle} ${s.detail || ''}`),
@@ -1823,7 +1936,7 @@
     if (db._latestNewsAgenda) {
       const clauses = String(db._latestNewsAgenda)
         .split(/[；;]+/)
-        .map(s => s.replace(/^[①②③④⑤⑥\d.、\s]+/, '').replace(/[。；;！!\s]+$/, '').trim())
+        .map(s => s.replace(/^(?:[①-⑩][.、\s]*|[（(]\d{1,2}[）)]\s*|\d{1,2}(?:[、)）]\s*|\.(?!\d)\s*)|\s+)+/, '').replace(/[。；;！!\s]+$/, '').trim())
         .filter(s => s.length >= 6 && !/^(?:无|暂无|本轮无)/.test(s));
       for (const cl of clauses) {
         const isPendingDecision = PENDING_AGENDA_RE.test(cl);
@@ -1922,6 +2035,8 @@
     upsertSiteRecord,
     sanitizeAiCoreRecord,
     extractCustomAiFromBuiltHardware,
+    mergeEquipSpecPreservingTraits,
+    mergeTaskSchedulePreservingRange,
     normalizeTaskCategory,
     extractTaskPct,
     normalizeTaskStatus,

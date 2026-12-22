@@ -1408,6 +1408,167 @@
 
   const AUX_SPAREPART_OR_METER_EQUIP_RE = /(?:备件批|备件箱|备件包|维护备件|维修备件|精密备件|配件批|配件箱|密封件|密封备件|耗材批|工装|工具车|工具箱|工具组|套筒|扳手|拧紧|探伤仪|探伤机|测厚仪|分析仪|检测仪|测试仪|校验仪|诊断仪|诊断平台|调试仪|测温仪|热成像仪|热像.*仪|检漏仪|检漏机组|测漏仪|校准仪|校准套件|校准套组|校准台|天平|滴定仪|分光光度计|比色计|显微镜|显微成像|成像模块|内窥镜|示波器|示波仪|示波记录仪|频谱.*分析|万用表|测距仪|测绘仪|标线仪|水准仪|扫描仪|测量仪|测量臂|全站仪|经纬仪|对中仪|精测仪|条码.*终端|盘点终端|清洗机|清洗.*(?:工作站|系统|机组)|吸尘)/i;
 
+  function isSyntheticId(recOrId) {
+    if (!recOrId) return false;
+    if (typeof recOrId === 'object') {
+      if (recOrId._synthetic) return true;
+      const id = String(recOrId.id || '').trim();
+      return /^[A-Z]{1,2}9\d{3,}$/.test(id);
+    }
+    return /^[A-Z]{1,2}9\d{3,}$/.test(String(recOrId).trim());
+  }
+
+  const EXPLICIT_SUPER_TECH_CAT_RE = /^(?:超时代(?:科技|装备|造物)?|跨代(?:黑科技|科技|造物)|黑科技(?:装备|造物)?|超凡(?:科技|造物|装备))$/i;
+
+  const SUPER_TECH_EQUIP_RE = /(?:[\[【](?:超时代|跨代黑科技|超凡造物)[\]】]|冷核聚变|冷聚变|核聚变|微型聚变|微缩方舟|方舟核心|冷核电(?:弧|推)|反物质|零点能|超导(?:微储能|储能|固态电池|飞轮储能|反重力)|常温超导|高温超导(?:核心|线圈|磁体|储能|环)|反重力|磁流体推进|曲率(?:引擎|驱动)|惯性阻尼|等离子(?:减阻|推进|引擎|护盾|炮)|量子惯导|振金|高熵(?:泛)?合金|高熵原锭|高熵(?:复合|锥头)|纳米微晶(?:吸波|外甲|复合)|能量偏转护盾|偏转护盾|偏转力场|量子护盾|光学迷彩|光学隐身|电磁轨道(?:炮|速射炮)|磁轨炮|高斯(?:电磁)?(?:炮|步枪)|电磁步枪|电磁脉冲[^，,。；;｜|\n]{0,8}拦截炮|定向高能(?:脉冲|拦截炮|激光)|零后坐力高能激光|高能固态激光(?:点杀)?炮|微型电磁霰弹|粒子(?:束|炮)|光束(?:步枪|军刀|炮)|浮游炮|星间激光|(?:全自动|重型)?[六八十\d]轴无人制造母机|无人制造母机|纳米组装(?:机|炉|矩阵)|(?:振金|动力|机动|飞行|隐形|外骨骼)[^，,。；;｜|\n]{0,6}战甲|自主(?:巡航|防空)[^，,。；;｜|\n]{0,8}无人(?:护卫机|机)|超导微震(?:传感|探头|网)?|赛博义体|斯安威斯坦|空间胶囊|万能胶囊|灵能(?:核心|护盾|炮|引擎|矩阵|驱动|战甲)|魔导(?:核心|炮|引擎|装甲|炉|工坊)|奥术(?:核心|引擎|护盾)|以太(?:核心|引擎|炉)|炼金(?:炉|核心|动力|反应|工坊|母机)|符文(?:核心|装甲|护盾|动力)|贤者之石|灵石(?:驱动|反应|核心|动力))/i;
+
+  const PASSIVE_PYLON_EXCLUSION_RE = /(?:机翼通用挂架|通用武器\/吊舱快拆挂架)/;
+  const ACTIVE_SUPER_CORE_RE = /(?:冷核聚变|冷聚变|微缩方舟|方舟核心|超导(?:微储能|储能|固态电池|反重力)|反重力|偏转护盾|电磁轨道|高能脉冲|高能固态激光|零后坐力高能激光|量子惯导|等离子(?:减阻|推进|炮)|冷核电推|无人制造母机|战甲|魔导核心|灵能核心)/i;
+
+  function isSuperTechEquip(e) {
+    if (!e || typeof e !== 'object') return false;
+    if (e.superTech === true) return true;
+    const model = String(e.model || '');
+    const cat = String(e.category || '');
+    const desc = String(e.loadout || e.spec || '');
+    if (EXPLICIT_SUPER_TECH_CAT_RE.test(cat.trim())) return true;
+    const blob = `${model} ${cat} ${desc}`;
+    if (!SUPER_TECH_EQUIP_RE.test(blob)) return false;
+    if (PASSIVE_PYLON_EXCLUSION_RE.test(model) && !ACTIVE_SUPER_CORE_RE.test(blob)) return false;
+    return true;
+  }
+
+  function extractSuperTechTraits(e) {
+    const model = String(e?.model || '');
+    const desc = String(e?.loadout || e?.spec || '');
+    const blob = `${model} ${desc}`;
+    const isReactorOrFab = /(?:反应堆|能源堆|能源核心|聚变(?:核心|堆)|无人制造母机)/.test(model);
+    const isOrbital = /(?:极地轨道|太阳同步|近地轨道|\d+公里[^\n]{0,8}轨道|在轨运行)/.test(blob);
+
+    // 1. Energy / Power architecture (strictly exclude 超导微震 sensor from power!)
+    const energyHits = [];
+    const powerBlob = blob.replace(/超导微震[^\s，,。；;｜|、]*/g, '');
+    const addUniq = (arr, val) => {
+      if (val && !arr.some(x => x === val || x.includes(val) || val.includes(x))) arr.push(val);
+    };
+    const reactorMwM = powerBlob.match(/(?<!\d)(\d+(?:\.\d+)?\s*(?:MW|兆瓦|kW))[^\n，,。；;｜|]{0,8}(?:冷核?聚变|冷核电弧|方舟|能源堆|聚变)/i)
+      || powerBlob.match(/(?:冷核?聚变|冷核电弧|微缩方舟|方舟核心)[^\n，,。；;｜|]{0,12}?(?<!\d)(\d+(?:\.\d+)?\s*(?:MW|兆瓦|kW))/i);
+    if (reactorMwM) {
+      const num = reactorMwM[1].replace(/\s+/g, '');
+      addUniq(energyHits, /冷核|冷聚变|聚变/.test(reactorMwM[0]) ? `${num}冷聚变` : `${num}方舟核`);
+    } else if (/微缩方舟|方舟核心/.test(powerBlob)) addUniq(energyHits, '微缩方舟核');
+    else if (/冷核电推/.test(powerBlob)) addUniq(energyHits, '冷核电推');
+    else if (/冷核聚变|冷聚变|微型聚变|核聚变/.test(powerBlob)) addUniq(energyHits, '冷核聚变');
+    else if (/反物质|零点能/.test(powerBlob)) addUniq(energyHits, powerBlob.match(/反物质|零点能/)[0]);
+    else if (/(?:魔导|灵能|奥术|以太|炼金|灵石)(?:核心|炉|动力|反应|引擎)/.test(powerBlob)) {
+      addUniq(energyHits, powerBlob.match(/(?:魔导|灵能|奥术|以太|炼金|灵石)(?:核心|炉|动力|反应|引擎)/)[0]);
+    }
+    if (/超导固态电池/.test(powerBlob)) addUniq(energyHits, '超导固态电池');
+    else if (/超导微储能/.test(powerBlob)) addUniq(energyHits, '超导微储能');
+    else if (/超导储能|超导飞轮储能/.test(powerBlob)) addUniq(energyHits, '超导储能');
+    else if (/固态[^\n，,。；;｜|]{0,4}(?:电池|电容|储能)/.test(powerBlob)) addUniq(energyHits, '固态储能');
+    if (!energyHits.length && /(?:接入[^\n，,。；;｜|]{0,8}(?:电网|微电网|舰船)|与[^\n，,。；;｜|]{0,10}并网|光伏储能|防冻光伏|离网太阳能|太阳能)/.test(powerBlob)) {
+      addUniq(energyHits, /光伏/.test(powerBlob) ? '离网光伏储能' : (/太阳能/.test(powerBlob) ? '离网太阳能' : '并网供电'));
+    }
+
+    // 2. Material / Protection / Propulsion
+    const matHits = [];
+    if (/振金/.test(blob) && /高熵/.test(blob)) addUniq(matHits, '振金高熵复合');
+    else if (/振金/.test(blob)) addUniq(matHits, '振金复合');
+    else if (/高熵/.test(blob)) addUniq(matHits, '高熵合金');
+    if (/反重力|磁流体推进/.test(blob)) addUniq(matHits, '反重力');
+    if (/能量偏转护盾|偏转护盾|偏转力场|量子护盾/.test(blob)) addUniq(matHits, '能量偏转护盾');
+    if (/吸波隐身|光学迷彩|光学隐身|隐形[^\n，,。；;｜|]{0,4}(?:战甲|运输机|机身)|低RCS/.test(blob)) addUniq(matHits, '隐身吸波');
+    if (/抗EMP|防爆屏蔽|双频屏蔽|EMP压制/.test(blob)) addUniq(matHits, '抗EMP屏蔽');
+    if (/量子惯导/.test(blob)) addUniq(matHits, '量子惯导');
+    if (/等离子减阻|等离子推进/.test(blob)) addUniq(matHits, '等离子减阻');
+    if (/电磁轨道|磁轨炮|高斯(?:电磁)?(?:炮|步枪)/.test(blob)) addUniq(matHits, '电磁轨道');
+    else if (/高能固态激光|零后坐力高能激光|定向高能(?:脉冲|拦截炮)/.test(blob)) addUniq(matHits, '定向高能');
+    else if (/微型(?:低后坐)?电磁霰弹/.test(blob)) addUniq(matHits, '微型电磁武装');
+    if (/超导微震/.test(blob)) addUniq(matHits, '超导微震传感');
+    if (/(?:符文|魔导|灵能)(?:装甲|护盾)/.test(blob)) addUniq(matHits, blob.match(/(?:符文|魔导|灵能)(?:装甲|护盾)/)[0]);
+
+    // 3. Weather / Environment resilience
+    const weatherHits = [];
+    const coldM = blob.match(/(?:零下\s*\d+\s*[℃°度]|-\s*\d+\s*[℃°度])(?:极寒|稳态|无衰减|免衰减|耐受|运行)?/);
+    if (coldM) {
+      const normCold = coldM[0].replace(/零下\s*/, '-').replace(/[°度]/g, '℃').replace(/\s+/g, '');
+      addUniq(weatherHits, /稳态|运行|免衰减|无衰减|耐受/.test(normCold) ? normCold : `${normCold}稳态`);
+    } else if (/极寒(?:稳态|免衰减|无衰减|耐受|运行)/.test(blob)) {
+      addUniq(weatherHits, '极寒稳态');
+    } else if (/耐寒冗余[^\n，,。；;｜|）)\]]{0,6}/.test(blob)) {
+      addUniq(weatherHits, blob.match(/耐寒冗余[^\n，,。；;｜|）)\]]{0,6}/)[0]);
+    }
+    if (/全天候/.test(blob)) addUniq(weatherHits, '全天候');
+    if (/防盐雾|抗盐雾/.test(blob)) addUniq(weatherHits, '防盐雾');
+    if (/耐高温|全密封/.test(blob)) addUniq(weatherHits, /全密封/.test(blob) ? '全密封防护' : '耐高温');
+    if (isOrbital) addUniq(weatherHits, '轨道真空稳态');
+
+    // 4. Core performance / output highlight
+    const outHits = [];
+    const machM = blob.match(/(\d+(?:\.\d+)?)\s*(?:马赫|Mach)/i);
+    if (machM) addUniq(outHits, `${machM[1]}马赫`);
+    const velM = blob.match(/(>?\s*\d{3,4}\s*m\/s)/i);
+    if (velM) addUniq(outHits, velM[1].replace(/\s+/g, ''));
+    if (/零火药|无火药/.test(blob)) addUniq(outHits, '零火药');
+    if (/零辐射/.test(blob)) addUniq(outHits, '零辐射');
+    if (/蜂群协同|自动组网/.test(blob)) addUniq(outHits, /蜂群/.test(blob) ? '蜂群协同' : '自动组网');
+
+    const trimPill = (s) => String(s || '').slice(0, 18);
+    const energy = trimPill(energyHits.slice(0, 2).join('·'));
+    const material = trimPill(matHits.slice(0, 2).join('·'));
+    const weather = trimPill(weatherHits.slice(0, 2).join('·'));
+    const output = trimPill(outHits.slice(0, 2).join('·'));
+
+    const missing = [];
+    if (!energy && !isReactorOrFab) missing.push('能源');
+    if (!weather && !isReactorOrFab && !isOrbital) missing.push('耐候');
+
+    const pills = [];
+    if (energy) pills.push({ kind: 'energy', label: `⚡ ${energy}` });
+    if (material) pills.push({ kind: 'material', label: `🛡 ${material}` });
+    if (weather) pills.push({ kind: 'weather', label: `❄ ${weather}` });
+    if (output) pills.push({ kind: 'output', label: `✦ ${output}` });
+    if (missing.length) pills.push({ kind: 'missing', label: `待补录:${missing.join('/')}` });
+
+    const compactParts = [];
+    if (energyHits[0]) compactParts.push(energyHits[0]);
+    if (energyHits[1] && compactParts.join('·').length < 10) compactParts.push(energyHits[1]);
+    if (weatherHits[0] && compactParts.join('·').length < 13) compactParts.push(weatherHits[0]);
+    if (matHits[0] && compactParts.join('·').length < 14) compactParts.push(matHits[0]);
+    if (matHits[1] && compactParts.join('·').length < 14) compactParts.push(matHits[1]);
+    let compactTag = compactParts.join('·');
+    if (compactTag.length > 20) compactTag = compactParts.slice(0, 2).join('·').slice(0, 20);
+    const signature = `${energy}|${material}|${weather}|${output}`;
+
+    return { energy, material, weather, output, missing, pills, compactTag, signature };
+  }
+
+  function partitionEquipTables(db) {
+    const superTech = [];
+    const regularMil = [];
+    const regularCiv = [];
+    for (const e of Object.values(db?.equips_mil || {})) {
+      if (!e || !e.model) continue;
+      if (isSuperTechEquip(e)) superTech.push({ item: e, isMil: true });
+      else regularMil.push(e);
+    }
+    for (const e of Object.values(db?.equips_civ || {})) {
+      if (!e || !e.model) continue;
+      if (isSuperTechEquip(e)) superTech.push({ item: e, isMil: false });
+      else regularCiv.push(e);
+    }
+    const idNum = (x) => Number(String(x?.id || '').replace(/^\D+/, '')) || 9999;
+    superTech.sort((a, b) =>
+      (Number(b.isMil) - Number(a.isMil)) ||
+      (scoreEquipImportance(b.item, b.isMil) - scoreEquipImportance(a.item, a.isMil)) ||
+      (idNum(a.item) - idNum(b.item))
+    );
+    regularMil.sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true) || (idNum(a) - idNum(b)));
+    regularCiv.sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || (idNum(a) - idNum(b)));
+    return { superTech, regularMil, regularCiv };
+  }
+
   function scoreEquipImportance(e, isMil = false) {
     const model = String(e?.model || '');
     const cnt = String(e?.count || '');
@@ -1422,7 +1583,8 @@
 
     if (!isAuxOrMeter) {
       if (
-        /(?:冷核聚变|核聚变|反应堆|方舟[一二三四1-9]号|超算集群|液冷.*(?:AI|超算|算力集群)|空间胶囊|动力战甲|飞行战甲|振金.*战甲|机动战士|无畏机甲|能量.*护盾|反重力|冰级.*(?:艇|船|渡轮)|探险(?:游艇|旗舰)|远洋.*(?:游艇|巨轮|油轮|旗舰)|成品油轮|滚装.*(?:渡轮|驳船|船)|多用途.*杂货船|破冰.*船|护卫舰|驱逐舰|巡逻舰|防卫舰|登陆舰|登陆艇|万吨.*轮|干线.*(?:柴油|内燃)?机车|重载.*内燃机车|货运机车|装甲列车|直升机|水上飞机|公务机|客机|战机|运输机|超级大力神|涡桨.*通用机|反潜侦察机|战略储油|战略油料|三坐标.*雷达|警戒雷达|远程.*雷达|装甲车|装甲突击车|防弹.*指挥车|装甲.*皮卡|步战车|近防炮|轨道.*炮|拦截炮|重型.*迫击炮|激光防空|防空导弹)/i.test(coreBlob) ||
+        isSuperTechEquip(e) ||
+        /(?:冷核聚变|冷聚变|核聚变|反应堆|方舟[一二三四1-9]号|超算集群|液冷.*(?:AI|超算|算力集群)|空间胶囊|动力战甲|飞行战甲|振金.*战甲|机动战士|无畏机甲|能量.*护盾|反重力|冰级.*(?:艇|船|渡轮)|探险(?:游艇|旗舰)|远洋.*(?:游艇|巨轮|油轮|旗舰)|成品油轮|滚装.*(?:渡轮|驳船|船)|多用途.*杂货船|破冰.*船|护卫舰|驱逐舰|巡逻舰|防卫舰|登陆舰|登陆艇|万吨.*轮|干线.*(?:柴油|内燃)?机车|重载.*内燃机车|货运机车|装甲列车|直升机|水上飞机|公务机|客机|战机|运输机|超级大力神|涡桨.*通用机|反潜侦察机|战略储油|战略油料|三坐标.*雷达|警戒雷达|远程.*雷达|装甲车|装甲突击车|防弹.*指挥车|装甲.*皮卡|步战车|近防炮|轨道.*炮|拦截炮|重型.*迫击炮|激光防空|防空导弹)/i.test(coreBlob) ||
         /\d{1,3},\d{3}\s*公?吨.*(?:储油|柴油|航油|航空煤油|油料)/i.test(fullBlob)
       ) {
         sc += 65;
@@ -1529,6 +1691,12 @@
     stripCompulsivePropTicsForL2,
     stripEphemeralLookPropsForL2,
     escHtml,
+    isSyntheticId,
+    EXPLICIT_SUPER_TECH_CAT_RE,
+    SUPER_TECH_EQUIP_RE,
+    isSuperTechEquip,
+    extractSuperTechTraits,
+    partitionEquipTables,
     AUX_SPAREPART_OR_METER_EQUIP_RE,
     scoreEquipImportance
   };

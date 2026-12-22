@@ -119,6 +119,9 @@
       sliceAtBoundary,
       stripApocCotBlocks,
       stripNegatedAbilityClauses,
+      isSyntheticId,
+      EXPLICIT_SUPER_TECH_CAT_RE,
+      isSuperTechEquip,
       isMinorNpc,
       isEntityIdNameCompatible,
       isValidPowerTierToken,
@@ -174,6 +177,8 @@
       upsertSiteRecord,
       sanitizeAiCoreRecord,
       extractCustomAiFromBuiltHardware,
+      mergeEquipSpecPreservingTraits,
+      findExistingTaskKey,
       PURE_CIV_IND_RE,
       classifyMilEquipCategory,
       normalizeCivEquipCategory,
@@ -528,10 +533,17 @@
             keep.count = newerRec.count || keep.count;
             keep.updatedFloor = Math.max(keep.updatedFloor || 0, drop.updatedFloor || 0);
             if (newerRec.updatedDate) keep.updatedDate = newerRec.updatedDate;
+            keep.superTech = Boolean(keep.superTech || drop.superTech) || undefined;
             if (isMil) {
-              if (newerRec.loadout) keep.loadout = newerRec.loadout;
+              if (newerRec.loadout) {
+                keep.loadout = typeof mergeEquipSpecPreservingTraits === 'function'
+                  ? mergeEquipSpecPreservingTraits(keep.loadout, newerRec.loadout, keep)
+                  : newerRec.loadout;
+              }
             } else if (newerRec.spec) {
-              keep.spec = newerRec.spec;
+              keep.spec = typeof mergeEquipSpecPreservingTraits === 'function'
+                ? mergeEquipSpecPreservingTraits(keep.spec, newerRec.spec, keep)
+                : newerRec.spec;
             }
             refreshDynMeta(keepMeta, keep);
             delete mapObj[dropK];
@@ -577,10 +589,17 @@
               keep.updatedFloor = drop.updatedFloor;
               if (drop.updatedDate) keep.updatedDate = drop.updatedDate;
             }
+            keep.superTech = Boolean(keep.superTech || drop.superTech) || undefined;
             if (isMil) {
-              if (drop.loadout && !keep.loadout) keep.loadout = drop.loadout;
-            } else if (drop.spec && !keep.spec) {
-              keep.spec = drop.spec;
+              if (drop.loadout) {
+                keep.loadout = keep.loadout
+                  ? (typeof mergeEquipSpecPreservingTraits === 'function' ? mergeEquipSpecPreservingTraits(keep.loadout, drop.loadout, keep) : keep.loadout)
+                  : drop.loadout;
+              }
+            } else if (drop.spec) {
+              keep.spec = keep.spec
+                ? (typeof mergeEquipSpecPreservingTraits === 'function' ? mergeEquipSpecPreservingTraits(keep.spec, drop.spec, keep) : keep.spec)
+                : drop.spec;
             }
             refreshDynMeta(keepMeta, keep);
             delete mapObj[dropK];
@@ -608,8 +627,16 @@
             keep.updatedFloor = drop.updatedFloor;
             if (drop.location && !/战略储备/.test(drop.location)) keep.location = drop.location;
           }
-          if (isMil) keep.loadout = keep.loadout || drop.loadout;
-          else keep.spec = keep.spec || drop.spec;
+          keep.superTech = Boolean(keep.superTech || drop.superTech) || undefined;
+          if (isMil) {
+            keep.loadout = (keep.loadout && drop.loadout && typeof mergeEquipSpecPreservingTraits === 'function')
+              ? mergeEquipSpecPreservingTraits(drop.loadout, keep.loadout, keep)
+              : (keep.loadout || drop.loadout);
+          } else {
+            keep.spec = (keep.spec && drop.spec && typeof mergeEquipSpecPreservingTraits === 'function')
+              ? mergeEquipSpecPreservingTraits(drop.spec, keep.spec, keep)
+              : (keep.spec || drop.spec);
+          }
           refreshDynMeta(keepMeta, keep);
           delete mapObj[dropK];
           removed.add(dropK);
@@ -761,12 +788,27 @@
           if ('count' in keepRec) keepRec.count = String(rawOp.new_count).trim();
           else if ('strength' in keepRec) keepRec.strength = String(rawOp.new_count).trim();
         }
+        if (tbl === 'equips_mil' || tbl === 'equips_civ') {
+          keepRec.superTech = Boolean(keepRec.superTech || dropRec.superTech) || undefined;
+          const sf = tbl === 'equips_mil' ? 'loadout' : 'spec';
+          if (dropRec[sf] && typeof mergeEquipSpecPreservingTraits === 'function') {
+            keepRec[sf] = keepRec[sf]
+              ? mergeEquipSpecPreservingTraits(dropRec[sf], keepRec[sf], keepRec)
+              : dropRec[sf];
+          }
+        }
         if (rawOp.new_detail) {
           const ndStr = String(rawOp.new_detail).trim();
           if (tbl === 'nodes' || 'status' in keepRec) keepRec.status = ndStr;
-          else if ('loadout' in keepRec) keepRec.loadout = ndStr;
-          else if ('spec' in keepRec) keepRec.spec = ndStr;
-          else if ('detail' in keepRec) {
+          else if ('loadout' in keepRec) {
+            keepRec.loadout = typeof mergeEquipSpecPreservingTraits === 'function'
+              ? mergeEquipSpecPreservingTraits(keepRec.loadout, ndStr, keepRec)
+              : ndStr;
+          } else if ('spec' in keepRec) {
+            keepRec.spec = typeof mergeEquipSpecPreservingTraits === 'function'
+              ? mergeEquipSpecPreservingTraits(keepRec.spec, ndStr, keepRec)
+              : ndStr;
+          } else if ('detail' in keepRec) {
             keepRec.detail = ndStr;
             if (keepRec.stage === 'built') {
               keepRec.baseSpec = ndStr;
@@ -883,16 +925,22 @@
           const unit = extractLeadUnit(prevM.count) || extractLeadUnit(qty);
           nextCount = `${+(parseCountNum(prevM.count) + parseCountNum(qty)).toFixed(2)}${unit}`;
         }
-        const nextLoadout = String(rawOp.loadout || civRec.spec || '[民改军] 战术改装列装').trim();
+        const inheritedStR = Boolean(prevM?.superTech || civRec.superTech || (EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(rawOp.category || '').trim())));
+        const rawReclassLoadout = String(rawOp.loadout || civRec.spec || '[民改军] 战术改装列装').trim();
+        const nextLoadout = typeof mergeEquipSpecPreservingTraits === 'function'
+          ? mergeEquipSpecPreservingTraits(prevM?.loadout || civRec.spec || '', rawReclassLoadout, { model: mKey, superTech: inheritedStR })
+          : rawReclassLoadout;
         const nextLoc = String(rawOp.location || civRec.location || prevM?.location || '').trim();
+        const safeReclassCat = (EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(rawOp.category || '').trim())) ? '' : String(rawOp.category || '').trim();
         db.equips_mil[mKey] = {
           id: prevM?.id,
           model: mKey,
-          category: normalizeMilEquipCategory(String(rawOp.category || '').trim(), mKey, nextLoadout),
+          category: normalizeMilEquipCategory(safeReclassCat, mKey, nextLoadout),
           count: nextCount,
           loadout: nextLoadout,
           location: nextLoc,
           originCiv: civRec.model || prevM?.originCiv || '',
+          superTech: inheritedStR || undefined,
           updatedFloor: Math.max(civRec.updatedFloor || 0, prevM?.updatedFloor || 0, floor),
           updatedDate: stampDate() || civRec.updatedDate || prevM?.updatedDate || ''
         };
@@ -961,6 +1009,18 @@
             if (fk === 'stage' && !/^(?:built|wip)$/.test(val)) continue;
             if (fk === 'era' && !/^(?:pre|post)$/.test(val)) continue;
             if (hit.table === 'tasks' && fk === 'status' && !/^(?:进行中|待决请示|返航推进|已完成)$/.test(val)) continue;
+            if ((hit.table === 'equips_civ' || hit.table === 'equips_mil') && fk === 'category' && EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(val)) {
+              rec.superTech = true;
+              touched = true;
+              continue;
+            }
+            if ((hit.table === 'equips_civ' && fk === 'spec') || (hit.table === 'equips_mil' && fk === 'loadout')) {
+              rec[fk] = typeof mergeEquipSpecPreservingTraits === 'function'
+                ? mergeEquipSpecPreservingTraits(rec[fk], val, rec)
+                : val;
+              touched = true;
+              continue;
+            }
             rec[fk] = val;
             touched = true;
           }
@@ -1488,22 +1548,31 @@
     // 100% Un-truncated equips_mil and equips_civ so item #56~#120 never escape audit!
     const eMil = Object.values(db.equips_mil);
     if (eMil.length) {
-      lines.push(`[六、equips_mil 军用设备全表 (共${eMil.length}项·零截断)]`);
-      eMil.forEach(e => lines.push(`  [${e.id}] ${e.model} × ${e.count || '1'} | 类别:${e.category || '-'} | 挂载:${(e.loadout || '-').slice(0, 140)} | 归属:${e.location || '-'}`));
+      lines.push(`[六、equips_mil 军用设备全表 (共${eMil.length}项·零截断·标[✦超时代]项须保真四维规格勿与常规型号误并)]`);
+      eMil.forEach(e => {
+        const isSt = typeof isSuperTechEquip === 'function' && isSuperTechEquip(e);
+        const idBit = (typeof isSyntheticId === 'function' && isSyntheticId(e)) ? '' : `[${e.id}] `;
+        lines.push(`  ${idBit}${isSt ? '[✦超时代]' : ''}${e.model} × ${e.count || '1'} | 类别:${e.category || '-'} | 挂载:${(e.loadout || '-').slice(0, isSt ? 260 : 140)} | 归属:${e.location || '-'}`);
+      });
     }
     const eCiv = Object.values(db.equips_civ);
     if (eCiv.length) {
-      lines.push(`[七、equips_civ 民用设备全表 (共${eCiv.length}项·零截断)]`);
+      lines.push(`[七、equips_civ 民用设备全表 (共${eCiv.length}项·零截断·标[✦超时代]项须保真四维规格勿与常规型号误并)]`);
       eCiv.forEach(e => {
-        const specCap = /^随身空间·|^无限储物空间·/.test(e.model || '') ? 300 : 140;
-        lines.push(`  [${e.id}] ${e.model} × ${e.count || '1'} | 类别:${e.category || '-'} | 规格:${(e.spec || '-').slice(0, specCap)} | 位置:${e.location || '-'}`);
+        const isSt = typeof isSuperTechEquip === 'function' && isSuperTechEquip(e);
+        const idBit = (typeof isSyntheticId === 'function' && isSyntheticId(e)) ? '' : `[${e.id}] `;
+        const specCap = /^随身空间·|^无限储物空间·/.test(e.model || '') ? 300 : (isSt ? 260 : 140);
+        lines.push(`  ${idBit}${isSt ? '[✦超时代]' : ''}${e.model} × ${e.count || '1'} | 类别:${e.category || '-'} | 规格:${(e.spec || '-').slice(0, specCap)} | 位置:${e.location || '-'}`);
       });
     }
 
     const wipSites = Object.values(db.sites).filter(s => s.stage === 'wip');
     if (wipSites.length) {
       lines.push(`[八A、sites 进行中工程WIP (共${wipSites.length}项)]`);
-      wipSites.forEach(s => lines.push(`  [${s.id}] ${s.siteName}::${s.zoneName} | 进度:${s.pct ?? '?'}%${s.targetWindow ? ' | 节点:' + s.targetWindow : ''} | 详情:${(s.detail || '').slice(0, 140)}`));
+      wipSites.forEach(s => {
+        const idBit = (typeof isSyntheticId === 'function' && isSyntheticId(s)) ? '' : `[${s.id}] `;
+        lines.push(`  ${idBit}${s.siteName}::${s.zoneName} | 进度:${s.pct ?? '?'}%${s.targetWindow ? ' | 节点:' + s.targetWindow : ''} | 详情:${(s.detail || '').slice(0, 140)}`);
+      });
     }
     const builtSites = Object.values(db.sites).filter(s => s.stage === 'built');
     if (builtSites.length) {
@@ -1998,7 +2067,8 @@
       const loc = String(eq.location || '');
       const cnt = String(eq.count || '');
       if (!/(?:无限储物空间|随身空间|未部署)/.test(loc)) continue;
-      if (/(?:冷核聚变|方舟|超算|工作站|五轴|重力|反应堆|战甲|飞机|直升机|游艇|船|路虎|卡车|机车|无人机)/.test(ek)) continue;
+      if (typeof isSuperTechEquip === 'function' && isSuperTechEquip(eq)) continue;
+      if (/(?:冷核聚变|冷聚变|方舟|超算|工作站|五轴|重力|反应堆|战甲|飞机|直升机|游艇|船|路虎|卡车|机车|无人机)/.test(ek)) continue;
       const isDateCheckInBatch = /(?:例行打卡|打卡累计|日打卡).*(?:批|套组)/.test(`${ek} ${cnt} ${eq.spec || ''}`);
       const isUnitBatch = /^(?:1|\d+)\s*批/.test(cnt.split(/[（(]/)[0].trim());
       if (!isDateCheckInBatch && !isUnitBatch) continue;
@@ -2451,6 +2521,14 @@
       const { floor: pFl, sameFloorWipBlob: pBlob, items: pItems } = db._latestSitePanelWips;
       for (const it of (pItems || [])) {
         if (findMatchingWipKeyForPanelItem(db, it.title)) continue;
+        // Skip panel WIP echoes already tracked in explicit db.tasks (active OR completed — prevents S9001 resurrection of finished expeditions!)
+        if (typeof findExistingTaskKey === 'function') {
+          const cleanPanelTitle = String(it.title || '').replace(/^\[?[A-Z]{1,2}\d+\]?\s*/, '').trim();
+          const tailPanelTitle = cleanPanelTitle.includes('::') ? cleanPanelTitle.split('::').pop().trim() : cleanPanelTitle;
+          if (findExistingTaskKey(db, cleanPanelTitle) || (tailPanelTitle !== cleanPanelTitle && findExistingTaskKey(db, tailPanelTitle))) {
+            continue;
+          }
+        }
         if (Array.isArray(db._removedWipTopics) && db._removedWipTopics.some(r => (pFl - (r.floor || 0)) <= 12 && isMatchingRemovedWipTopic(r, it.title))) {
           continue;
         }

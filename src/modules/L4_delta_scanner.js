@@ -113,6 +113,9 @@
     joinTailParts,
     sliceAtBoundary,
     stripNegatedAbilityClauses,
+    isSyntheticId,
+    EXPLICIT_SUPER_TECH_CAT_RE,
+    isSuperTechEquip,
     isMinorNpc,
     isEntityIdNameCompatible,
     isValidPowerTierToken,
@@ -142,6 +145,7 @@
     areWipSitesCompatible,
     upsertSiteRecord,
     sanitizeAiCoreRecord,
+    mergeEquipSpecPreservingTraits,
     findExistingTaskKey,
     upsertTaskRecord,
     completeTaskRecord
@@ -246,15 +250,22 @@
             const unit = extractLeadUnit(prevM.count) || extractLeadUnit(effectiveQty);
             nextCount = `${+(parseCountNum(prevM.count) + parseCountNum(effectiveQty)).toFixed(2)}${unit}`;
           }
-          const finalLoadout = loadout.includes('民改军') ? loadout : `[民改军] ${loadout}`;
+          const finalLoadoutRaw = loadout.includes('民改军') ? loadout : `[民改军] ${loadout}`;
+          const explicitStReclass = Boolean(EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(milCatRaw || '').trim()));
+          const safeMilCatRaw = explicitStReclass ? '' : milCatRaw;
+          const inheritedSt = Boolean(prevM?.superTech || civRec?.superTech || explicitStReclass);
+          const mergedReclassLoadout = typeof mergeEquipSpecPreservingTraits === 'function'
+            ? mergeEquipSpecPreservingTraits(prevM?.loadout || civRec?.spec || '', finalLoadoutRaw, { model: milKey, superTech: inheritedSt })
+            : finalLoadoutRaw;
           db.equips_mil[milKey] = {
             id: prevM?.id,
             model: milKey,
-            category: normalizeMilEquipCategory(mergeField(prevM?.category, milCatRaw), milKey, finalLoadout),
+            category: normalizeMilEquipCategory(mergeField(prevM?.category, safeMilCatRaw), milKey, mergedReclassLoadout),
             count: nextCount,
-            loadout: finalLoadout,
+            loadout: mergedReclassLoadout,
             location: mergeField(prevM?.location, loc || civRec?.location || ''),
             originCiv: civRaw || prevM?.originCiv || '',
+            superTech: inheritedSt || undefined,
             updatedFloor: floor,
             updatedDate: db._lastFloorDate || prevM?.updatedDate || ''
           };
@@ -323,7 +334,8 @@
           /NODE|PERIMETER|AREA|周边节点|外部节点|周边环境/.test(tblRaw) ? 'nodes' :
           /SITE|据点|空间/.test(tblRaw) ? 'sites' : null;
         if (mapName) {
-          const idHitK = idTok2.id ? findKeyByEntityId(db[mapName], idTok2.id) : '';
+          const validLookupId = (idTok2.id && !(typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id))) ? idTok2.id : '';
+          const idHitK = validLookupId ? findKeyByEntityId(db[mapName], validLookupId) : '';
           let nameHitK = '';
           if (rawK) {
             if (db[mapName][rawK]) {
@@ -624,13 +636,17 @@
             updatedDate: db._lastFloorDate
           }, true, db);
         } else if (tblRaw === 'EQUIP_CIV' || tblRaw === '民用设备') {
-          const idKey = idTok2.id ? findKeyByEntityId(db.equips_civ, idTok2.id) : '';
+          const isSynEqId = Boolean(idTok2.id && typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id));
+          const safeEqId = isSynEqId ? '' : idTok2.id;
+          const idKey = safeEqId ? findKeyByEntityId(db.equips_civ, safeEqId) : '';
           const model = cleanKey(idTok2.cleanText || idKey || parts[2]);
           if (!model) continue;
+          if (isSynEqId && /^随身空间·|^无限储物空间·/.test(model)) continue;
           const cleanEqCount = (raw, prevCnt) => {
             const s = String(raw || '').replace(/\[(?:民改军|NEW|↑|↓)\]/gi, '').replace(/［(?:民改军|NEW|↑|↓)］/gi, '').trim();
             return s || (prevCnt ? '不变' : '1');
           };
+          const explicitStCol3 = Boolean(EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(parts[3] || '').trim()));
           if (!PURE_CIV_IND_RE.test(model) && UNAMBIGUOUS_MIL_TACTICAL_RE.test(`${model} ${parts[5] || ''}`)) {
             const mKey = findExactEquipKey(db.equips_mil, model) || model;
             const prevM = db.equips_mil[mKey] || {};
@@ -640,15 +656,20 @@
             const baseCount = prevM.count || oldCiv?.count || '';
             const baseLoadout = prevM.loadout || oldCiv?.spec || '';
             const baseLoc = prevM.location || oldCiv?.location || '';
+            const stFlag = Boolean(prevM.superTech || oldCiv?.superTech || explicitStCol3);
+            const nextPromLoadout = typeof mergeEquipSpecPreservingTraits === 'function'
+              ? mergeEquipSpecPreservingTraits(baseLoadout, parts[5], { model: mKey, superTech: stFlag })
+              : mergeField(baseLoadout, parts[5]);
             if (oldCivKey) delete db.equips_civ[oldCivKey];
             db.equips_mil[mKey] = {
               id: prevM.id,
               model: mKey,
               category: classifyMilEquipCategory(mKey),
               count: mergeField(baseCount, cleanEqCount(parts[4], baseCount)),
-              loadout: mergeField(baseLoadout, parts[5]),
+              loadout: nextPromLoadout,
               location: mergeField(baseLoc, joinTailParts(parts, 6)),
               originCiv: prevM.originCiv || oldCivKey || '',
+              superTech: stFlag || undefined,
               updatedFloor: floor,
               updatedDate: db._lastFloorDate || prevM.updatedDate || oldCiv?.updatedDate || ''
             };
@@ -660,20 +681,24 @@
             const key = (useIdKey && !idTok2.cleanText) ? useIdKey : (exactMatchOther || model);
             const prev = (useIdKey && db.equips_civ[useIdKey]) ? db.equips_civ[useIdKey] : (db.equips_civ[key] || {});
             if (useIdKey && useIdKey !== key) delete db.equips_civ[useIdKey];
-            const nextCivSpec = mergeField(prev.spec, parts[5]);
-            const rawCivCat = mergeField(prev.category, parts[3] || '');
+            const stFlag = Boolean(prev.superTech || explicitStCol3);
+            const nextCivSpec = typeof mergeEquipSpecPreservingTraits === 'function'
+              ? mergeEquipSpecPreservingTraits(prev.spec, parts[5], { model: key, category: prev.category, superTech: stFlag })
+              : mergeField(prev.spec, parts[5]);
+            const rawCivCat = mergeField(prev.category, explicitStCol3 ? '' : (parts[3] || ''));
             const nextCivLoc = mergeField(prev.location, joinTailParts(parts, 6));
             const bornInStorage = Boolean(
               prev._bornInStorage ||
               (!prev.model && /(?:无限储物空间|随身.*空间|时间静止|未部署|待配发)/.test(nextCivLoc || ''))
             );
             db.equips_civ[key] = {
-              id: prev.id || (!idKey ? (idTok2.id || undefined) : undefined),
+              id: prev.id || (!idKey ? (safeEqId || undefined) : undefined),
               model: key,
               category: normalizeCivEquipCategory(rawCivCat, `${key} ${nextCivSpec}`),
               count: mergeField(prev.count, cleanEqCount(parts[4], prev.count)),
               spec: nextCivSpec,
               location: nextCivLoc,
+              superTech: stFlag || undefined,
               updatedFloor: floor,
               updatedDate: db._lastFloorDate || prev.updatedDate || ''
             };
@@ -686,35 +711,48 @@
             assignEntityId(db, 'equips_civ', db.equips_civ[key]);
           }
         } else if (tblRaw === 'EQUIP_MIL' || tblRaw === '军用设备') {
-          const idKey = idTok2.id ? findKeyByEntityId(db.equips_mil, idTok2.id) : '';
+          const isSynMilId = Boolean(idTok2.id && typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id));
+          const safeMilId = isSynMilId ? '' : idTok2.id;
+          const idKey = safeMilId ? findKeyByEntityId(db.equips_mil, safeMilId) : '';
           const model = cleanKey(idTok2.cleanText || idKey || parts[2]);
           if (!model) continue;
           const cleanEqCount = (raw, prevCnt) => {
             const s = String(raw || '').replace(/\[(?:民改军|NEW|↑|↓)\]/gi, '').replace(/［(?:民改军|NEW|↑|↓)］/gi, '').trim();
             return s || (prevCnt ? '不变' : '1');
           };
+          const explicitStCol3 = Boolean(EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(parts[3] || '').trim()));
           const exactMatchOther = findExactEquipKey(db.equips_mil, model);
           const idCompat = Boolean(idKey && (!idTok2.cleanText || isEntityIdNameCompatible(idKey, model, 'equips_mil')));
           const useIdKey = (idCompat && (!exactMatchOther || exactMatchOther === idKey)) ? idKey : '';
           const key = (useIdKey && !idTok2.cleanText) ? useIdKey : (exactMatchOther || model);
           const prev = (useIdKey && db.equips_mil[useIdKey]) ? db.equips_mil[useIdKey] : (db.equips_mil[key] || {});
           if (useIdKey && useIdKey !== key) delete db.equips_mil[useIdKey];
-          const nextMilLoadout = mergeField(prev.loadout, parts[5]);
-          const rawMilCat = mergeField(prev.category, parts[3] || '');
+          const stFlag = Boolean(prev.superTech || explicitStCol3);
+          const nextMilLoadout = typeof mergeEquipSpecPreservingTraits === 'function'
+            ? mergeEquipSpecPreservingTraits(prev.loadout, parts[5], { model: key, category: prev.category, superTech: stFlag })
+            : mergeField(prev.loadout, parts[5]);
+          const rawMilCat = mergeField(prev.category, explicitStCol3 ? '' : (parts[3] || ''));
           db.equips_mil[key] = {
-            id: prev.id || (!idKey ? (idTok2.id || undefined) : undefined),
+            id: prev.id || (!idKey ? (safeMilId || undefined) : undefined),
             model: key,
             category: normalizeMilEquipCategory(rawMilCat, key, nextMilLoadout),
             count: mergeField(prev.count, cleanEqCount(parts[4], prev.count)),
             loadout: nextMilLoadout,
             location: mergeField(prev.location, joinTailParts(parts, 6)),
             originCiv: prev.originCiv || '',
+            superTech: stFlag || undefined,
             updatedFloor: floor,
             updatedDate: db._lastFloorDate || prev.updatedDate || ''
           };
           assignEntityId(db, 'equips_mil', db.equips_mil[key]);
         } else if (tblRaw === 'SITE' || tblRaw === '据点' || tblRaw === '空间') {
-          const idSiteKey = idTok2.id ? findKeyByEntityId(db.sites, idTok2.id) : '';
+          const isSynSiteId = Boolean(idTok2.id && typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id));
+          const stRawPre = String(parts[3] || '').trim();
+          const isWipPre = /在建|待建|在途|施工|规划|待并编|起草|wip/i.test(stRawPre);
+          // Drop synthetic WIP echo lines (e.g. [S9002]/[S9003] echoed from panel) so they never mint duplicate WIP sites; built promotions strip synthetic ID and resolve by name
+          if (isSynSiteId && isWipPre) continue;
+          const safeSiteId = isSynSiteId ? '' : idTok2.id;
+          const idSiteKey = safeSiteId ? findKeyByEntityId(db.sites, safeSiteId) : '';
           const prevSiteById = idSiteKey ? db.sites[idSiteKey] : null;
           const cleanIncoming = cleanKey(idTok2.cleanText);
           // Check if cleanIncoming already matches an existing site/WIP by name (prevents stale pre-V2.3 shifted [#ID] from colliding)
@@ -928,7 +966,7 @@
   function normalizeCivEquipCategory(rawCat, modelAndSpec) {
     const c = String(rawCat || '').trim();
     const mSpec = String(modelAndSpec || '');
-    if (!c || isUnchangedToken(c) || c === '民用设施设备') return classifyCivEquipCategory(mSpec);
+    if (!c || isUnchangedToken(c) || c === '民用设施设备' || (EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(c))) return classifyCivEquipCategory(mSpec);
     if (/(?:生物安全柜|PCR|核酸|离心机|呼吸机|监护仪|彩超|除颤|血析|灭菌柜|高压灭菌|培养箱|测序仪|血细胞|生化分析|牙科|手术台|手术灯|无影灯|麻醉机|DR机|CT机|核磁|MRI|超声诊断|流式细胞)/.test(mSpec) && !/母机|机床|铣床|车床|反应堆|载具|卡车|飞机|舰|船/.test(mSpec)) {
       return '科研医疗与民生设施';
     }
@@ -1004,7 +1042,9 @@
         model: key,
         category: classifyMilEquipCategory(key),
         count: cleanCnt || prev.count || '1',
-        loadout: mergeField(prev.loadout, originCiv ? `[民改军] ${specStr || '战术改装列装'}` : specStr),
+        loadout: typeof mergeEquipSpecPreservingTraits === 'function'
+          ? mergeEquipSpecPreservingTraits(prev.loadout, originCiv ? `[民改军] ${specStr || '战术改装列装'}` : specStr, { model: key, superTech: prev.superTech })
+          : mergeField(prev.loadout, originCiv ? `[民改军] ${specStr || '战术改装列装'}` : specStr),
         location: mergeField(prev.location, locStr),
         originCiv: originCiv || prev.originCiv || '',
         updatedFloor: floor,
@@ -1023,7 +1063,9 @@
         model: key,
         category: classifyCivEquipCategory(key),
         count: cleanCnt || prev.count || '1',
-        spec: mergeField(prev.spec, specStr),
+        spec: typeof mergeEquipSpecPreservingTraits === 'function'
+          ? mergeEquipSpecPreservingTraits(prev.spec, specStr, { model: key, superTech: prev.superTech })
+          : mergeField(prev.spec, specStr),
         location: mergeField(prev.location, locStr),
         updatedFloor: floor,
         updatedDate: db._lastFloorDate || prev.updatedDate || ''

@@ -119,6 +119,10 @@
       isDbEmpty,
       stripCompulsivePropTicsForL2,
       stripEphemeralLookPropsForL2,
+      isSyntheticId,
+      isSuperTechEquip,
+      extractSuperTechTraits,
+      partitionEquipTables,
       scoreEquipImportance,
       extractSettlementPlaceCore,
       detectStrategicAnchorSettlements,
@@ -409,12 +413,21 @@
   function buildFrozenL1Baseline(baselineDb, opts = {}) {
     if (!baselineDb || isDbEmpty(baselineDb)) return '';
     ensureAllEntityIds(baselineDb);
-    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
+    const isSynRec = (r) => typeof isSyntheticId === 'function'
+      ? isSyntheticId(r)
+      : (Boolean(r && r._synthetic) || /^[A-Z]{1,2}9\d{3,}$/.test(String(r?.id || r || '')));
+    const idTag = r => (r && r.id && !isSynRec(r)) ? `[${r.id}]` : '';
     const parseIdOrd = r => {
       const m = String(r?.id || '').match(/\d+/);
       return m ? parseInt(m[0], 10) : 999999;
     };
     const byIdAsc = (a, b) => (parseIdOrd(a) - parseIdOrd(b)) || String(a.name || a.model || a.zoneName || '').localeCompare(String(b.name || b.model || b.zoneName || ''));
+    const fmtStL1 = (e) => {
+      const cnt = String(e.count || '1').split(/[（(]/)[0].trim();
+      const tr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits(e) : null;
+      const tag = tr && tr.compactTag ? `[${tr.compactTag}]` : '';
+      return `${idTag(e)}${e.model}×${cnt}${tag}`;
+    };
     const cutFloor = typeof opts.cutFloor === 'number' ? opts.cutFloor : (baselineDb.lastFloor || 0);
     const baseDate = baselineDb.currentDate ? `·${baselineDb.currentDate}` : '';
     const out = [`【阶梯冻结档案基线 · Frozen L1 Baseline（截至第 ${cutFloor} 楼${baseDate} · 缓存前缀常驻，此后新增/变动与当日历法见文末 @D1 增量）】`];
@@ -459,19 +472,28 @@
       out.push(`• 基线武装团队(${tMil.length}支)：` + tMil.map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
     }
 
-    const eCiv = Object.values(baselineDb.equips_civ || {}).sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || byIdAsc(a, b));
+    const partedBase = typeof partitionEquipTables === 'function'
+      ? partitionEquipTables(baselineDb)
+      : { superTech: [], regularMil: Object.values(baselineDb.equips_mil || {}), regularCiv: Object.values(baselineDb.equips_civ || {}) };
+    const hasBaseSt = partedBase.superTech.length > 0;
+    if (hasBaseSt) {
+      // Deterministic sort (isMil desc, then ID asc — zero updatedFloor drift for 12-round cache lock!)
+      const baseStSorted = [...partedBase.superTech].sort((a, b) => (Number(b.isMil) - Number(a.isMil)) || byIdAsc(a.item, b.item));
+      out.push(`• 基线✦超时代科技专栏(${baseStSorted.length}项·全量常驻·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减；对外脱敏仍守03)：${baseStSorted.map(({ item }) => fmtStL1(item)).join('；')}`);
+    }
+    const eCiv = [...partedBase.regularCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || byIdAsc(a, b));
     if (eCiv.length) {
-      const cap = 36;
+      const cap = hasBaseSt ? 30 : 36;
       const shown = eCiv.slice(0, cap).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
       const tail = eCiv.length > cap ? `；［另有储备民用设备 ${eCiv.length - cap} 项由L2按需调出］` : '';
-      out.push(`• 基线民用设备(${eCiv.length}项)：${shown}${tail}`);
+      out.push(`• ${hasBaseSt ? '基线常规民用设备' : '基线民用设备'}(${eCiv.length}项)：${shown}${tail}`);
     }
-    const eMil = Object.values(baselineDb.equips_mil || {}).sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true) || byIdAsc(a, b));
+    const eMil = [...partedBase.regularMil].sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true) || byIdAsc(a, b));
     if (eMil.length) {
-      const cap = 36;
+      const cap = hasBaseSt ? 24 : 36;
       const shown = eMil.slice(0, cap).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；');
       const tail = eMil.length > cap ? `；［另有储备军械 ${eMil.length - cap} 项由L2按需调出］` : '';
-      out.push(`• 基线军用设备(${eMil.length}项)：${shown}${tail}`);
+      out.push(`• ${hasBaseSt ? '基线常规军用设备' : '基线军用设备'}(${eMil.length}项)：${shown}${tail}`);
     }
 
     const builtSites = Object.values(baselineDb.sites || {}).filter(s => s && s.stage === 'built').sort(byIdAsc);
@@ -571,7 +593,16 @@
       out.push(`• 主角核心台账锁(严禁姓名年龄漂移、算术漂移或漏扣已动用底牌)：${plParts.join(' ｜ ')}`);
     }
 
-    const idTag = r => (r && r.id) ? `[${r.id}]` : '';
+    const isSynRecL1 = (r) => typeof isSyntheticId === 'function'
+      ? isSyntheticId(r)
+      : (Boolean(r && r._synthetic) || /^[A-Z]{1,2}9\d{3,}$/.test(String(r?.id || r || '')));
+    const idTag = r => (r && r.id && !isSynRecL1(r)) ? `[${r.id}]` : '';
+    const fmtStTagL1 = (e) => {
+      const cnt = String(e.count || '1').split(/[（(]/)[0].trim();
+      const tr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits(e) : null;
+      const tag = tr && tr.compactTag ? `[${tr.compactTag}]` : '';
+      return `${idTag(e)}${e.model}×${cnt}${tag}`;
+    };
     ensureAllEntityIds(db);
 
     // Fast Delta Mode when Frozen L1 Baseline is already byte-locked inside the cached prefix!
@@ -603,10 +634,23 @@
       if (dTCiv.length) out.push(`• 近期变动民事团队(${dTCiv.length}支)：` + dTCiv.slice(0, 12).map(t => `${idTag(t)}${t.name}[${t.leader || '-'}·${String(t.count || '-').split(/[（(]/)[0].trim()}·${String(t.state || '在岗').split(/[（(]/)[0].trim()}]`).join('；'));
       if (dTMil.length) out.push(`• 近期变动武装团队(${dTMil.length}支)：` + dTMil.slice(0, 12).map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
 
-      const dECiv = diffMap(db.equips_civ, frozenBase.equips_civ, r => `${r.count}|${r.location}`);
-      const dEMil = diffMap(db.equips_mil, frozenBase.equips_mil, r => `${r.count}|${r.location}`);
-      if (dECiv.length) out.push(`• 近期新增/变动民用设备(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
-      if (dEMil.length) out.push(`• 近期新增/变动军用设备(${dEMil.length}项)：` + dEMil.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+      const dECivAll = diffMap(db.equips_civ, frozenBase.equips_civ, r => `${r.count}|${r.location}|${r.category || ''}|${r.spec || ''}`);
+      const dEMilAll = diffMap(db.equips_mil, frozenBase.equips_mil, r => `${r.count}|${r.location}|${r.category || ''}|${r.loadout || ''}`);
+      const isStFn = typeof isSuperTechEquip === 'function' ? isSuperTechEquip : () => false;
+      const dSuperTech = [
+        ...dEMilAll.filter(e => isStFn(e)),
+        ...dECivAll.filter(e => isStFn(e))
+      ];
+      const dECiv = dECivAll.filter(e => !isStFn(e));
+      const dEMil = dEMilAll.filter(e => !isStFn(e));
+      const totalStCnt = typeof partitionEquipTables === 'function' ? partitionEquipTables(db).superTech.length : 0;
+      if (dSuperTech.length) {
+        out.push(`• ✦ 近期新增/变动超时代科技(${dSuperTech.length}/${totalStCnt}项·完整专栏见缓存基线·严守已录能源/材料/耐候禁降维)：` + dSuperTech.map(fmtStTagL1).join('；'));
+      } else if (totalStCnt > 0) {
+        out.push(`• ✦ 超时代科技专栏(${totalStCnt}项已冻结于缓存基线·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减)`);
+      }
+      if (dECiv.length) out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规民用设备' : '近期新增/变动民用设备'}(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+      if (dEMil.length) out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规军用设备' : '近期新增/变动军用设备'}(${dEMil.length}项)：` + dEMil.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
 
       const sitesAll = Object.values(db.sites || {});
       const dBuiltSites = diffMap(
@@ -642,7 +686,7 @@
         const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda' || t.status === '待决请示');
         if (coreTasks.length) {
           const fmtTaskList = coreTasks.slice(0, 14).map(t => {
-            const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+            const tid = (t.id && t.source !== 'team_exp' && !isSynRecL1(t)) ? `[${t.id}]` : '';
             const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
             const st = t.status === '待决请示'
               ? '⚡待决请示'
@@ -759,31 +803,41 @@
       out.push(`• 武装团队(${tMil.length}支·更新/改编请带[#ID])：` + tMil.map(t => `${idTag(t)}${t.name}[${t.commander || '-'}·${String(t.strength || '-').split(/[（(]/)[0].trim()}·${t.deployment || '待命'}]`).join('；'));
     }
 
-    const eCiv = Object.values(db.equips_civ);
+    const partedFull = typeof partitionEquipTables === 'function'
+      ? partitionEquipTables(db)
+      : { superTech: [], regularMil: Object.values(db.equips_mil || {}), regularCiv: Object.values(db.equips_civ || {}) };
+    const hasFullSt = partedFull.superTech.length > 0;
+    if (hasFullSt) {
+      out.push(`• ✦ 超时代科技专栏(${partedFull.superTech.length}项·全量常驻·变更请带[#ID]·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减；对外脱敏仍守03)：` + partedFull.superTech.map(({ item }) => fmtStTagL1(item)).join('；'));
+    }
+
+    const eCiv = partedFull.regularCiv;
     if (eCiv.length) {
       const rankedCiv = [...eCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false));
-      const L1_CIV_CAP = 26;
+      const L1_CIV_CAP = hasFullSt ? 22 : 26;
+      const civLbl = hasFullSt ? '常规民用设备' : '民用设备';
       if (rankedCiv.length <= L1_CIV_CAP) {
-        out.push(`• 民用设备(${eCiv.length}项·变更/民改军请带[#ID])：` + rankedCiv.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+        out.push(`• ${civLbl}(${eCiv.length}项·变更/民改军请带[#ID])：` + rankedCiv.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
       } else {
         const shownCiv = rankedCiv.slice(0, L1_CIV_CAP).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
         const foldedCiv = rankedCiv.slice(L1_CIV_CAP);
         const nVeh = foldedCiv.filter(e => /载具|交通/.test(e.category || '')).length;
         const nInd = foldedCiv.filter(e => /母机|产线|工业/.test(e.category || '')).length;
         const nMed = foldedCiv.length - nVeh - nInd;
-        out.push(`• 民用设备(共${eCiv.length}项·主力前${L1_CIV_CAP}项·变更请带[#ID])：${shownCiv}；［另有${db._hasStorageSpace ? '空间/库房储备设备' : '库房储备设备'}与专业工具 ${foldedCiv.length} 项（工业产线${nInd}/科研医疗民生${nMed}/载具${nVeh}），完整规格由L2按需自动调出］`);
+        out.push(`• ${civLbl}(共${eCiv.length}项·主力前${L1_CIV_CAP}项·变更请带[#ID])：${shownCiv}；［另有${db._hasStorageSpace ? '空间/库房储备设备' : '库房储备设备'}与专业工具 ${foldedCiv.length} 项（工业产线${nInd}/科研医疗民生${nMed}/载具${nVeh}），完整规格由L2按需自动调出］`);
       }
     }
 
-    const eMil = Object.values(db.equips_mil);
+    const eMil = partedFull.regularMil;
     if (eMil.length) {
       const rankedMil = [...eMil].sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true));
-      const L1_MIL_CAP = 28;
+      const L1_MIL_CAP = hasFullSt ? 20 : 28;
+      const milLbl = hasFullSt ? '常规军用设备' : '军用设备';
       if (rankedMil.length <= L1_MIL_CAP) {
-        out.push(`• 军用设备(${eMil.length}项·变更/增减请带[#ID])：` + rankedMil.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；'));
+        out.push(`• ${milLbl}(${eMil.length}项·变更/增减请带[#ID])：` + rankedMil.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；'));
       } else {
         const shownMil = rankedMil.slice(0, L1_MIL_CAP).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}${e.originCiv ? '[民改军]' : ''}`).join('；');
-        out.push(`• 军用设备(共${eMil.length}项·主力前${L1_MIL_CAP}项·变更请带[#ID])：${shownMil}；［另有库存单兵军械与战术配件储备 ${rankedMil.length - L1_MIL_CAP} 项，完整型号由L2按需自动调出］`);
+        out.push(`• ${milLbl}(共${eMil.length}项·主力前${L1_MIL_CAP}项·变更请带[#ID])：${shownMil}；［另有库存单兵军械与战术配件储备 ${rankedMil.length - L1_MIL_CAP} 项，完整型号由L2按需自动调出］`);
       }
     }
 
@@ -898,7 +952,7 @@
       const coreTasks = (unified.active || []).filter(t => t.source !== 'agenda' || t.status === '待决请示');
       if (coreTasks.length) {
         const fmtTaskList = coreTasks.slice(0, 14).map(t => {
-          const tid = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+          const tid = (t.id && t.source !== 'team_exp' && !isSynRecL1(t)) ? `[${t.id}]` : '';
           const teamRef = (t.id && t.source === 'team_exp') ? `[编队${t.id}]` : '';
           const st = t.status === '待决请示'
             ? '⚡待决请示'
@@ -1077,8 +1131,11 @@
     }
     if (!dueItems.length && !(plannedJumpDays >= 1 && pendingGateTasks.length)) return [];
 
+    const isSynClock = (r) => typeof isSyntheticId === 'function'
+      ? isSyntheticId(r)
+      : (Boolean(r && r._synthetic) || /^[A-Z]{1,2}9\d{3,}$/.test(String(r?.id || r || '')));
     const pendingClause = pendingGateTasks.length
-      ? `；④【待决冻结锁】：${pendingGateTasks.slice(0, 4).map(t => `${t.id && t.source !== 'team_exp' ? '[' + t.id + ']' : ''}${t.title}`).join('、')} 现处「待决请示」门禁态，本轮未获玩家明确拍板前严禁擅自代签协议、代拨底牌或自动结项`
+      ? `；④【待决冻结锁】：${pendingGateTasks.slice(0, 4).map(t => `${t.id && t.source !== 'team_exp' && !isSynClock(t) ? '[' + t.id + ']' : ''}${t.title}`).join('、')} 现处「待决请示」门禁态，本轮未获玩家明确拍板前严禁擅自代签协议、代拨底牌或自动结项`
       : '';
     if (!dueItems.length) {
       return [`【⏸️ 在途待决事项防越权冻结锁】${pendingClause.slice(1)}！`];
@@ -1086,7 +1143,7 @@
 
     dueItems.sort((a, b) => (b.dueUrgency - a.dueUrgency) || (b.elapsed - a.elapsed));
     const itemDesc = dueItems.slice(0, 7).map(({ task: t, elapsed, daysToTarget, dueUrgency }) => {
-      const idStr = (t.id && t.source !== 'team_exp') ? `[${t.id}]` : '';
+      const idStr = (t.id && t.source !== 'team_exp' && !isSynClock(t)) ? `[${t.id}]` : '';
       const tblHint = t.source === 'site_wip' ? 'SITE' : (t.source === 'team_exp' && t.id ? `TASK并更新[${t.id}]TEAM_MIL` : 'TASK');
       const dueNote = dueUrgency === 2
         ? '·⏰已达/越过排期节点(须落地结项COMPLETE|TASK或明示延误)'
@@ -1537,7 +1594,10 @@
       frozenBaselineCutFloor: opts.frozenBaselineCutFloor
     });
     const hasFrozenL1 = Boolean(opts.frozenBaselineDb && !isDbEmpty(opts.frozenBaselineDb));
-    const idPfx = (r) => (r && r.id) ? `[${r.id}] ` : '';
+    const isSynL2 = (r) => typeof isSyntheticId === 'function'
+      ? isSyntheticId(r)
+      : (Boolean(r && r._synthetic) || /^[A-Z]{1,2}9\d{3,}$/.test(String(r?.id || r || '')));
+    const idPfx = (r) => (r && r.id && !isSynL2(r)) ? `[${r.id}] ` : '';
     let fullNsfwNpcNames = new Set();
 
     const BLACKBOX_ASSET_RE = /(?:地下B[1-9]|秘密|绝密|极轨|轨道卫星|星穹|储物空间|随身空间|时间静止|振金|冷核聚变|重核聚变)/;
@@ -1619,13 +1679,81 @@
     const curPlaceStem = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(rawCurLocSeg) : rawCurLocSeg.split(/[·•—\-\s>＞]/)[0].trim();
     const homePrimaryStem = (db.player_ledger?.home || '').split(/[·•\s]/)[0].slice(0, 4);
 
-    const hasPluralCueGlobal = /(?:等人?|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
-    const hasTechOrMilQuery = /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图|港口|舰|矿|产线|远征|调兵|采购|扩建|修|造|查|巡|视察|检阅|汇报|开会|部署|出动|搜刮|突围|交易|部队|战备|武器|军火|弹药|厨房|主厨|食堂|口粮|罐头)/.test(resolvedQuery);
-    const isPure1v1Nsfw = nsfwOpen && !hasPluralCueGlobal && !hasTechOrMilQuery;
+    // Save-agnostic unique short callsign lookup for all teams (segFreq === 1 filters out shared faction/base prefixes automatically!)
+    const buildUniqueTeamAliasMap = (targetDb) => {
+      const allTeams = [...Object.values(targetDb.teams_mil || {}), ...Object.values(targetDb.teams_civ || {})].filter(t => t && t.name);
+      const candsByKey = new Map();
+      const freq = new Map();
+      const TEAM_ROLE_SPLIT_RE = /(?:跨陆|全地形|远征|合成|装甲|机械化|陆域|海上|航空|防务|联合|独立|民兵|特遣|先遣|侦察|护航|车队|编队|舰队|分队|支队|大队|中队|小组|部队|警务|消防|行政|商业|医疗|科研|工业|工坊|工程)/;
+      for (const t of allTeams) {
+        const nm = String(t.name || '').trim();
+        const cands = new Set();
+        for (const qm of nm.matchAll(/[「『]([^」』]{2,12})[」』]/g)) cands.add(qm[1]);
+        for (const om of nm.matchAll(/(第[一二三四五六七八九十\d]+(?:远征|合成|装甲|机械化)?(?:师|旅|团|营|连|舰队|编队|车队|分队|支队))/g)) {
+          cands.add(om[1]);
+          const shortOrd = om[1].match(/^第[一二三四五六七八九十\d]+[师旅团营连]/);
+          if (shortOrd) cands.add(shortOrd[0]);
+        }
+        const splitIdx = nm.search(TEAM_ROLE_SPLIT_RE);
+        if (splitIdx >= 2 && splitIdx <= 6) {
+          const lead = nm.slice(0, splitIdx).replace(/[·•\s]+$/, '');
+          if (lead.length >= 2) cands.add(lead);
+        }
+        candsByKey.set(nm, [...cands]);
+        for (const c of cands) freq.set(c, (freq.get(c) || 0) + 1);
+      }
+      const uniqueMap = new Map();
+      for (const [nm, cands] of candsByKey.entries()) {
+        uniqueMap.set(nm, cands.filter(c => freq.get(c) === 1));
+      }
+      return uniqueMap;
+    };
+    const uniqueTeamAliases = buildUniqueTeamAliasMap(db);
+    const buildEquipDirectTokens = (e) => {
+      const rawModel = String(e.model || '').trim();
+      const baseNoParen = rawModel.replace(/[（(][^）)]*[）)]/g, '').trim();
+      const qNames = [...rawModel.matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
+      const baseShort = qNames.map(q => q.replace(/-[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ\d]+型?$/, '').trim()).filter(x => x.length >= 2);
+      const tailM = baseNoParen.match(/([\u4e00-\u9fa5]{3,10})$/);
+      const tailNoun = tailM ? tailM[1] : '';
+      return [...new Set([e.id && !isSynL2(e) ? e.id : '', rawModel, baseNoParen, ...qNames, ...baseShort, tailNoun].filter(x => x && x.length >= 2))];
+    };
+
+    const selCardNumsL2 = (parsedSel.selectedNums || []).map(String);
+    const isPure56CardTurnL2 = selCardNumsL2.length > 0 && selCardNumsL2.every(n => n === '5' || n === '6');
+    const userSuppL2 = resolvedQuery.includes('玩家补充要求：') ? resolvedQuery.split('玩家补充要求：').slice(1).join(' ') : '';
+    const hasTechOrMilSuppL2 = Boolean(userSuppL2) && /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图|出征|出行|冬训|冬改|编队|车队)/.test(userSuppL2);
+
+    const hasPluralCueGlobal = /(?:等人|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
+    const hasTechOrMilQuery = /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|超导|战甲|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图|港口|舰|矿|产线|远征|出征|出行|起程|冬训|冬改|编队|车队|路线|排期|制定[^\n]{0,8}(?:目标|计划|方案|方向)|调兵|采购|扩建|修|造|查|巡|视察|检阅|汇报|开会|部署|出动|搜刮|突围|交易|部队|战备|武器|军火|弹药|厨房|主厨|食堂|口粮|罐头)/.test(resolvedQuery);
+    const isPure1v1Nsfw = nsfwOpen && ((isPure56CardTurnL2 && !hasTechOrMilSuppL2) || (!hasPluralCueGlobal && !hasTechOrMilQuery));
+
+    // Check direct operational entity hits BEFORE deciding isCasualSoloTurn (fixes vacuous-truth bug when activeDomains is empty!)
+    const directTeamHitInQuery = [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})].some(t => {
+      if (!t || !t.name) return false;
+      const al = uniqueTeamAliases.get(t.name) || [];
+      return resolvedQuery.includes(t.name) || (t.id && resolvedQuery.includes(t.id)) || al.some(a => resolvedQuery.includes(a));
+    });
+    const directSuperTechHitInQuery = typeof partitionEquipTables === 'function' && partitionEquipTables(db).superTech.some(({ item }) =>
+      buildEquipDirectTokens(item).some(tk => tk.length >= 2 && resolvedQuery.includes(tk))
+    );
+    const unifiedActiveTasksL2 = typeof collectUnifiedTasks === 'function' ? (collectUnifiedTasks(db).active || []) : [];
+    const hitActiveTasksL2 = unifiedActiveTasksL2.filter(tk => {
+      if (!tk || !tk.title) return false;
+      if (tk.id && resolvedQuery.includes(tk.id)) return true;
+      if (resolvedQuery.includes(tk.title)) return true;
+      return (uniqueTeamAliases.size > 0) && [...uniqueTeamAliases.values()].flat().some(a => a.length >= 2 && tk.title.includes(a) && resolvedQuery.includes(a));
+    });
+    const hasDirectOpsEntityHit = directTeamHitInQuery || directSuperTechHitInQuery || hitActiveTasksL2.length > 0;
+
     const LEISURE_ONLY_DOMAINS = new Set(['dom_food', 'dom_tcm', 'dom_art']);
-    const onlyLeisureDomains = [...activeDomains].every(d => LEISURE_ONLY_DOMAINS.has(d));
-    const isCasualSoloTurn = !nsfwOpen && !isTimeSkipTurn && onlyLeisureDomains && !hasTechOrMilQuery && !/(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
+    const onlyLeisureDomains = activeDomains.size > 0
+      ? [...activeDomains].every(d => LEISURE_ONLY_DOMAINS.has(d))
+      : !hasDirectOpsEntityHit;
+    const isCasualSoloTurn = !nsfwOpen && !isTimeSkipTurn && onlyLeisureDomains && !hasTechOrMilQuery && !hasDirectOpsEntityHit && !/(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
     const effNonNpcBgDomains = (isCasualSoloTurn || isPure1v1Nsfw) ? null : bgDomains;
+    const effNonNpcContext = (isCasualSoloTurn || isPure1v1Nsfw) ? '' : recentContext;
+    const cascadeAllowed = !isCasualSoloTurn && !isPure1v1Nsfw;
 
     const npcList = Object.values(db.npcs).filter(n => !n.archived).map(n => {
       const aliases = allAliasLookup.get(n.name) || [n.name, n.id].filter(Boolean);
@@ -1646,17 +1774,18 @@
 
     const buildTeamKeyTokens = (t, leaderField) => {
       const stripped = typeof stripGenericTeamAffixes === 'function' ? stripGenericTeamAffixes(t.name || '') : '';
-      return [t.id, t.name, stripped.length >= 3 ? stripped : '', leaderField].filter(x => x && x.length >= 2);
+      const uAliases = uniqueTeamAliases.get(t.name) || [];
+      return [...new Set([t.id, t.name, stripped.length >= 3 ? stripped : '', ...uAliases, leaderField].filter(x => x && x.length >= 2))];
     };
 
     const teamCivList = Object.values(db.teams_civ).map(t => ({
       item: t,
-      score: scoreRecord(`${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`, buildTeamKeyTokens(t, t.leader), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
+      score: scoreRecord(`${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`, buildTeamKeyTokens(t, t.leader), resolvedQuery, effNonNpcContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const teamMilList = Object.values(db.teams_mil).map(t => ({
       item: t,
-      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, buildTeamKeyTokens(t, t.commander), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
+      score: scoreRecord(`${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.duty || ''} ${t.gear}`, buildTeamKeyTokens(t, t.commander), resolvedQuery, effNonNpcContext, activeDomains, effNonNpcBgDomains)
     }));
 
     const extractCanonicalLeaderNames = (raw) => String(raw || '')
@@ -1672,23 +1801,68 @@
       if (topTeamLeaders.has(entry.item.name)) entry.score += 18;
     }
 
-    const buildEquipKeyTokens = (e) => {
-      const rawModel = String(e.model || '').trim();
-      const baseNoParen = rawModel.replace(/[（(][^）)]*[）)]/g, '').trim();
-      const tailM = baseNoParen.match(/([\u4e00-\u9fa5]{3,10})$/);
-      const tailNoun = tailM ? tailM[1] : '';
-      return [...new Set([e.id, rawModel, baseNoParen, tailNoun].filter(x => x && x.length >= 3))];
+    // Ownership-first Cascade-Pull signals from directly hit teams & active tasks
+    const hitTeams = cascadeAllowed
+      ? [...teamMilList, ...teamCivList].filter(x => {
+          const t = x.item;
+          const al = uniqueTeamAliases.get(t.name) || [];
+          const directHit = resolvedQuery.includes(t.name) || (t.id && resolvedQuery.includes(t.id)) || al.some(a => resolvedQuery.includes(a));
+          return directHit || x.score >= 28;
+        })
+      : [];
+    const hitTeamSet = new Set(hitTeams.map(x => x.item.name));
+    const hitTeamStems = [];
+    const hitGearTaskBlobParts = [];
+    for (const { item: t } of hitTeams) {
+      hitTeamStems.push(t.name);
+      for (const a of (uniqueTeamAliases.get(t.name) || [])) hitTeamStems.push(a);
+      if (t.gear) hitGearTaskBlobParts.push(t.gear);
+    }
+    for (const tk of hitActiveTasksL2) {
+      hitGearTaskBlobParts.push(`${tk.title} ${tk.detail || ''}`);
+    }
+    const hitGearTaskBlob = hitGearTaskBlobParts.join(' ');
+    const unhitTeamStems = [];
+    for (const t of [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})]) {
+      if (!t || !t.name || hitTeamSet.has(t.name)) continue;
+      for (const a of (uniqueTeamAliases.get(t.name) || [])) {
+        if (a.length >= 2) unhitTeamStems.push(a);
+      }
+    }
+
+    const scoreEquipWithCascade = (e, isMil) => {
+      const desc = isMil ? (e.loadout || '') : (e.spec || '');
+      const keyTokens = buildEquipDirectTokens(e);
+      let sc = scoreRecord(`${e.model} ${e.category} ${desc} ${e.location}`, keyTokens, resolvedQuery, effNonNpcContext, activeDomains, effNonNpcBgDomains);
+      const isSt = typeof isSuperTechEquip === 'function' && isSuperTechEquip(e);
+      const primaryDirectHit = keyTokens.some(tk => tk.length >= 2 && resolvedQuery.includes(tk));
+      let cascadeReason = '';
+      if (cascadeAllowed) {
+        const ownerHay = `${e.location || ''} ${e.model || ''}`;
+        const ownedByHitTeam = hitTeamStems.some(st => st.length >= 2 && ownerHay.includes(st));
+        const ownedByUnhitTeam = !ownedByHitTeam && unhitTeamStems.some(st => ownerHay.includes(st));
+        if (ownedByHitTeam) {
+          sc += isSt ? 34 : 20;
+          cascadeReason = 'team_owner';
+        } else if (!ownedByUnhitTeam && hitGearTaskBlob) {
+          const shortMatch = keyTokens.some(tk => tk.length >= 2 && hitGearTaskBlob.includes(tk));
+          if (shortMatch) {
+            sc += isSt ? 26 : 14;
+            cascadeReason = 'gear_task';
+          }
+        }
+        if (primaryDirectHit) {
+          sc += isSt ? 14 : 8;
+        }
+      }
+      return { item: e, isMil, isSt, score: sc, cascadeReason, primaryDirectHit };
     };
 
-    const equipCivList = Object.values(db.equips_civ).map(e => ({
-      item: e,
-      score: scoreRecord(`${e.model} ${e.category} ${e.spec} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
-    }));
-
-    const equipMilList = Object.values(db.equips_mil).map(e => ({
-      item: e,
-      score: scoreRecord(`${e.model} ${e.category} ${e.loadout} ${e.location}`, buildEquipKeyTokens(e), resolvedQuery, recentContext, activeDomains, effNonNpcBgDomains)
-    }));
+    const equipCivScoredAll = Object.values(db.equips_civ).map(e => scoreEquipWithCascade(e, false));
+    const equipMilScoredAll = Object.values(db.equips_mil).map(e => scoreEquipWithCascade(e, true));
+    const superTechL2List = [...equipMilScoredAll, ...equipCivScoredAll].filter(x => x.isSt);
+    const equipCivList = equipCivScoredAll.filter(x => !x.isSt);
+    const equipMilList = equipMilScoredAll.filter(x => !x.isSt);
 
     const siteList = Object.values(db.sites).map(s => {
       const sCore = typeof extractSettlementPlaceCore === 'function' ? extractSettlementPlaceCore(s.siteName || '') : '';
@@ -1717,7 +1891,7 @@
 
     const sortDesc = arr => arr.sort((a, b) => b.score - a.score);
     sortDesc(npcList); sortDesc(teamCivList); sortDesc(teamMilList);
-    sortDesc(equipCivList); sortDesc(equipMilList); sortDesc(siteList); sortDesc(nodeList); sortDesc(chronList);
+    sortDesc(superTechL2List); sortDesc(equipCivList); sortDesc(equipMilList); sortDesc(siteList); sortDesc(nodeList); sortDesc(chronList);
 
     if (nsfwOpen) {
       const adultFemale = npcList.map(x => x.item).filter(n => !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge));
@@ -1856,10 +2030,32 @@
       l2Sections.push(`▸ 本轮关联民事与武装团队编制详档：\n${[...pickedTeamMil, ...pickedTeamCiv].join('\n')}`);
     }
 
+    if (cascadeAllowed && superTechL2List.length) {
+      const eligibleSuperTech = superTechL2List.filter(x => x.score >= 26 && (x.cascadeReason || x.primaryDirectHit));
+      const pickedSuperTech = [];
+      let stSecChars = 0;
+      const stMaxChars = tightL2 ? 1650 : 2150;
+      const stReserve = Math.min(900, Math.floor(L2_BUDGET * 0.11));
+      const stCap = Math.max(usedL2Chars, L2_BUDGET - stReserve);
+      for (let i = 0; i < eligibleSuperTech.length && pickedSuperTech.length < 8; i++) {
+        const entry = eligibleSuperTech[i];
+        const formatted = entry.isMil ? fmtEqMil(entry.item) : fmtEqCiv(entry.item);
+        if (usedL2Chars + formatted.length > stCap) continue;
+        if (pickedSuperTech.length > 0 && stSecChars + formatted.length > stMaxChars) continue;
+        pickedSuperTech.push(formatted);
+        usedL2Chars += formatted.length + 1;
+        stSecChars += formatted.length + 1;
+      }
+      if (pickedSuperTech.length) {
+        l2Sections.push(`▸ 本轮关联超时代科技专档（内部推演严守已录能源/材料/耐候体制，禁降维套用现世化学锂电低温衰减或柴油结蜡；对外脱敏仍守03）：\n${pickedSuperTech.join('\n')}`);
+      }
+    }
+
     const pickedEqMil = pickWithinBudget(equipMilList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 10, nonNpcMinSc, fmtEqMil, tightL2 ? 1100 : 1550, RES_AFTER_EQ_MIL, 0);
     const pickedEqCiv = pickWithinBudget(equipCivList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 9, nonNpcMinSc, fmtEqCiv, tightL2 ? 1000 : 1300, RES_AFTER_EQ_CIV, 0);
     if (pickedEqMil.length || pickedEqCiv.length) {
-      l2Sections.push(`▸ 本轮关联军用与民用设备精确型号详档：\n${[...pickedEqMil, ...pickedEqCiv].join('\n')}`);
+      const regEqHdr = superTechL2List.length > 0 ? '▸ 本轮关联常规军用与民用设备精确型号详档：' : '▸ 本轮关联军用与民用设备精确型号详档：';
+      l2Sections.push(`${regEqHdr}\n${[...pickedEqMil, ...pickedEqCiv].join('\n')}`);
     }
 
     const pickedChron = pickWithinBudget(chronList, 4, isCasualSoloTurn ? 12 : 6, fmtChron, 650, 0, 0);
@@ -2252,9 +2448,28 @@
       if (isMultiDayOrSysIntent) routeSet.add('H1');
     }
     if (hasBlackTech) {
-      const h2Re = /(?:工坊|车间|研发|立项|母机|反应堆|聚变|战甲|外骨骼|反重力|蓝图|制造|切削|3D打印|算力|机房|报建|分包|设计|改装|振金|血清|科技树|科技点|纳米|义体|水滴|智子|高达|米诺夫斯基|炼金|实验室|冶炼|锻造)/;
+      const h2Re = /(?:工坊|车间|研发|立项|母机|反应堆|聚变|超导|微储能|轨道炮|等离子|量子惯导|战甲|外骨骼|反重力|蓝图|制造|切削|3D打印|算力|机房|报建|分包|设计|改装|冬改|升级模组|极寒改装|增产|试制|加产|超时代|振金|血清|科技树|科技点|纳米|义体|水滴|智子|高达|米诺夫斯基|炼金|实验室|冶炼|锻造)/;
       const h2PassiveHits = !dampenPassiveScene ? (cleanScene.match(new RegExp(h2Re.source, 'g')) || []).length : 0;
-      if (isTurn1 || h2Re.test(intentForScan) || h2PassiveHits >= 2) {
+      let h2OpsBridge = false;
+      if (!dampenPassiveScene && !nsfwActive && db && typeof partitionEquipTables === 'function') {
+        const opsVerbRe = /(?:改装|冬改|冬训|升级|增产|试制|加产|检修|评估|性能|衰减|极寒|抗寒|耐寒|出征|出行|筹备|配装|规划|目标)/;
+        if (opsVerbRe.test(intentForScan)) {
+          const stItems = partitionEquipTables(db).superTech.map(x => x.item);
+          const hitsStModel = stItems.some(e => {
+            const qm = [...String(e.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
+            return intentForScan.includes(e.model) || qm.some(q => intentForScan.includes(q.replace(/-[ⅠⅡⅢⅣⅤ\d]+型?$/, '')));
+          });
+          const hitsStOwnerTeam = !hitsStModel && Object.values(db.teams_mil || {}).some(t => {
+            if (!t || !t.name) return false;
+            const leadM = String(t.name).match(/^([\u4e00-\u9fa5]{2,4})(?:跨陆|全地形|远征|合成|装甲|机械化|特遣|先遣)/);
+            const matchedTeam = intentForScan.includes(t.name) || (leadM && intentForScan.includes(leadM[1]));
+            if (!matchedTeam) return false;
+            return stItems.some(e => `${e.location || ''} ${e.model || ''}`.includes(leadM ? leadM[1] : t.name));
+          });
+          h2OpsBridge = hitsStModel || hitsStOwnerTeam;
+        }
+      }
+      if (isTurn1 || h2Re.test(intentForScan) || h2PassiveHits >= 2 || h2OpsBridge) {
         routeSet.add('H2');
       }
     }

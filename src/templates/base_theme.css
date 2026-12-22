@@ -1575,6 +1575,118 @@ body,
   color: #a2dfd0 !important;
   border-color: rgba(88, 168, 152, 0.36) !important;
 }
+#sheld #chat .mes_text .apoc-v-tab-st {
+  background: rgba(77, 179, 209, 0.12) !important;
+  color: #9ee6fa !important;
+  border-color: rgba(77, 179, 209, 0.36) !important;
+}
+#sheld #chat .mes_text .apoc-v-tab-st.active {
+  background: rgba(77, 179, 209, 0.24) !important;
+  color: #dff8ff !important;
+  border-color: rgba(114, 212, 240, 0.72) !important;
+}
+#sheld #chat .mes_text .apoc-v-tab-hit {
+  box-shadow: inset 0 0 0 1px rgba(235, 208, 148, 0.45) !important;
+}
+#sheld #chat .mes_text .apoc-v-tab-zero {
+  opacity: 0.48 !important;
+}
+#sheld #chat .mes_text .apoc-v-card-st {
+  border-left: 3px solid #4db3d1 !important;
+  background: linear-gradient(180deg, rgba(20, 34, 48, 0.94), rgba(16, 24, 36, 0.96)) !important;
+}
+#sheld #chat .mes_text .apoc-v-traits {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 4px 5px !important;
+  margin: 4px 0 5px !important;
+}
+#sheld #chat .mes_text .apoc-v-trait {
+  display: inline-block !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+  border-radius: 3px !important;
+  padding: 1.5px 6.5px !important;
+  font-size: 0.78em !important;
+  font-weight: 600 !important;
+  border: 1px solid rgba(148, 163, 184, 0.3) !important;
+  background: rgba(148, 163, 184, 0.14) !important;
+  color: #cfdbe8 !important;
+}
+#sheld #chat .mes_text .apoc-v-trait-energy {
+  background: rgba(222, 176, 92, 0.16) !important;
+  color: #f2d99b !important;
+  border-color: rgba(222, 176, 92, 0.4) !important;
+}
+#sheld #chat .mes_text .apoc-v-trait-material {
+  background: rgba(77, 179, 209, 0.16) !important;
+  color: #a9ebfc !important;
+  border-color: rgba(77, 179, 209, 0.4) !important;
+}
+#sheld #chat .mes_text .apoc-v-trait-weather {
+  background: rgba(88, 168, 152, 0.16) !important;
+  color: #a2dfd0 !important;
+  border-color: rgba(88, 168, 152, 0.4) !important;
+}
+#sheld #chat .mes_text .apoc-v-trait-output {
+  background: rgba(102, 150, 206, 0.16) !important;
+  color: #b4d4f7 !important;
+  border-color: rgba(102, 150, 206, 0.4) !important;
+}
+#sheld #chat .mes_text .apoc-v-trait-miss {
+  background: rgba(247, 176, 138, 0.12) !important;
+  color: #f7b08a !important;
+  border: 1px dashed rgba(247, 176, 138, 0.46) !important;
+}
+#sheld #chat .mes_text .apoc-v-jumpbar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  margin-top: 8px !important;
+}
+#sheld #chat .mes_text .apoc-v-jumpbtn {
+  background: rgba(77, 179, 209, 0.16) !important;
+  color: #b4ecfc !important;
+  border: 1px solid rgba(77, 179, 209, 0.42) !important;
+  border-radius: 4px !important;
+  padding: 3px 8px !important;
+  font-size: 0.84em !important;
+  cursor: pointer !important;
+}
+#sheld #chat .mes_text .apoc-b-kpi-st {
+  border-color: rgba(77, 179, 209, 0.42) !important;
+  color: #a9ebfc !important;
+}
+#sheld #chat .mes_text .apoc-b-st-strip {
+  margin-bottom: 6px !important;
+  padding: 6px 8px !important;
+  border-radius: 5px !important;
+  border: 1px solid rgba(77, 179, 209, 0.3) !important;
+  background: rgba(20, 42, 58, 0.42) !important;
+}
+#sheld #chat .mes_text .apoc-b-st-lbl {
+  font-size: 0.80em !important;
+  font-weight: 700 !important;
+  color: #9ee6fa !important;
+  margin-bottom: 4px !important;
+}
+#sheld #chat .mes_text .apoc-b-eq-st {
+  background: rgba(77, 179, 209, 0.14) !important;
+  color: #c2f0fc !important;
+  border-color: rgba(77, 179, 209, 0.36) !important;
+}
+@media (max-width: 480px) {
+  #sheld #chat .mes_text .apoc-v-tabs {
+    gap: 4px !important;
+    margin-bottom: 7px !important;
+  }
+  #sheld #chat .mes_text .apoc-v-tab {
+    padding: 3.5px 7px !important;
+    font-size: 0.77em !important;
+  }
+}
 #sheld #chat .mes_text .apoc-v-meta {
   color: #97a9bf !important;
   font-size: 0.89em !important;
@@ -3503,6 +3615,75 @@ body.apoc-light #sheld #chat .mes_text :is(.apoc-v-chip-teal, .custom-apoc-v-chi
   background: rgba(24, 102, 84, 0.12) !important;
   color: #155647 !important;
   border-color: rgba(24, 102, 84, 0.34) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-tab-st, .custom-apoc-v-tab-st) {
+  background: rgba(18, 108, 134, 0.10) !important;
+  color: #0e5469 !important;
+  border-color: rgba(18, 108, 134, 0.36) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-tab-st, .custom-apoc-v-tab-st).active {
+  background: rgba(18, 108, 134, 0.22) !important;
+  color: #083d4d !important;
+  border-color: rgba(18, 108, 134, 0.68) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-tab-hit, .custom-apoc-v-tab-hit) {
+  box-shadow: inset 0 0 0 1px rgba(156, 117, 36, 0.5) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-card-st, .custom-apoc-v-card-st) {
+  background: #f3f8fa !important;
+  border-color: #b4ccd4 !important;
+  border-left-color: #126c86 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait, .custom-apoc-v-trait) {
+  background: #ece7dc !important;
+  color: #35404a !important;
+  border-color: #c2bbb0 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait-energy, .custom-apoc-v-trait-energy) {
+  background: rgba(156, 117, 36, 0.14) !important;
+  color: #6e4e10 !important;
+  border-color: rgba(156, 117, 36, 0.38) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait-material, .custom-apoc-v-trait-material) {
+  background: rgba(18, 108, 134, 0.12) !important;
+  color: #0e5469 !important;
+  border-color: rgba(18, 108, 134, 0.36) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait-weather, .custom-apoc-v-trait-weather) {
+  background: rgba(24, 102, 84, 0.12) !important;
+  color: #155647 !important;
+  border-color: rgba(24, 102, 84, 0.36) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait-output, .custom-apoc-v-trait-output) {
+  background: rgba(29, 86, 134, 0.12) !important;
+  color: #1b4b75 !important;
+  border-color: rgba(29, 86, 134, 0.36) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-trait-miss, .custom-apoc-v-trait-miss) {
+  background: rgba(156, 51, 24, 0.08) !important;
+  color: #9c3318 !important;
+  border: 1px dashed rgba(156, 51, 24, 0.42) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-jumpbtn, .custom-apoc-v-jumpbtn) {
+  background: rgba(18, 108, 134, 0.12) !important;
+  color: #0e5469 !important;
+  border-color: rgba(18, 108, 134, 0.38) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-b-kpi-st, .custom-apoc-b-kpi-st) {
+  border-color: rgba(18, 108, 134, 0.42) !important;
+  color: #0e5469 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-b-st-strip, .custom-apoc-b-st-strip) {
+  background: rgba(18, 108, 134, 0.07) !important;
+  border-color: rgba(18, 108, 134, 0.32) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-b-st-lbl, .custom-apoc-b-st-lbl) {
+  color: #0e5469 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-b-eq-st, .custom-apoc-b-eq-st) {
+  background: rgba(18, 108, 134, 0.12) !important;
+  color: #0e5469 !important;
+  border-color: rgba(18, 108, 134, 0.34) !important;
 }
 body.apoc-light #sheld #chat .mes_text :is(.apoc-v-idchip, .custom-apoc-v-idchip) {
   background: rgba(29, 86, 134, 0.10) !important;

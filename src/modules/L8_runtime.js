@@ -400,6 +400,7 @@
       APOC_BAR_RE,
       extractFloorTimelineMeta,
       isDbEmpty,
+      partitionEquipTables,
       applyVerifiedAuditOps,
       runLocalDeterministicGatekeeper,
       countCompletedAiRounds,
@@ -1735,16 +1736,39 @@
     });
   }
 
+  function patchVaultLiveDom(drawer, res) {
+    if (!drawer || !res) return;
+    const sumEl = drawer.querySelector('summary');
+    if (sumEl && res.summaryText && sumEl.textContent !== res.summaryText) sumEl.textContent = res.summaryText;
+    const tabsEl = drawer.querySelector('.apoc-v-tabs');
+    if (tabsEl && typeof res.tabsHtml === 'string') tabsEl.innerHTML = res.tabsHtml;
+    const listEl = drawer.querySelector('.apoc-v-list');
+    if (listEl) listEl.innerHTML = res.bodyHtml;
+    drawer._apocLastHtml = res.html;
+    if (drawer.dataset) drawer.dataset.apocLazy = '0';
+  }
+
   function bindVaultDrawerControls(drawer, latestEl) {
-    drawer.querySelectorAll('.apoc-v-tab').forEach(btn => {
-      btn.addEventListener('click', (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        activeTab = btn.dataset.vtab || 'npcs';
-        drawer.open = true;
+    const onTabClickDelegate = (ev) => {
+      const btn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-vtab]') : null;
+      if (!btn || !drawer.contains(btn)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      activeTab = btn.dataset.vtab || 'npcs';
+      drawer.open = true;
+      const searchFocused = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
+      if (searchFocused) {
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
+        activeTab = res.resolvedTab;
+        patchVaultLiveDom(drawer, res);
+      } else {
         renderFrontendUi(true);
-      });
-    });
+      }
+    };
+    const tabsBox = drawer.querySelector('.apoc-v-tabs');
+    if (tabsBox) tabsBox.addEventListener('click', onTabClickDelegate);
+    const listBox = drawer.querySelector('.apoc-v-list');
+    if (listBox) listBox.addEventListener('click', onTabClickDelegate);
 
     const searchInput = drawer.querySelector('.apoc-v-search');
     if (searchInput) {
@@ -1754,11 +1778,7 @@
         const prevDrawerTop = drawer.getBoundingClientRect().top;
         const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
         activeTab = res.resolvedTab;
-        const listEl = drawer.querySelector('.apoc-v-list');
-        if (listEl) {
-          listEl.innerHTML = res.bodyHtml;
-        }
-        drawer._apocLastHtml = res.html;
+        patchVaultLiveDom(drawer, res);
         if (chatEl) {
           const topDelta = drawer.getBoundingClientRect().top - prevDrawerTop;
           if (Math.abs(topDelta) > 0.5) {
@@ -1967,10 +1987,7 @@
         if (searchFocusedInVault) {
           const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
           activeTab = res.resolvedTab;
-          const listEl = drawer.querySelector('.apoc-v-list');
-          if (listEl) listEl.innerHTML = res.bodyHtml;
-          drawer._apocLastHtml = res.html;
-          if (drawer.dataset) drawer.dataset.apocLazy = '0';
+          patchVaultLiveDom(drawer, res);
         } else {
           const nextVaultHtml = buildVaultHtml(activeDb);
           if (drawer._apocLastHtml !== nextVaultHtml) {
@@ -1983,8 +2000,13 @@
       } else {
         const npcCnt = Object.values(activeDb.npcs || {}).filter(n => n && !n.archived).length;
         const teamCnt = Object.keys(activeDb.teams_civ || {}).length + Object.keys(activeDb.teams_mil || {}).length;
-        const eqCnt = Object.keys(activeDb.equips_civ || {}).length + Object.keys(activeDb.equips_mil || {}).length;
-        const lazyVaultHtml = `<summary>八表档案检索图鉴 [VAULT] · 人物${npcCnt} / 团队${teamCnt} / 设备${eqCnt} / 纪事${(activeDb.chronicle || []).length}</summary>`;
+        const partedLazy = typeof partitionEquipTables === 'function' ? partitionEquipTables(activeDb) : null;
+        const stCnt = partedLazy ? partedLazy.superTech.length : 0;
+        const regEqCnt = partedLazy
+          ? (partedLazy.regularMil.length + partedLazy.regularCiv.length)
+          : (Object.keys(activeDb.equips_civ || {}).length + Object.keys(activeDb.equips_mil || {}).length);
+        const eqSummarySeg = stCnt > 0 ? `✦超时代${stCnt} / 设备${regEqCnt}` : `设备${regEqCnt}`;
+        const lazyVaultHtml = `<summary>档案总库检索图鉴 [VAULT] · 人物${npcCnt} / 团队${teamCnt} / ${eqSummarySeg} / 纪事${(activeDb.chronicle || []).length}</summary>`;
         if (drawer._apocLastHtml !== lazyVaultHtml) {
           drawer.innerHTML = lazyVaultHtml;
           drawer._apocLastHtml = lazyVaultHtml;

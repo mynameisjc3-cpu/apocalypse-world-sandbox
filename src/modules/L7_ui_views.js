@@ -102,8 +102,11 @@
       ensureAllEntityIds,
       ensureAllTaskIds,
       isMinorNpc,
+      isSyntheticId,
       escHtml,
       scoreEquipImportance,
+      extractSuperTechTraits,
+      partitionEquipTables,
       parseNodeTransportDimensions,
       analyzeSettlementPerimeterRadar,
       buildNpcSpeechGuide,
@@ -157,8 +160,12 @@
     const activeNpcs = Object.values(db.npcs).filter(n => !n.archived);
     const tMil = Object.values(db.teams_mil);
     const tCiv = Object.values(db.teams_civ);
-    const eMil = Object.values(db.equips_mil);
-    const eCiv = Object.values(db.equips_civ);
+    const eqPart = typeof partitionEquipTables === 'function'
+      ? partitionEquipTables(db)
+      : { superTech: [], regularMil: Object.values(db.equips_mil || {}), regularCiv: Object.values(db.equips_civ || {}) };
+    const stBaseList = eqPart.superTech;
+    const eMil = eqPart.regularMil;
+    const eCiv = eqPart.regularCiv;
 
     const kpis = [];
     if (db.currentDate) {
@@ -171,7 +178,8 @@
     if (tMil.length && tCiv.length) kpis.push(`<span class="apoc-b-kpi">武装/民事团队 <b>${tMil.length}/${tCiv.length}</b></span>`);
     else if (tMil.length) kpis.push(`<span class="apoc-b-kpi">武装团队 <b>${tMil.length}</b></span>`);
     else if (tCiv.length) kpis.push(`<span class="apoc-b-kpi">民事团队 <b>${tCiv.length}</b></span>`);
-    if (eMil.length && eCiv.length) kpis.push(`<span class="apoc-b-kpi">军用/民用装备设施 <b>${eMil.length}/${eCiv.length}</b></span>`);
+    if (stBaseList.length) kpis.push(`<span class="apoc-b-kpi apoc-b-kpi-st">✦ 超时代科技 <b>${stBaseList.length}</b></span>`);
+    if (eMil.length && eCiv.length) kpis.push(`<span class="apoc-b-kpi">${stBaseList.length ? '常规军/民装备' : '军用/民用装备设施'} <b>${eMil.length}/${eCiv.length}</b></span>`);
     else if (eMil.length) kpis.push(`<span class="apoc-b-kpi">武装与战术装备 <b>${eMil.length}</b></span>`);
     else if (eCiv.length) kpis.push(`<span class="apoc-b-kpi">民用载具与设施 <b>${eCiv.length}</b></span>`);
 
@@ -243,37 +251,56 @@
       builtHtml = blocks.join('');
     }
 
-    const totalEq = eMil.length + eCiv.length;
+    const totalRegEq = eMil.length + eCiv.length;
+    const totalEq = stBaseList.length + totalRegEq;
+    const shortChipCnt = (s) => {
+      const str = String(s || '').trim();
+      return str.length > 18 ? str.replace(/[（(][^）)]{10,}[）)]/g, '').trim() : str;
+    };
+    let superTechStripHtml = '';
+    if (stBaseList.length > 0) {
+      const stQuota = Math.min(stBaseList.length, 10);
+      const stChips = stBaseList.slice(0, stQuota).map(({ item }) => {
+        const tag = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits(item).compactTag : '';
+        return `<span class="apoc-b-eqchip apoc-b-eq-st">✦ ${escHtml(item.model)} × ${escHtml(shortChipCnt(item.count))}${tag ? `（${escHtml(tag)}）` : ''}</span>`;
+      });
+      if (stBaseList.length > stQuota) {
+        stChips.push(`<span class="apoc-b-eqchip apoc-b-eq-st">+ 其余 ${stBaseList.length - stQuota} 项见档案总库「✦ 超时代科技」</span>`);
+      }
+      superTechStripHtml = `
+        <div class="apoc-b-st-strip">
+          <div class="apoc-b-st-lbl">✦ 超时代科技核心资产（共 ${stBaseList.length} 项 · 详见档案总库专栏）</div>
+          <div class="apoc-b-eqwrap">${stChips.join('')}</div>
+        </div>`;
+    }
+
     const eqChips = [];
-    const rankMil = [...eMil].sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true));
-    const rankCiv = [...eCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false));
-    if (totalEq <= 28) {
+    const rankMil = eMil;
+    const rankCiv = eCiv;
+    if (totalRegEq <= 28) {
       for (const e of rankMil) eqChips.push(`<span class="apoc-b-eqchip apoc-b-eq-mil">${escHtml(e.model)} × ${escHtml(e.count)}</span>`);
       for (const e of rankCiv) eqChips.push(`<span class="apoc-b-eqchip">${escHtml(e.model)} × ${escHtml(e.count)}</span>`);
     } else {
       const milQuota = Math.min(rankMil.length, 16);
       const civQuota = Math.min(rankCiv.length, 38 - milQuota);
-      const shortChipCnt = (s) => {
-        const str = String(s || '').trim();
-        return str.length > 18 ? str.replace(/[（(][^）)]{10,}[）)]/g, '').trim() : str;
-      };
       for (const e of rankMil.slice(0, milQuota)) eqChips.push(`<span class="apoc-b-eqchip apoc-b-eq-mil">${escHtml(e.model)} × ${escHtml(shortChipCnt(e.count))}</span>`);
       for (const e of rankCiv.slice(0, civQuota)) eqChips.push(`<span class="apoc-b-eqchip">${escHtml(e.model)} × ${escHtml(shortChipCnt(e.count))}</span>`);
-      if (totalEq > eqChips.length) {
-        eqChips.push(`<span class="apoc-b-eqchip">+ 其余 ${totalEq - eqChips.length} 项详见下方档案总库</span>`);
+      if (totalRegEq > eqChips.length) {
+        eqChips.push(`<span class="apoc-b-eqchip">+ 其余 ${totalRegEq - eqChips.length} 项详见下方档案总库</span>`);
       }
     }
 
     const hasTeams = (tMil.length + tCiv.length) > 0;
     const showNpcRows = !hasTeams && activeNpcs.length > 0;
+    const hasGearDisplay = Boolean(superTechStripHtml || eqChips.length);
     const secTitle =
-      hasTeams && eqChips.length ? '◆ 在编团队与核心装备设施速览' :
+      hasTeams && hasGearDisplay ? '◆ 在编团队与核心装备设施速览' :
       hasTeams ? '◆ 在编团队建制速览' :
-      showNpcRows && eqChips.length ? '◆ 关联人物动态与现有装备设施速览' :
+      showNpcRows && hasGearDisplay ? '◆ 关联人物动态与现有装备设施速览' :
       showNpcRows ? '◆ 关联人物动态速览' :
       '◆ 现有装备、载具与设施速览';
 
-    const rosterAndGearHtml = (hasTeams || showNpcRows || eqChips.length) ? `
+    const rosterAndGearHtml = (hasTeams || showNpcRows || hasGearDisplay) ? `
       <div class="apoc-b-sec">
         <div class="apoc-b-sec-title">${secTitle}</div>
         <div class="apoc-b-grid">
@@ -297,6 +324,7 @@
               <span class="apoc-b-inline-meta">${n.heritage ? `｜${escHtml(n.heritage)}` : ''}${n.role ? `｜${escHtml(n.role)}` : ''}｜位置：${escHtml(n.location || '-')} ${n.score ? `（${escHtml(n.score)}）` : ''}</span>
             </div>
           `).join('') : ''}
+          ${superTechStripHtml}
           ${eqChips.length ? `<div class="apoc-b-eqwrap">${eqChips.join('')}</div>` : ''}
         </div>
       </div>` : '';
@@ -478,21 +506,30 @@
 
   function renderVaultHtmlCore(db, reqTab = 'npcs', rawQuery = '', auditUi = null) {
     ensureAllEntityIds(db);
-    const q = String(rawQuery || '').trim().toLowerCase();
+    const qRaw = String(rawQuery || '').trim().toLowerCase();
+    const q = qRaw.replace(/^#(?=[a-z]{1,2}\d)/i, '');
     const matchQ = (txt) => !q || String(txt || '').toLowerCase().includes(q);
     const isPost = db._postOutbreakFloor >= 0;
+    const hideSynId = (rec) => Boolean(typeof isSyntheticId === 'function' && isSyntheticId(rec));
+    const eqPart = typeof partitionEquipTables === 'function'
+      ? partitionEquipTables(db)
+      : { superTech: [], regularMil: Object.values(db.equips_mil || {}), regularCiv: Object.values(db.equips_civ || {}) };
 
     const npcs = Object.values(db.npcs)
       .filter(n => !n.archived && matchQ(`${n.id || ''} ${n.name} ${n.heritage || ''} ${n.role} ${n.org} ${n.location} ${n.personality || ''} ${n.voice || ''} ${n.note || ''}`))
       .sort((a, b) => (b.updatedFloor || 0) - (a.updatedFloor || 0));
     const tCiv = Object.values(db.teams_civ).filter(t => matchQ(`${t.id || ''} ${t.name} ${t.category} ${t.leader} ${t.location} ${t.duty}`));
     const tMil = Object.values(db.teams_mil).filter(t => matchQ(`${t.id || ''} ${t.name} ${t.branch} ${t.commander} ${t.deployment} ${t.gear}`));
-    const eCiv = Object.values(db.equips_civ)
-      .filter(e => matchQ(`${e.id || ''} ${e.model} ${e.category} ${e.spec} ${e.location}`))
-      .sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false));
-    const eMil = Object.values(db.equips_mil)
-      .filter(e => matchQ(`${e.id || ''} ${e.model} ${e.category} ${e.loadout} ${e.location}`))
-      .sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true));
+    const eMil = eqPart.regularMil
+      .filter(e => matchQ(`${e.id || ''} ${e.model} ${e.category} ${e.loadout} ${e.location}`));
+    const eCiv = eqPart.regularCiv
+      .filter(e => matchQ(`${e.id || ''} ${e.model} ${e.category} ${e.spec} ${e.location}`));
+    const stAll = eqPart.superTech;
+    const stFiltered = stAll.filter(({ item, isMil }) => {
+      const tr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits(item) : null;
+      const traitTxt = tr ? `${tr.energy} ${tr.material} ${tr.weather} ${tr.output} ${tr.missing.join(' ')}` : '';
+      return matchQ(`${item.id || ''} ${item.model} ${item.category} ${isMil ? '军用' : '民用'} ${item.loadout || item.spec || ''} ${item.location} ${traitTxt}`);
+    });
     const sites = Object.values(db.sites)
       .filter(s => matchQ(`${s.id || ''} ${s.siteName} ${s.zoneName} ${s.detail}`))
       .sort((a, b) => (a.stage === b.stage ? ((b.pct ?? -1) - (a.pct ?? -1)) : (a.stage === 'built' ? -1 : 1)));
@@ -512,13 +549,21 @@
       { id: 'nodes', label: '周边节点', count: Object.keys(db.nodes || {}).length, items: nodes },
       { id: 'teams_civ', label: '民事团队', count: Object.keys(db.teams_civ).length, items: tCiv },
       { id: 'teams_mil', label: '武装团队', count: Object.keys(db.teams_mil).length, items: tMil },
-      { id: 'equips_civ', label: '民用设备', count: Object.keys(db.equips_civ).length, items: eCiv },
-      { id: 'equips_mil', label: '军用设备', count: Object.keys(db.equips_mil).length, items: eMil },
+      { id: 'equips_mil', label: '军用设备', count: eqPart.regularMil.length, items: eMil },
+      { id: 'equips_civ', label: '民用设备', count: eqPart.regularCiv.length, items: eCiv },
+      { id: 'equips_super', label: '✦ 超时代科技', count: stAll.length, items: stFiltered, isSuperTab: true },
       { id: 'sites', label: '空间与实景', count: Object.keys(db.sites).length, items: sites },
       { id: 'chronicle', label: '编年记事', count: db.chronicle.length, items: chrons }
     ].filter(tb => tb.count > 0 || tb.id === 'npcs');
 
     const resolvedTab = allTabs.some(t => t.id === reqTab) ? reqTab : (allTabs[0]?.id || 'npcs');
+
+    const renderEmptyWithJump = (msg) => {
+      if (!q) return `<div class="apoc-v-empty">${escHtml(msg)}</div>`;
+      const otherHits = allTabs.filter(tb => tb.id !== resolvedTab && tb.items.length > 0);
+      if (!otherHits.length) return `<div class="apoc-v-empty">${escHtml(msg)}</div>`;
+      return `<div class="apoc-v-empty">${escHtml(msg)}<div class="apoc-v-jumpbar"><span>其他分栏命中：</span>${otherHits.map(tb => `<button type="button" class="apoc-v-jumpbtn" data-vtab="${tb.id}">${escHtml(tb.label)} (${tb.items.length})</button>`).join('')}</div></div>`;
+    };
 
     const splitChipDetail = (raw) => {
       const s = String(raw || '').trim();
@@ -535,7 +580,7 @@
         return `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${n.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(n.id)}</span>` : ''}
+            ${n.id && !hideSynId(n) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(n.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(n.name)}</span>
             ${n.genderAge ? `<span class="apoc-v-chip">${escHtml(n.genderAge)}</span>` : ''}
             ${n.heritage ? `<span class="apoc-v-chip apoc-v-chip-teal">${escHtml(n.heritage)}</span>` : ''}
@@ -560,12 +605,12 @@
               </div>
             </details>` : ''}
         </div>`;
-      }).join('') : '<div class="apoc-v-empty">暂无匹配人物档案</div>';
+      }).join('') : renderEmptyWithJump('暂无匹配人物档案');
     } else if (resolvedTab === 'teams_civ') {
       bodyHtml = tCiv.length ? tCiv.map(t => `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${t.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
+            ${t.id && !hideSynId(t) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(t.name)}</span>
             <span class="apoc-v-chip">${escHtml(t.category)}</span>
             <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(splitChipDetail(t.count || '专班').head)}</span>
@@ -573,12 +618,12 @@
           </div>
           <div class="apoc-v-meta">负责人：${escHtml(t.leader || '-')} ｜ 驻地：${escHtml(t.location || '-')}${splitChipDetail(t.count).note ? ` ｜ 编制备注：${escHtml(splitChipDetail(t.count).note)}` : ''}</div>
           ${t.duty ? `<div class="apoc-v-row">核心职能与产出：${escHtml(t.duty)}</div>` : ''}
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配民事团队</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无匹配民事团队');
     } else if (resolvedTab === 'teams_mil') {
       bodyHtml = tMil.length ? tMil.map(t => `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${t.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
+            ${t.id && !hideSynId(t) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(t.name)}</span>
             <span class="apoc-v-chip apoc-v-chip-red">${escHtml(t.branch)}</span>
             <span class="apoc-v-chip apoc-v-chip-gold">${escHtml(splitChipDetail(t.strength || '在编').head)}</span>
@@ -587,42 +632,64 @@
           <div class="apoc-v-meta">主官：${escHtml(t.commander || '-')} ｜ 驻防/任务：${escHtml(t.deployment || '-')}${splitChipDetail(t.strength).note ? ` ｜ 兵力备注：${escHtml(splitChipDetail(t.strength).note)}` : ''}</div>
           ${t.duty ? `<div class="apoc-v-row">防务职责：${escHtml(t.duty)}</div>` : ''}
           ${t.gear ? `<div class="apoc-v-row">配属重装：${escHtml(t.gear)}</div>` : ''}
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配武装团队</div>';
-    } else if (resolvedTab === 'equips_civ') {
-      bodyHtml = eCiv.length ? eCiv.map(e => `
-        <div class="apoc-v-card">
-          <div class="apoc-v-head">
-            ${e.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
-            <span class="apoc-v-title">${escHtml(e.model)}</span>
-            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(splitChipDetail(e.count).head)}</span>
-            <span class="apoc-v-chip">${escHtml(e.category)}</span>
-          </div>
-          <div class="apoc-v-meta">部署位置：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.spec ? `｜ 规格：${escHtml(e.spec)}` : ''}</div>
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配民用设备</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无匹配武装团队');
     } else if (resolvedTab === 'equips_mil') {
       bodyHtml = eMil.length ? eMil.map(e => `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${e.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
+            ${e.id && !hideSynId(e) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(e.model)}</span>
             <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(splitChipDetail(e.count).head)}</span>
             <span class="apoc-v-chip apoc-v-chip-red">${escHtml(e.category)}</span>
             ${e.originCiv ? `<span class="apoc-v-chip apoc-v-chip-blue">民改军</span>` : ''}
           </div>
           <div class="apoc-v-meta">部署归属：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.loadout ? `｜ 挂载参数：${escHtml(e.loadout)}` : ''}</div>
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配军用设备</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无匹配军用设备');
+    } else if (resolvedTab === 'equips_civ') {
+      bodyHtml = eCiv.length ? eCiv.map(e => `
+        <div class="apoc-v-card">
+          <div class="apoc-v-head">
+            ${e.id && !hideSynId(e) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
+            <span class="apoc-v-title">${escHtml(e.model)}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(splitChipDetail(e.count).head)}</span>
+            <span class="apoc-v-chip">${escHtml(e.category)}</span>
+          </div>
+          <div class="apoc-v-meta">部署位置：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.spec ? `｜ 规格：${escHtml(e.spec)}` : ''}</div>
+        </div>`).join('') : renderEmptyWithJump('暂无匹配民用设备');
+    } else if (resolvedTab === 'equips_super') {
+      bodyHtml = stFiltered.length ? stFiltered.map(({ item: e, isMil }) => {
+        const cntSplit = splitChipDetail(e.count);
+        const tr = typeof extractSuperTechTraits === 'function' ? extractSuperTechTraits(e) : { pills: [] };
+        const descTxt = isMil ? (e.loadout || e.spec || '') : (e.spec || e.loadout || '');
+        const pillsHtml = tr.pills && tr.pills.length
+          ? `<div class="apoc-v-traits">${tr.pills.map(p => `<span class="apoc-v-trait ${p.kind === 'missing' ? 'apoc-v-trait-miss' : `apoc-v-trait-${p.kind}`}">${escHtml(p.label)}</span>`).join('')}</div>`
+          : '';
+        return `
+        <div class="apoc-v-card apoc-v-card-st">
+          <div class="apoc-v-head">
+            ${e.id && !hideSynId(e) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
+            <span class="apoc-v-title">${escHtml(e.model)}</span>
+            <span class="apoc-v-chip apoc-v-chip-gold">数量 ${escHtml(cntSplit.head)}</span>
+            <span class="apoc-v-chip ${isMil ? 'apoc-v-chip-red' : 'apoc-v-chip-teal'}">${isMil ? '军用' : '民用'} · ${escHtml(e.category)}</span>
+            ${e.originCiv ? `<span class="apoc-v-chip apoc-v-chip-blue">民改军</span>` : ''}
+          </div>
+          ${pillsHtml}
+          <div class="apoc-v-meta">${isMil ? '部署归属' : '部署位置'}：${escHtml(e.location || '-')}${cntSplit.note ? ` ｜ 数量备注：${escHtml(cntSplit.note)}` : ''}</div>
+          ${descTxt ? `<div class="apoc-v-row">${isMil ? '挂载与技术参数' : '规格与特性'}：${escHtml(descTxt)}</div>` : ''}
+        </div>`;
+      }).join('') : renderEmptyWithJump('暂无匹配超时代科技档案');
     } else if (resolvedTab === 'sites') {
       bodyHtml = sites.length ? sites.map(s => `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${s.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(s.id)}</span>` : ''}
+            ${s.id && !hideSynId(s) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(s.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(s.siteName)} · ${escHtml(s.zoneName)}</span>
             <span class="apoc-v-chip ${s.stage === 'wip' ? 'apoc-v-chip-red' : 'apoc-v-chip-blue'}">${s.stage === 'wip' ? (s.pct !== null && s.pct !== undefined ? `进行中 ${escHtml(s.pct)}%` : '进行中队列') : `已落成实景${s.updatedDate ? ` · ${escHtml(s.updatedDate)}` : ''}`}</span>
             ${s.stage === 'wip' && s.targetWindow ? `<span class="apoc-v-chip apoc-v-chip-gold">${escHtml(s.targetWindow)}</span>` : ''}
           </div>
           ${s.stage === 'built' && s.liveNote ? `<div class="apoc-b-livenote">▸ 最新实时态势：${escHtml(s.liveNote)}</div>` : ''}
           <div class="apoc-v-row apoc-v-preline">${escHtml(s.stage === 'built' ? (s.baseSpec || s.detail) : s.detail)}</div>
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配空间与实景记录</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无匹配空间与实景记录');
     } else if (resolvedTab === 'nodes') {
       bodyHtml = nodes.length ? nodes.map(nd => {
         const pr = classifyNodePriority(nd, isPost);
@@ -630,7 +697,7 @@
         return `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
-            ${nd.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(nd.id)}</span>` : ''}
+            ${nd.id && !hideSynId(nd) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(nd.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(nd.name)}</span>
             ${sp.explicitAnchor ? `<span class="apoc-v-chip apoc-v-chip-blue">@${escHtml(sp.explicitAnchor)}</span>` : ''}
             ${sp.dimLabels.map(dl => `<span class="apoc-v-chip apoc-v-chip-teal">${escHtml(dl)}</span>`).join('')}
@@ -640,12 +707,12 @@
           ${nd.assets ? `<div class="apoc-v-row">设施与资源：${escHtml(nd.assets)}</div>` : ''}
           <div class="apoc-v-row">威胁与现状：${escHtml([nd.threat, nd.status].filter(Boolean).join(' ｜ '))}</div>
         </div>`;
-      }).join('') : '<div class="apoc-v-empty">暂无已探明周边节点</div>';
+      }).join('') : renderEmptyWithJump('暂无已探明周边节点');
     } else if (resolvedTab === 'tasks') {
       bodyHtml = vTasks.length ? vTasks.map(t => `
         <div class="apoc-v-card ${t.status === '待决请示' ? 'apoc-t-card-pending' : ''}">
           <div class="apoc-v-head">
-            ${t.id ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
+            ${t.id && !hideSynId(t) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(t.id)}</span>` : ''}
             <span class="apoc-v-title">${escHtml(t.title)}</span>
             <span class="apoc-v-chip apoc-v-chip-teal">${escHtml(t.category)}</span>
             <span class="apoc-v-chip ${t.status === '待决请示' ? 'apoc-v-chip-red' : (t.status === '已完成' ? 'apoc-v-chip-teal' : 'apoc-v-chip-gold')}">${escHtml(t.status === '待决请示' ? '⚡ 待决请示' : (t.status === '已完成' ? '✓ 已结项' : t.progress))}</span>
@@ -654,7 +721,7 @@
           ${(t.owner || t.schedule) ? `<div class="apoc-v-meta">${t.owner ? `负责/执行：${escHtml(t.owner)}` : ''}${t.owner && t.schedule ? ' ｜ ' : ''}${t.schedule ? `节点排期：${escHtml(t.schedule)}` : ''}</div>` : ''}
           ${t.pct !== null && t.pct !== undefined ? `<div class="apoc-t-bar"><div class="apoc-t-fill ${t.pct >= 85 ? 'apoc-t-fill-hi' : ''}" style="width:${Math.min(100, Math.max(2, Number(t.pct)))}%"></div></div>` : ''}
           ${t.detail ? `<div class="apoc-v-row">${escHtml(t.detail)}</div>` : ''}
-        </div>`).join('') : '<div class="apoc-v-empty">暂无匹配任务或工程</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无匹配任务或工程');
     } else if (resolvedTab === 'chronicle') {
       bodyHtml = chrons.length ? chrons.slice().reverse().map(c => `
         <div class="apoc-v-card">
@@ -664,7 +731,7 @@
             ${c.place ? `<span class="apoc-v-chip">${escHtml(c.place)}</span>` : ''}
           </div>
           <div class="apoc-v-row">${escHtml(c.summary)}</div>
-        </div>`).join('') : '<div class="apoc-v-empty">暂无编年大事记</div>';
+        </div>`).join('') : renderEmptyWithJump('暂无编年大事记');
     }
 
     const totalCount =
@@ -678,22 +745,39 @@
       Object.keys(db.tasks || {}).length +
       db.chronicle.length;
 
+    const summaryText = stAll.length > 0
+      ? `档案总库 · 九表检索图鉴（已收录 ${totalCount} 项 · ✦超时代 ${stAll.length}）`
+      : `档案总库 · 八表检索图鉴（已收录 ${totalCount} 项）`;
+
+    const tabsHtml = allTabs.map(tb => {
+      const cls = ['apoc-v-tab'];
+      if (tb.isSuperTab) cls.push('apoc-v-tab-st');
+      if (tb.id === resolvedTab) cls.push('active');
+      if (q) cls.push(tb.items.length > 0 ? 'apoc-v-tab-hit' : 'apoc-v-tab-zero');
+      const badge = q ? `${tb.items.length}/${tb.count}` : `${tb.count}`;
+      return `<button type="button" class="${cls.join(' ')}" data-vtab="${tb.id}">${escHtml(tb.label)} <em>${badge}</em></button>`;
+    }).join('');
+
+    const searchPlaceholder = stAll.length > 0
+      ? '筛选 #ID / 姓名 / 团队 / 装备 / 超时代特性 / 空间...'
+      : '筛选 #ID / 姓名 / 节点 / 团队 / 装备型号 / 空间...';
+
     const html = `
-      <summary>档案总库 · 八表检索图鉴（已收录 ${totalCount} 项）</summary>
+      <summary>${summaryText}</summary>
       <div class="apoc-v-wrap">
         <div class="apoc-v-toolbar">
-          <input type="text" class="apoc-v-search" placeholder="筛选 #ID / 姓名 / 节点 / 团队 / 装备型号 / 空间..." value="${escHtml(rawQuery)}">
+          <input type="text" class="apoc-v-search" placeholder="${searchPlaceholder}" value="${escHtml(rawQuery)}">
           <button type="button" class="apoc-v-rescan apoc-audit-run" ${auditUi?.state === 'running' ? 'disabled' : ''}>${auditUi?.state === 'running' ? '复检中…' : 'AI复检'}</button>
           <button type="button" class="apoc-v-rescan">重扫全档</button>
           <button type="button" class="apoc-v-rescan apoc-theme-toggle" title="切换暗夜战术底 / 纸质日间底">☀/🌙</button>
         </div>
         <div class="apoc-v-tabs">
-          ${allTabs.map(tb => `<button type="button" class="apoc-v-tab ${tb.id === resolvedTab ? 'active' : ''}" data-vtab="${tb.id}">${escHtml(tb.label)} <em>${tb.count}</em></button>`).join('')}
+          ${tabsHtml}
         </div>
         <div class="apoc-v-list">${bodyHtml}</div>
       </div>
     `;
-    return { html, bodyHtml, resolvedTab };
+    return { html, bodyHtml, tabsHtml, summaryText, resolvedTab };
   }
 
   function computeTaskClockChip(task, currentUtc) {
