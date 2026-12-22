@@ -1655,6 +1655,56 @@ body,
   font-size: 0.84em !important;
   cursor: pointer !important;
 }
+#sheld #chat .mes_text .apoc-v-chip-space {
+  background: rgba(168, 132, 232, 0.16) !important;
+  color: #d8c2ff !important;
+  border-color: rgba(168, 132, 232, 0.42) !important;
+}
+#sheld #chat .mes_text .apoc-v-scopebar {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 5px !important;
+  margin: 0 0 8px !important;
+}
+#sheld #chat .mes_text .apoc-v-scopebtn {
+  background: rgba(30, 41, 59, 0.72) !important;
+  color: #b9c7d9 !important;
+  border: 1px solid rgba(148, 163, 184, 0.28) !important;
+  border-radius: 999px !important;
+  padding: 2px 9px !important;
+  font-size: 0.78em !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
+#sheld #chat .mes_text .apoc-v-scopebtn.active {
+  background: rgba(77, 179, 209, 0.22) !important;
+  color: #dff8ff !important;
+  border-color: rgba(114, 212, 240, 0.65) !important;
+}
+#sheld #chat .mes_text .apoc-v-linkrow {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 4px 5px !important;
+  margin-top: 5px !important;
+  padding-top: 4px !important;
+  border-top: 1px dashed rgba(77, 179, 209, 0.26) !important;
+}
+#sheld #chat .mes_text .apoc-v-linklbl {
+  font-size: 0.78em !important;
+  font-weight: 700 !important;
+  color: #9ee6fa !important;
+}
+#sheld #chat .mes_text .apoc-v-linkchip {
+  background: rgba(77, 179, 209, 0.14) !important;
+  color: #bfeffd !important;
+  border: 1px solid rgba(77, 179, 209, 0.38) !important;
+  border-radius: 3px !important;
+  padding: 1px 6.5px !important;
+  font-size: 0.77em !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+}
 #sheld #chat .mes_text .apoc-b-kpi-st {
   border-color: rgba(77, 179, 209, 0.42) !important;
   color: #a9ebfc !important;
@@ -3668,6 +3718,32 @@ body.apoc-light #sheld #chat .mes_text :is(.apoc-v-jumpbtn, .custom-apoc-v-jumpb
   background: rgba(18, 108, 134, 0.12) !important;
   color: #0e5469 !important;
   border-color: rgba(18, 108, 134, 0.38) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-chip-space, .custom-apoc-v-chip-space) {
+  background: rgba(108, 70, 168, 0.12) !important;
+  color: #532c8c !important;
+  border-color: rgba(108, 70, 168, 0.36) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-scopebtn, .custom-apoc-v-scopebtn) {
+  background: #f2ede3 !important;
+  color: #36424f !important;
+  border-color: #c2bbb0 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-scopebtn, .custom-apoc-v-scopebtn).active {
+  background: rgba(18, 108, 134, 0.18) !important;
+  color: #083d4d !important;
+  border-color: rgba(18, 108, 134, 0.62) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-linkrow, .custom-apoc-v-linkrow) {
+  border-top-color: rgba(18, 108, 134, 0.26) !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-linklbl, .custom-apoc-v-linklbl) {
+  color: #0e5469 !important;
+}
+body.apoc-light #sheld #chat .mes_text :is(.apoc-v-linkchip, .custom-apoc-v-linkchip) {
+  background: rgba(18, 108, 134, 0.12) !important;
+  color: #0e5469 !important;
+  border-color: rgba(18, 108, 134, 0.36) !important;
 }
 body.apoc-light #sheld #chat .mes_text :is(.apoc-b-kpi-st, .custom-apoc-b-kpi-st) {
   border-color: rgba(18, 108, 134, 0.42) !important;

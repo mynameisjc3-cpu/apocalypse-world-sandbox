@@ -892,7 +892,34 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   assert.strictEqual(dbB.tasks['入冬前北翼跑道与中继巡查'].category, '远征机动', 'B4: Airstrip patrol must remain 远征机动');
   assert.ok(!uB.active.some(t => t.source === 'agenda' && t.title.includes('北风四号')), 'B4: Sub-agenda sharing quoted callsign must absorb into parent task');
 
-  console.log('[OK] 10. Super-Tech full-stack (L1-L8/CSS/WB), pure-mortal zero-leakage & Package B1-B4 verified');
+  // 10F. Bidirectional Convoy <-> Super-Tech & Personal Space (随身空间) 3-way linkage
+  eng.applyDeltaBlock(dbS2, [
+    'UPSERT | EQUIP_MIL | 「苍鹰-Ⅲ型」高空隐形振金复合战甲 | 陆铁装甲与特种战车 | 1套 | 3.5MW方舟核心·振金吸波外甲·万米平流层零下50℃全密封·2.2马赫 | 无限储物空间(时间静止·主角主力战甲)'
+  ].join('\n'), 23);
+  dbS2._hasStorageSpace = true;
+  assert.strictEqual(eng.isPersonalSpaceEquip(dbS2.equips_mil['「苍鹰-Ⅲ型」高空隐形振金复合战甲']), true);
+  assert.strictEqual(eng.isPersonalSpaceEquip(dbS2.equips_mil['「暗隼-Ⅰ型」便携武装警戒无人机']), false);
+  // Reverse cascade: naming ONLY a convoy's drone must pull owning convoy + flagship vehicle too!
+  const l2Rev = eng.retrieveAndAssemblePrompt(dbS2, { userQuery: '检查一下暗隼-Ⅰ型无人机状态', prevAiMes: '' });
+  assert.ok(l2Rev.includes('苍狼跨陆全地形远征车队') && l2Rev.includes('「苍狼」冷聚变装甲悬浮五车编组') && l2Rev.includes('「暗隼-Ⅰ型」'), 'Reverse cascade must pull owning convoy and full convoy super-tech kit when naming a sub-asset');
+  // Personal-space cascade: inspecting own storage space must pull personal super-tech with tag & activate H2
+  const l2Sp = eng.retrieveAndAssemblePrompt(dbS2, { userQuery: '盘点一下自己随身空间里的底牌', prevAiMes: '' });
+  assert.ok(l2Sp.includes('「苍鹰-Ⅲ型」') && l2Sp.includes('［个人随身空间］'), 'Personal-space intent must cascade-pull space super-tech assets with ［个人随身空间］ tag');
+  const rSp = eng.compute4DWorldbookRouteSeed(dbS2, { userQuery: '盘点一下自己随身空间里的底牌', prevAiMes: '' });
+  assert.ok(rSp.codes.includes('H2'), 'Personal-space super-tech inspection must activate H2 bridge');
+  // Vault team card linkage chips + 3-state scope bar (all/space/field) + Base 📦 mark
+  const vTeams = eng.renderVaultHtmlCore(dbS2, 'teams_mil', '');
+  assert.ok(vTeams.bodyHtml.includes('apoc-v-linkchip') && vTeams.bodyHtml.includes('data-vtab="equips_super"'), 'Team card must render clickable super-tech linkage chips');
+  const vSupSpace = eng.renderVaultHtmlCore(dbS2, 'equips_super', '', null, { equipScope: 'space' });
+  assert.ok(vSupSpace.bodyHtml.includes('apoc-v-scopebar') && vSupSpace.bodyHtml.includes('📦 随身空间') && vSupSpace.bodyHtml.includes('「苍鹰-Ⅲ型」') && !vSupSpace.bodyHtml.includes('「苍狼」冷聚变'), 'Space scope filter must isolate personal-space super-tech assets');
+  const vSupField = eng.renderVaultHtmlCore(dbS2, 'equips_super', '', null, { equipScope: 'field' });
+  assert.ok(vSupField.bodyHtml.includes('「苍狼」冷聚变') && !vSupField.bodyHtml.includes('「苍鹰-Ⅲ型」'), 'Field scope filter must isolate deployed base/convoy super-tech assets');
+  const baseSpHtml = eng.renderUniversalBaseOverviewHtml(dbS2, {});
+  assert.ok(baseSpHtml.includes('✦ 📦 「苍鹰-Ⅲ型」'), '[BASE] super-tech strip must mark personal-space assets with 📦');
+  // Mortal no-space save must have ZERO scopebar / space badge leakage
+  assert.ok(!mVault.bodyHtml.includes('apoc-v-scopebar') && !mVault.bodyHtml.includes('随身空间'), 'No-space mortal save must never render personal-space UI');
+
+  console.log('[OK] 10. Super-Tech full-stack (L1-L8/CSS/WB), 3-way convoy/space linkage, pure-mortal zero-leakage & Package B1-B4 verified');
 }
 
 console.log('ALL V2.5.0 STEP-3 & GEMINI HELIUM TESTS PASSED 100%!');

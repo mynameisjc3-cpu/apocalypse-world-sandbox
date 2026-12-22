@@ -1425,6 +1425,13 @@
   const PASSIVE_PYLON_EXCLUSION_RE = /(?:机翼通用挂架|通用武器\/吊舱快拆挂架)/;
   const ACTIVE_SUPER_CORE_RE = /(?:冷核聚变|冷聚变|微缩方舟|方舟核心|超导(?:微储能|储能|固态电池|反重力)|反重力|偏转护盾|电磁轨道|高能脉冲|高能固态激光|零后坐力高能激光|量子惯导|等离子(?:减阻|推进|炮)|冷核电推|无人制造母机|战甲|魔导核心|灵能核心)/i;
 
+  const PERSONAL_SPACE_LOC_RE = /(?:(?:随身|储物|静止|次元|便携|折叠)空间|贴身配属|个人专属(?:库|格纳)?)/;
+
+  function isPersonalSpaceEquip(e) {
+    if (!e || typeof e !== 'object') return false;
+    return PERSONAL_SPACE_LOC_RE.test(String(e.location || ''));
+  }
+
   function isSuperTechEquip(e) {
     if (!e || typeof e !== 'object') return false;
     if (e.superTech === true) return true;
@@ -1457,17 +1464,21 @@
       const num = reactorMwM[1].replace(/\s+/g, '');
       addUniq(energyHits, /冷核|冷聚变|聚变/.test(reactorMwM[0]) ? `${num}冷聚变` : `${num}方舟核`);
     } else if (/微缩方舟|方舟核心/.test(powerBlob)) addUniq(energyHits, '微缩方舟核');
-    else if (/冷核电推/.test(powerBlob)) addUniq(energyHits, '冷核电推');
+    else if (/冷核电推|冷核微电弧|冷核能量包/.test(powerBlob)) addUniq(energyHits, /微电弧/.test(powerBlob) ? '冷核微电弧' : (/能量包/.test(powerBlob) ? '冷核能量包' : '冷核电推'));
     else if (/冷核聚变|冷聚变|微型聚变|核聚变/.test(powerBlob)) addUniq(energyHits, '冷核聚变');
     else if (/反物质|零点能/.test(powerBlob)) addUniq(energyHits, powerBlob.match(/反物质|零点能/)[0]);
     else if (/(?:魔导|灵能|奥术|以太|炼金|灵石)(?:核心|炉|动力|反应|引擎)/.test(powerBlob)) {
       addUniq(energyHits, powerBlob.match(/(?:魔导|灵能|奥术|以太|炼金|灵石)(?:核心|炉|动力|反应|引擎)/)[0]);
     }
-    if (/超导固态电池/.test(powerBlob)) addUniq(energyHits, '超导固态电池');
-    else if (/超导微储能/.test(powerBlob)) addUniq(energyHits, '超导微储能');
+    if (/微缩冷源电池|特种冷源电池|冷源电池/.test(powerBlob)) addUniq(energyHits, '微缩冷源电池');
+    else if (/超导固态电池/.test(powerBlob)) addUniq(energyHits, '超导固态电池');
+    else if (/固态锂硫电池/.test(powerBlob)) addUniq(energyHits, '固态锂硫电池');
+    else if (/冷核电容/.test(powerBlob)) addUniq(energyHits, '冷核电容储能');
+    else if (/聚变电容/.test(powerBlob)) addUniq(energyHits, '聚变电容储能');
+    else if (/超导微储能|超导快充微储能/.test(powerBlob)) addUniq(energyHits, '超导微储能');
     else if (/超导储能|超导飞轮储能/.test(powerBlob)) addUniq(energyHits, '超导储能');
-    else if (/固态[^\n，,。；;｜|]{0,4}(?:电池|电容|储能)/.test(powerBlob)) addUniq(energyHits, '固态储能');
-    if (!energyHits.length && /(?:接入[^\n，,。；;｜|]{0,8}(?:电网|微电网|舰船)|与[^\n，,。；;｜|]{0,10}并网|光伏储能|防冻光伏|离网太阳能|太阳能)/.test(powerBlob)) {
+    else if (/微储能(?:电池|舱)?|固态[^\n，,。；;｜|]{0,4}(?:电池|电容|储能)/.test(powerBlob)) addUniq(energyHits, '固态微储能');
+    if (!energyHits.length && /(?:接入[^\n，,。；;｜|]{0,8}(?:电网|微电网|舰船)|与[^\n，,。；;｜|]{0,12}并网|母线并网|光伏储能|防冻光伏|防冰雹光伏|离网太阳能|太阳能)/.test(powerBlob)) {
       addUniq(energyHits, /光伏/.test(powerBlob) ? '离网光伏储能' : (/太阳能/.test(powerBlob) ? '离网太阳能' : '并网供电'));
     }
 
@@ -1499,9 +1510,11 @@
     } else if (/耐寒冗余[^\n，,。；;｜|）)\]]{0,6}/.test(blob)) {
       addUniq(weatherHits, blob.match(/耐寒冗余[^\n，,。；;｜|）)\]]{0,6}/)[0]);
     }
+    if (/主动电磁防除冰|防除冰/.test(blob)) addUniq(weatherHits, '主动防除冰');
+    if (/十二级台风|抗十级海风|十级海风/.test(blob)) addUniq(weatherHits, /十二级台风/.test(blob) ? '抗12级台风' : '抗10级海风');
     if (/全天候/.test(blob)) addUniq(weatherHits, '全天候');
-    if (/防盐雾|抗盐雾/.test(blob)) addUniq(weatherHits, '防盐雾');
-    if (/耐高温|全密封/.test(blob)) addUniq(weatherHits, /全密封/.test(blob) ? '全密封防护' : '耐高温');
+    if (/防盐雾|抗盐雾|耐盐雾|百年盐雾/.test(blob)) addUniq(weatherHits, '防盐雾');
+    if (/耐高温|全密封|气密防生/.test(blob)) addUniq(weatherHits, /全密封|气密防生/.test(blob) ? '全密封防护' : '耐高温');
     if (isOrbital) addUniq(weatherHits, '轨道真空稳态');
 
     // 4. Core performance / output highlight
@@ -1695,6 +1708,7 @@
     EXPLICIT_SUPER_TECH_CAT_RE,
     SUPER_TECH_EQUIP_RE,
     isSuperTechEquip,
+    isPersonalSpaceEquip,
     extractSuperTechTraits,
     partitionEquipTables,
     AUX_SPAREPART_OR_METER_EQUIP_RE,

@@ -461,6 +461,7 @@
   let recentlyAbortedAuditAt = 0;
   let activeTab = 'npcs';
   let searchFilter = '';
+  let vaultEquipScope = 'all';
   let showFullBaseHardware = true;
   let showPerimeterNodes = true;
   let selectedBaseAnchorKey = '';
@@ -1013,7 +1014,7 @@
   }
 
   function buildVaultHtml(db) {
-    const res = renderVaultHtmlCore(db, activeTab, searchFilter, auditUiState);
+    const res = renderVaultHtmlCore(db, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
     activeTab = res.resolvedTab;
     return res.html;
   }
@@ -1749,16 +1750,33 @@
   }
 
   function bindVaultDrawerControls(drawer, latestEl) {
-    const onTabClickDelegate = (ev) => {
+    const onVaultActionDelegate = (ev) => {
+      const scopeBtn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-vscope]') : null;
+      if (scopeBtn && drawer.contains(scopeBtn)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        vaultEquipScope = scopeBtn.dataset.vscope || 'all';
+        drawer.open = true;
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+        activeTab = res.resolvedTab;
+        patchVaultLiveDom(drawer, res);
+        return;
+      }
       const btn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-vtab]') : null;
       if (!btn || !drawer.contains(btn)) return;
       ev.preventDefault();
       ev.stopPropagation();
       activeTab = btn.dataset.vtab || 'npcs';
+      if (btn.dataset && typeof btn.dataset.vsearch === 'string') {
+        searchFilter = btn.dataset.vsearch;
+        vaultEquipScope = 'all';
+        const inp = drawer.querySelector('.apoc-v-search');
+        if (inp) inp.value = searchFilter;
+      }
       drawer.open = true;
       const searchFocused = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
-      if (searchFocused) {
-        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
+      if (searchFocused || (btn.dataset && typeof btn.dataset.vsearch === 'string')) {
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
         activeTab = res.resolvedTab;
         patchVaultLiveDom(drawer, res);
       } else {
@@ -1766,9 +1784,9 @@
       }
     };
     const tabsBox = drawer.querySelector('.apoc-v-tabs');
-    if (tabsBox) tabsBox.addEventListener('click', onTabClickDelegate);
+    if (tabsBox) tabsBox.addEventListener('click', onVaultActionDelegate);
     const listBox = drawer.querySelector('.apoc-v-list');
-    if (listBox) listBox.addEventListener('click', onTabClickDelegate);
+    if (listBox) listBox.addEventListener('click', onVaultActionDelegate);
 
     const searchInput = drawer.querySelector('.apoc-v-search');
     if (searchInput) {
@@ -1776,7 +1794,7 @@
         searchFilter = ev.target.value || '';
         const chatEl = getChatScrollEl();
         const prevDrawerTop = drawer.getBoundingClientRect().top;
-        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
         activeTab = res.resolvedTab;
         patchVaultLiveDom(drawer, res);
         if (chatEl) {
@@ -1985,7 +2003,7 @@
       const searchFocusedInVault = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
       if (wasOpen) {
         if (searchFocusedInVault) {
-          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState);
+          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
           activeTab = res.resolvedTab;
           patchVaultLiveDom(drawer, res);
         } else {

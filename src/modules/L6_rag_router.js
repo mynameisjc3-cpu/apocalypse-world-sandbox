@@ -121,6 +121,7 @@
       stripEphemeralLookPropsForL2,
       isSyntheticId,
       isSuperTechEquip,
+      isPersonalSpaceEquip,
       extractSuperTechTraits,
       partitionEquipTables,
       scoreEquipImportance,
@@ -1655,12 +1656,14 @@
     const fmtTeamCiv = (t) => `  - [民事团队] ${idPfx(t)}${t.name}（${t.category}）｜负责:${t.leader || '-'}｜编制:${t.count || '-'}｜驻地:${t.location || '-'}｜职能:${t.duty || '-'}｜状态:${t.state || '在岗'}`;
     const fmtTeamMil = (t) => `  - [武装团队] ${idPfx(t)}${t.name}（${t.branch}）｜主官:${t.commander || '-'}｜兵力:${t.strength || '-'}｜驻防:${t.deployment || '-'}${t.duty ? '｜职责:' + t.duty : ''}｜装备:${t.gear || '-'}｜状态:${t.readiness || '战备'}`;
     const fmtEqCiv = (e) => {
+      const spTag = (typeof isPersonalSpaceEquip === 'function' && isPersonalSpaceEquip(e)) ? '［个人随身空间］' : '';
       const bbTag = BLACKBOX_ASSET_RE.test(`${e.model || ''} ${e.location || ''} ${e.spec || ''}`) ? '［黑箱底牌·未授权NPC仅知脱敏代称］' : '';
-      return `  - [民用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}）｜规格:${e.spec || '标准在役'}｜位置:${e.location || '-'}${bbTag}`;
+      return `  - [民用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}）｜规格:${e.spec || '标准在役'}｜位置:${e.location || '-'}${spTag}${bbTag}`;
     };
     const fmtEqMil = (e) => {
+      const spTag = (typeof isPersonalSpaceEquip === 'function' && isPersonalSpaceEquip(e)) ? '［个人随身空间］' : '';
       const bbTag = BLACKBOX_ASSET_RE.test(`${e.model || ''} ${e.location || ''} ${e.loadout || ''}`) ? '［黑箱底牌·未授权NPC仅知脱敏代称］' : '';
-      return `  - [军用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}${e.originCiv ? '·民改军' : ''}）｜挂载:${e.loadout || '制式列装'}｜部署:${e.location || '-'}${bbTag}`;
+      return `  - [军用设备] ${idPfx(e)}${e.model} × ${e.count}（${e.category}${e.originCiv ? '·民改军' : ''}）｜挂载:${e.loadout || '制式列装'}｜部署:${e.location || '-'}${spTag}${bbTag}`;
     };
     const fmtSite = (s) => `  - [${s.stage === 'wip' ? '在建/在途(禁作实景)' : '已落成实景'}] ${idPfx(s)}${s.siteName} · ${s.zoneName}：${s.detail}`;
     const fmtNode = (n) => `  - [周边节点] ${idPfx(n)}${n.name}（${n.vector || '-'}）｜威胁：${n.threat || '-'}｜设施：${n.assets || '-'}｜状态：${n.status || '已探明'}`;
@@ -1728,15 +1731,21 @@
     const hasTechOrMilQuery = /(?:防卫|合成营|巡逻|清剿|交火|直升机|运输机|跑道|船队|码头|铁路|专列|五轴|CNC|母机|反应堆|聚变|超导|战甲|基建|动工|竣工|水电站|大坝|BSL|毒株|测序|温室|农牧|宪章|联席|大会|工坊|车间|研发|蓝图|港口|舰|矿|产线|远征|出征|出行|起程|冬训|冬改|编队|车队|路线|排期|制定[^\n]{0,8}(?:目标|计划|方案|方向)|调兵|采购|扩建|修|造|查|巡|视察|检阅|汇报|开会|部署|出动|搜刮|突围|交易|部队|战备|武器|军火|弹药|厨房|主厨|食堂|口粮|罐头)/.test(resolvedQuery);
     const isPure1v1Nsfw = nsfwOpen && ((isPure56CardTurnL2 && !hasTechOrMilSuppL2) || (!hasPluralCueGlobal && !hasTechOrMilQuery));
 
+    const PERSONAL_SPACE_INTENT_RE = /(?:(?:随身|储物|静止|次元)空间|空间(?:里|内|库|底牌|取出|拿出|清点|盘点|启封|调出)|我的库|自己的库|个人库|压箱底|换装战甲|着甲|穿甲|战甲|护盾|原型机|原锭|原生振金|钯铱|超导丝)/;
+    const allStItemsL2 = typeof partitionEquipTables === 'function' ? partitionEquipTables(db).superTech.map(x => x.item) : [];
+    const hasPersonalSpaceAssets = Boolean(db?._hasStorageSpace) || (typeof isPersonalSpaceEquip === 'function' && [...Object.values(db.equips_mil || {}), ...Object.values(db.equips_civ || {})].some(e => isPersonalSpaceEquip(e)));
+    const personalSpaceIntent = !isPure1v1Nsfw && hasPersonalSpaceAssets && PERSONAL_SPACE_INTENT_RE.test(resolvedQuery);
+
     // Check direct operational entity hits BEFORE deciding isCasualSoloTurn (fixes vacuous-truth bug when activeDomains is empty!)
     const directTeamHitInQuery = [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})].some(t => {
       if (!t || !t.name) return false;
       const al = uniqueTeamAliases.get(t.name) || [];
       return resolvedQuery.includes(t.name) || (t.id && resolvedQuery.includes(t.id)) || al.some(a => resolvedQuery.includes(a));
     });
-    const directSuperTechHitInQuery = typeof partitionEquipTables === 'function' && partitionEquipTables(db).superTech.some(({ item }) =>
+    const directHitStItems = allStItemsL2.filter(item =>
       buildEquipDirectTokens(item).some(tk => tk.length >= 2 && resolvedQuery.includes(tk))
     );
+    const directSuperTechHitInQuery = directHitStItems.length > 0;
     const unifiedActiveTasksL2 = typeof collectUnifiedTasks === 'function' ? (collectUnifiedTasks(db).active || []) : [];
     const hitActiveTasksL2 = unifiedActiveTasksL2.filter(tk => {
       if (!tk || !tk.title) return false;
@@ -1744,7 +1753,7 @@
       if (resolvedQuery.includes(tk.title)) return true;
       return (uniqueTeamAliases.size > 0) && [...uniqueTeamAliases.values()].flat().some(a => a.length >= 2 && tk.title.includes(a) && resolvedQuery.includes(a));
     });
-    const hasDirectOpsEntityHit = directTeamHitInQuery || directSuperTechHitInQuery || hitActiveTasksL2.length > 0;
+    const hasDirectOpsEntityHit = directTeamHitInQuery || directSuperTechHitInQuery || personalSpaceIntent || hitActiveTasksL2.length > 0;
 
     const LEISURE_ONLY_DOMAINS = new Set(['dom_food', 'dom_tcm', 'dom_art']);
     const onlyLeisureDomains = activeDomains.size > 0
@@ -1801,13 +1810,44 @@
       if (topTeamLeaders.has(entry.item.name)) entry.score += 18;
     }
 
-    // Ownership-first Cascade-Pull signals from directly hit teams & active tasks
+    // Bidirectional Ownership Cascade: (A) directly hit teams/tasks -> super-tech kit, AND (B) directly hit super-tech -> owning convoy/team -> full convoy super-tech kit!
+    const reverseOwnedTeamNames = new Set();
+    if (cascadeAllowed && directHitStItems.length) {
+      const allTeamEntries = [...teamMilList, ...teamCivList];
+      for (const stItem of directHitStItems) {
+        const stOwnerHay = `${stItem.location || ''} ${stItem.model || ''}`;
+        const stRawQuoted = [...String(stItem.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
+        const matchGearQ = (gearStr, qn) => {
+          if (!gearStr || !qn) return false;
+          if (gearStr.includes(qn)) return true;
+          const genM = qn.match(/^(.+?)-([ⅠⅡⅢⅣⅤ\d]+)型?$/);
+          if (!genM) return false;
+          const stem = genM[1].trim();
+          const gen = genM[2];
+          if (stem.length < 2 || !gearStr.includes(stem)) return false;
+          const og = gearStr.match(new RegExp(`${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[-—]?([ⅠⅡⅢⅣⅤ\\d]+)型?`));
+          return !og || og[1] === gen;
+        };
+        const ownerMatches = allTeamEntries.filter(({ item: t }) => {
+          const al = uniqueTeamAliases.get(t.name) || [];
+          return stOwnerHay.includes(t.name) || al.some(a => a.length >= 2 && stOwnerHay.includes(a));
+        });
+        const chosenOwners = ownerMatches.length
+          ? ownerMatches
+          : (stRawQuoted.length ? allTeamEntries.filter(({ item: t }) => t.gear && stRawQuoted.some(q => matchGearQ(String(t.gear), q))) : []);
+        for (const entry of chosenOwners) {
+          reverseOwnedTeamNames.add(entry.item.name);
+          entry.score += 24;
+        }
+      }
+    }
+
     const hitTeams = cascadeAllowed
       ? [...teamMilList, ...teamCivList].filter(x => {
           const t = x.item;
           const al = uniqueTeamAliases.get(t.name) || [];
           const directHit = resolvedQuery.includes(t.name) || (t.id && resolvedQuery.includes(t.id)) || al.some(a => resolvedQuery.includes(a));
-          return directHit || x.score >= 28;
+          return directHit || reverseOwnedTeamNames.has(t.name) || x.score >= 28;
         })
       : [];
     const hitTeamSet = new Set(hitTeams.map(x => x.item.name));
@@ -1835,6 +1875,7 @@
       const keyTokens = buildEquipDirectTokens(e);
       let sc = scoreRecord(`${e.model} ${e.category} ${desc} ${e.location}`, keyTokens, resolvedQuery, effNonNpcContext, activeDomains, effNonNpcBgDomains);
       const isSt = typeof isSuperTechEquip === 'function' && isSuperTechEquip(e);
+      const inPersonalSpace = typeof isPersonalSpaceEquip === 'function' && isPersonalSpaceEquip(e);
       const primaryDirectHit = keyTokens.some(tk => tk.length >= 2 && resolvedQuery.includes(tk));
       let cascadeReason = '';
       if (cascadeAllowed) {
@@ -1850,6 +1891,10 @@
             sc += isSt ? 26 : 14;
             cascadeReason = 'gear_task';
           }
+        }
+        if (personalSpaceIntent && isSt && inPersonalSpace) {
+          sc += 32;
+          if (!cascadeReason) cascadeReason = 'personal_space';
         }
         if (primaryDirectHit) {
           sc += isSt ? 14 : 8;
@@ -2452,22 +2497,25 @@
       const h2PassiveHits = !dampenPassiveScene ? (cleanScene.match(new RegExp(h2Re.source, 'g')) || []).length : 0;
       let h2OpsBridge = false;
       if (!dampenPassiveScene && !nsfwActive && db && typeof partitionEquipTables === 'function') {
-        const opsVerbRe = /(?:改装|冬改|冬训|升级|增产|试制|加产|检修|评估|性能|衰减|极寒|抗寒|耐寒|出征|出行|筹备|配装|规划|目标)/;
-        if (opsVerbRe.test(intentForScan)) {
-          const stItems = partitionEquipTables(db).superTech.map(x => x.item);
-          const hitsStModel = stItems.some(e => {
-            const qm = [...String(e.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
-            return intentForScan.includes(e.model) || qm.some(q => intentForScan.includes(q.replace(/-[ⅠⅡⅢⅣⅤ\d]+型?$/, '')));
-          });
-          const hitsStOwnerTeam = !hitsStModel && Object.values(db.teams_mil || {}).some(t => {
-            if (!t || !t.name) return false;
-            const leadM = String(t.name).match(/^([\u4e00-\u9fa5]{2,4})(?:跨陆|全地形|远征|合成|装甲|机械化|特遣|先遣)/);
-            const matchedTeam = intentForScan.includes(t.name) || (leadM && intentForScan.includes(leadM[1]));
-            if (!matchedTeam) return false;
-            return stItems.some(e => `${e.location || ''} ${e.model || ''}`.includes(leadM ? leadM[1] : t.name));
-          });
-          h2OpsBridge = hitsStModel || hitsStOwnerTeam;
-        }
+        const stItems = partitionEquipTables(db).superTech.map(x => x.item);
+        const hitsStModelDirect = stItems.some(e => {
+          const qm = [...String(e.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
+          return intentForScan.includes(e.model) || qm.some(q => intentForScan.includes(q.replace(/-[ⅠⅡⅢⅣⅤ\d]+型?$/, '')));
+        });
+        const spaceStBridge = Boolean(
+          typeof isPersonalSpaceEquip === 'function' &&
+          stItems.some(e => isPersonalSpaceEquip(e)) &&
+          /(?:(?:随身|储物|静止|次元)空间|空间(?:里|内|库|底牌|取出|拿出|清点|盘点|启封)|我的库|自己的库|个人库|压箱底|战甲|护盾|原型机)/.test(intentForScan)
+        );
+        const opsVerbRe = /(?:改装|冬改|冬训|升级|增产|试制|加产|检修|检查|评估|性能|衰减|极寒|抗寒|耐寒|出征|出行|筹备|配装|配置|规划|目标|盘点|调动)/;
+        const hitsStOwnerTeam = opsVerbRe.test(intentForScan) && Object.values(db.teams_mil || {}).some(t => {
+          if (!t || !t.name) return false;
+          const leadM = String(t.name).match(/^([\u4e00-\u9fa5]{2,4})(?:跨陆|全地形|远征|合成|装甲|机械化|特遣|先遣)/);
+          const matchedTeam = intentForScan.includes(t.name) || (leadM && intentForScan.includes(leadM[1]));
+          if (!matchedTeam) return false;
+          return stItems.some(e => `${e.location || ''} ${e.model || ''}`.includes(leadM ? leadM[1] : t.name));
+        });
+        h2OpsBridge = hitsStModelDirect || hitsStOwnerTeam || spaceStBridge;
       }
       if (isTurn1 || h2Re.test(intentForScan) || h2PassiveHits >= 2 || h2OpsBridge) {
         routeSet.add('H2');
