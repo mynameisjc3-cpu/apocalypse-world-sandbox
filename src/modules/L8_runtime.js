@@ -396,6 +396,7 @@
       findRecordAcrossTablesById,
       stripApocCotBlocks,
       createEmptyDb,
+      isRefusalAiFloor,
       isIncompleteTruncatedAiFloor,
       APOC_BAR_RE,
       extractFloorTimelineMeta,
@@ -2236,7 +2237,11 @@
     if (wasMainGen && !lastTurnWasStopped) {
       const ctxNow = getStContext();
       const lastChatMsg = Array.isArray(ctxNow?.chat) && ctxNow.chat.length > 1 ? ctxNow.chat[ctxNow.chat.length - 1] : null;
-      const endedTruncated = Boolean(lastChatMsg && !lastChatMsg.is_user && isIncompleteTruncatedAiFloor(lastChatMsg.mes || ''));
+      const endedRefusal = Boolean(lastChatMsg && !lastChatMsg.is_user && typeof isRefusalAiFloor === 'function' && isRefusalAiFloor(lastChatMsg.mes || ''));
+      if (endedRefusal && host.toastr && typeof host.toastr.warning === 'function') {
+        host.toastr.warning('检测到上游模型拒答楼层，已自动隔离（未写入档案库、下轮发送将自动剥离防连锁拒答）。建议删除或微调本轮指令后重试。', '末日大世界 · 拒答防污染', { timeOut: 7000 });
+      }
+      const endedTruncated = endedRefusal || Boolean(lastChatMsg && !lastChatMsg.is_user && isIncompleteTruncatedAiFloor(lastChatMsg.mes || ''));
       if (!endedTruncated && isApocCharacter(ctxNow) && Array.isArray(ctxNow.chat)) {
         const curRounds = countCompletedAiRounds(ctxNow.chat);
         const lastAudited = typeof ctxNow.chatMetadata?.apoc_last_audited_ai_round === 'number'
@@ -2745,7 +2750,7 @@
 
   host[RUNTIME_KEY] = {
     version: DB_VERSION,
-    engineRelease: '2.5.2-modular',
+    engineRelease: '2.6.0-modular',
     layers: typeof host.Array === 'function' ? host.Array.from(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']) : ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'],
     dispose,
     getDb: () => activeDb,

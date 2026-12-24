@@ -1758,6 +1758,32 @@ body,
   padding: 14px 0 !important;
 }
 
+/* 随身空间便携测量/检测仪器可展开折叠组 */
+#sheld #chat .mes_text details.apoc-v-fold-inst {
+  background: rgba(19, 27, 40, 0.92) !important;
+  border: 1px dashed rgba(148, 163, 184, 0.34) !important;
+  border-radius: 5px !important;
+  margin-top: 6px !important;
+}
+#sheld #chat .mes_text details.apoc-v-fold-inst > summary {
+  background: rgba(148, 163, 184, 0.09) !important;
+  color: #b7c8de !important;
+  font-family: var(--u-sans) !important;
+  font-size: 0.82em !important;
+  font-weight: 600 !important;
+  height: auto !important;
+  min-height: 32px !important;
+  line-height: 1.4 !important;
+  padding: 6px 10px 6px 26px !important;
+  cursor: pointer !important;
+}
+#sheld #chat .mes_text .apoc-v-fold-inst-body {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+  padding: 7px 8px 8px !important;
+}
+
 /* 二级隐私折叠条（各部位精细 NSFW 私密档案） */
 #sheld #chat .mes_text details.apoc-v-nsfw {
   background: #17131d !important;

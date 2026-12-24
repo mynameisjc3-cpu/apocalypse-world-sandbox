@@ -106,6 +106,8 @@
       escHtml,
       scoreEquipImportance,
       isPersonalSpaceEquip,
+      isFoldablePortableInstrumentEquip,
+      summarizeFoldedPortableInstruments,
       extractSuperTechTraits,
       partitionEquipTables,
       parseNodeTransportDimensions,
@@ -734,7 +736,14 @@
         </div>`).join('') : renderEmptyWithJump('暂无匹配军用设备'));
     } else if (resolvedTab === 'equips_civ') {
       const scC = renderEquipScopeBar(eCiv, x => x);
-      bodyHtml = scC.barHtml + (scC.scoped.length ? scC.scoped.map(e => `
+      const isFoldable = (item) => typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(item, db);
+      const primaryCiv = [];
+      const foldedInst = [];
+      for (const e of scC.scoped) {
+        if (isFoldable(e)) foldedInst.push(e);
+        else primaryCiv.push(e);
+      }
+      const renderCivCard = (e) => `
         <div class="apoc-v-card">
           <div class="apoc-v-head">
             ${e.id && !hideSynId(e) ? `<span class="apoc-v-chip apoc-v-idchip">#${escHtml(e.id)}</span>` : ''}
@@ -744,7 +753,19 @@
             ${isSpaceEq(e) ? `<span class="apoc-v-chip apoc-v-chip-space">📦 随身空间</span>` : ''}
           </div>
           <div class="apoc-v-meta">部署位置：${escHtml(e.location || '-')} ${splitChipDetail(e.count).note ? `｜ 数量备注：${escHtml(splitChipDetail(e.count).note)} ` : ''}${e.spec ? `｜ 规格：${escHtml(e.spec)}` : ''}</div>
-        </div>`).join('') : renderEmptyWithJump('暂无匹配民用设备'));
+        </div>`;
+      const foldSummaryLabel = typeof summarizeFoldedPortableInstruments === 'function'
+        ? summarizeFoldedPortableInstruments(foldedInst)
+        : `随身空间便携测量与检测仪器（共 ${foldedInst.length} 项）`;
+      const foldedHtml = foldedInst.length
+        ? `<details class="apoc-v-fold-inst"${q ? ' open' : ''}>
+            <summary>📦 ${escHtml(foldSummaryLabel)}</summary>
+            <div class="apoc-v-fold-inst-body">${foldedInst.map(renderCivCard).join('')}</div>
+          </details>`
+        : '';
+      bodyHtml = scC.barHtml + ((primaryCiv.length || foldedInst.length)
+        ? (primaryCiv.map(renderCivCard).join('') + foldedHtml)
+        : renderEmptyWithJump('暂无匹配民用设备'));
     } else if (resolvedTab === 'equips_super') {
       const scS = renderEquipScopeBar(stFiltered, x => x.item);
       bodyHtml = scS.barHtml + (scS.scoped.length ? scS.scoped.map(({ item: e, isMil }) => {

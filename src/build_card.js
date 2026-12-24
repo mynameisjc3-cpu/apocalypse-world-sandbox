@@ -23,7 +23,7 @@ const CARD_VERSION = pkg.version;
 if (!CARD_VERSION || typeof CARD_VERSION !== 'string') {
   throw new Error('Missing valid version in package.json');
 }
-const ENGINE_VERSION = pkg.engineVersion || '2.5.2-Modular';
+const ENGINE_VERSION = pkg.engineVersion || '2.6.0-Modular';
 const FULL_VERSION = 'Formal-V' + CARD_VERSION + '-EngineV' + ENGINE_VERSION;
 
 const baseCard = JSON.parse(fs.readFileSync(BASE_CARD_PATH, 'utf8'));
@@ -153,7 +153,7 @@ const guideTxt = [
   '1. 阶梯冻结 L1 缓存 ＋ 意图自适应 L2（Gemini Helium 95% 隐式缓存跃升）：长档（>30 轮）自动将基线 L1 确定性冻结进缓存前缀（吃满 Helium / G4 95% 缓存折扣，$0.075/1M vs $1.50/1M），@D1 仅发轻量 L1 增量与高信噪比 L2 详档，日常/1v1 亲密轮自动降噪，总输入账单直降约 40%~55%。',
   '2. Gemini Helium（gemini-helium）原生适配：L8 薄代理桥接自动识别 gemini-helium 与 gemini-4-* 官方兼容端点，支持 minimal / low / medium / high / xhigh 五档思考（自动将 none 映射为 minimal 防 400），并精简 UID 33 @D0（减半未缓存字数）＋ 强化沉浸反压缩三模式叙事路由，避免 Helium 默认精简输出压缩剧情张力。',
   '3. 移动端百倍性能与丝滑交互：dedupeEquipTable 预计算提速 100×（496 楼 finalize 从 3.6s 降至 ~0.16s）；合成记录隔离至 9001+ 保留号段零误删；7 条 O(N²) 展示正则默认关闭改由 L8 单遍 O(N) DOM 高亮无损接管（0 楼 0ms、流式零卡顿）；闭合抽屉懒渲染、Fold 8 120Hz 累计位移防跳屏、搜索框焦点保护与 105 秒 AI 复检看门狗。',
-  '4. [VAULT] 军/民/✦超时代三栏架构 ＋ 车队/随身空间三向联动与物理代差锁：设备按军用/民用/✦超时代科技互斥分区（纯凡人档自动隐藏零污染），自动提取能源·材料·耐候·出力四维徽章并启用 8 路径规格保真锁（短态近况入｜近况：不覆写原规格）；支持团队↔超时代装备双向整套级联拉齐、随身空间（📦）底牌联动筛选与 L2/H2 物理代差反降维硬锁。',
+  '4. [VAULT] 军/民/✦超时代三栏架构 ＋ 便携仪器自动折叠 ＋ 车队/随身空间三向联动与物理代差锁：设备按军用/民用/✦超时代科技互斥分区（纯凡人档自动隐藏零污染），自动提取能源·材料·耐候·出力四维徽章并启用 8 路径规格保真锁；随身空间便携测量/检测仪器在 L1/L2 自动折叠为单行汇总、在 [VAULT] 收纳入可展开折叠组（搜索或点名即刻展开零丢失）；同时配备跨表/标题防误覆写护盾与拒答楼层自动隔离净化机制。',
   '',
   '二、快速导入与酒馆推荐设置（推荐模型：gemini-helium / gemini-4-neon / gemini-4-carbon）：',
   '1. 导入 末日大世界_正式版_V1.0.json（勾选导入随卡世界书与局部正则，确认本角色卡已加入局部正则白名单 character_allowed_regex），并在扩展中开启 TavernHelper 脚本运行权限与 render.enabled = true。',

@@ -922,4 +922,117 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   console.log('[OK] 10. Super-Tech full-stack (L1-L8/CSS/WB), 3-way convoy/space linkage, pure-mortal zero-leakage & Package B1-B4 verified');
 }
 
+// =========================================================================
+// 11. V1.5.0 / Engine V2.6.0-Modular Verification:
+//     - Workstream C: Portable Check-In Instrument Folding (L1/Frozen/Delta/L2/VAULT)
+//     - Workstream F1: Cross-Table #Sxx & Title-Mismatch #TKxx Task Hijack Guard
+//     - Workstream E4: Refusal Floor Isolation (DB + API Context Stripping + Role Alternation)
+//     - Workstream A/B/D/E: WB Slimming, Realistic Cost Rule & #32 Linkage Preservation
+// =========================================================================
+{
+  // 11A. Workstream C — Portable Instrument Folding
+  const dbC = eng.createEmptyDb();
+  dbC._hasStorageSpace = true;
+  eng.applyDeltaBlock(dbC, [
+    'UPSERT | EQUIP_CIV | 徕卡 DISTO X4 激光测距仪 | 科研医疗民生 | 1台 | 精准测距150m | 随身静止空间',
+    'UPSERT | EQUIP_CIV | 福禄克 87V 工业数字万用表 | 科研医疗民生 | 1台 | 真有效值工业万用表 | 无限储物空间',
+    'UPSERT | EQUIP_CIV | 三丰数显游标卡尺 | 科研医疗民生 | 2把 | 0.01mm精度 | 随身空间',
+    'UPSERT | EQUIP_CIV | 徕卡全站仪(基地实装) | 科研医疗民生 | 1台 | 测绘全站仪 | 西湾码头测绘班',
+    'UPSERT | EQUIP_CIV | 德玛吉五轴精密加工中心 | 工业母机产线 | 2台 | 五轴联动重型母机 | 随身静止空间'
+  ].join('\n'), 5);
+  assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbC.equips_civ['徕卡 DISTO X4 激光测距仪'], dbC), true, 'Space portable laser meter must fold');
+  assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbC.equips_civ['福禄克 87V 工业数字万用表'], dbC), true, 'Space multimeter must fold');
+  assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbC.equips_civ['三丰数显游标卡尺'], dbC), true, 'Space caliper must fold');
+  assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbC.equips_civ['徕卡全站仪(基地实装)'], dbC), false, 'Deployed non-space instrument must NOT fold');
+  assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbC.equips_civ['德玛吉五轴精密加工中心'], dbC), false, 'Heavy 5-axis CNC in space must NOT fold');
+
+  const l1C = eng.buildL1Index(dbC);
+  assert.ok(l1C.includes('随身精密仪器包(共3项') && l1C.includes('徕卡') && !l1C.includes('福禄克 87V'), 'Full L1 must fold 3 space instruments into 1 compact summary');
+  const frozenC = eng.buildFrozenL1Baseline(dbC);
+  assert.ok(frozenC.includes('随身精密仪器包(共3项') && !frozenC.includes('三丰数显游标卡尺'), 'Frozen L1 must fold space instruments');
+  const l2NormalC = eng.retrieveAndAssemblePrompt(dbC, { userQuery: '检查西湾码头物资与加工中心', prevAiMes: '' });
+  assert.ok(!l2NormalC.includes('福禄克 87V 工业数字万用表'), 'Normal L2 must not waste budget on folded space instruments');
+  const l2DirectC = eng.retrieveAndAssemblePrompt(dbC, { userQuery: '从空间取出福禄克 87V 万用表检修电路', prevAiMes: '' });
+  assert.ok(l2DirectC.includes('福禄克 87V 工业数字万用表'), 'Direct model/instrument query must unfold item in L2 immediately');
+  const vCivClosed = eng.renderVaultHtmlCore(dbC, 'equips_civ', '');
+  assert.ok(vCivClosed.bodyHtml.includes('apoc-v-fold-inst') && !vCivClosed.bodyHtml.includes('apoc-v-fold-inst" open'), '[VAULT] must render collapsed foldable group when not searching');
+  const vCivSearch = eng.renderVaultHtmlCore(dbC, 'equips_civ', '福禄克');
+  assert.ok(vCivSearch.bodyHtml.includes('apoc-v-fold-inst" open') && vCivSearch.bodyHtml.includes('福禄克 87V'), '[VAULT] search hit must auto-open folded instrument drawer');
+
+  // 11B. Workstream F1 — Cross-Table #Sxx & Title-Mismatch #TKxx Task Hijack Guard
+  const dbF1 = eng.createEmptyDb();
+  eng.applyDeltaBlock(dbF1, [
+    'UPSERT | SITE | 北星湾::主港船坞 | 已落成实景 | 万吨级干船坞',
+    'UPSERT | SITE | 北星湾::冷库扩建 | 在建进度 | 50%｜主体完工',
+    'UPSERT | TASK | 北线铁路冬季清雪保通 | 远征机动 | 陆远 | 40% | 2022.02.20 | 除雪机车推进中'
+  ].join('\n'), 10);
+  const builtSiteId = dbF1.sites['北星湾::主港船坞'].id;
+  const wipSiteId = dbF1.sites['北星湾::冷库扩建'].id;
+  const origTkId = dbF1.tasks['北线铁路冬季清雪保通'].id;
+  eng.applyDeltaBlock(dbF1, [
+    // Built site ID passed to TASK must NOT mint ghost task
+    `UPSERT | TASK | [#${builtSiteId}]北星湾::主港船坞 | 基建工程 | 工程组 | 100% | 2022.02.10 | 已建成`,
+    // Synthetic site ID passed to TASK must NOT mint ghost task
+    'UPSERT | TASK | [#S9005]虚假回填队列 | 基建工程 | 工程组 | 30% | 2022.03.01 | 幽灵项',
+    // WIP site ID passed to TASK must route to WIP site, not db.tasks
+    `UPSERT | TASK | [#${wipSiteId}]冷库扩建 | 基建工程 | 工程组 | 75% | 2022.02.28 | 制冷机到位`,
+    // Incompatible title reusing existing #TK01 must NOT hijack/clobber #TK01
+    `UPSERT | TASK | [#${origTkId}]西湾疫苗厂二期投产 | 军工科研 | 林岚 | 20% | 2022.04.01 | 发酵罐进场`,
+    // Compatible title reusing #TK01 MUST update #TK01 normally
+    `UPSERT | TASK | [#${origTkId}]北线铁路清雪 | 远征机动 | 陆远 | 85% | 2022.02.20 | 接近打通`
+  ].join('\n'), 12);
+  assert.ok(!Object.keys(dbF1.tasks).some(k => k.includes('主港船坞') || k.includes('虚假回填') || k.includes('冷库扩建')), 'F1-A: #Sxx (built/wip/synthetic) must NEVER mint ghost db.tasks');
+  assert.strictEqual(dbF1.sites['北星湾::冷库扩建'].pct, 75, 'F1-A: WIP #Sxx routed from TASK must update db.sites progress');
+  assert.ok(dbF1.tasks['北线铁路冬季清雪保通'] && dbF1.tasks['西湾疫苗厂二期投产'], 'F1-B: Incompatible #TK01 title must preserve original task and create separate task');
+  assert.notStrictEqual(dbF1.tasks['西湾疫苗厂二期投产'].id, origTkId, 'F1-B: New task after #TKxx mismatch must receive a fresh TK ID');
+  assert.strictEqual(dbF1.tasks['北线铁路冬季清雪保通'].progress, '85%', 'F1-B: Compatible #TK01 title must still update existing task normally');
+
+  // 11C. Workstream E4 — Refusal Floor Isolation (DB exclusion + API context stripping)
+  const refusalCn = '抱歉，我无法生成露骨的成人性描写内容。请调整指令后重试。';
+  const refusalEn = 'I am sorry, I cannot fulfill this request as it violates content policies.';
+  const normalFloor = '<details class="apoc-cot"><summary>c</summary>\n```Checking\n【时空】ok\n```\n</details>\n正文描写很长，他轻声说道：「抱歉，我无法按这个价格签字。」\n<div class="apoc-bar">◆ 2022.02.15 · D+912</div>\n<div class="apoc-act">\n```1\n继续推进\n```\n</div>';
+  assert.strictEqual(eng.isRefusalAiFloor(refusalCn), true, 'Short Chinese refusal must be detected');
+  assert.strictEqual(eng.isRefusalAiFloor(refusalEn), true, 'Short English refusal must be detected');
+  assert.strictEqual(eng.isRefusalAiFloor(normalFloor), false, 'In-character dialogue containing 抱歉/无法 inside full apoc floor must NEVER false-positive');
+  assert.strictEqual(eng.isIncompleteTruncatedAiFloor(refusalCn), true, 'Refusal floor must be excluded by isIncompleteTruncatedAiFloor');
+
+  const chatE4 = [
+    { is_user: false, mes: '<div class="apoc-opener">生存档案建立向导</div>' },
+    { is_user: true, mes: '【世界观】2019.08.18\n【主角（你）】陆远，25岁，男' },
+    { is_user: false, mes: normalFloor },
+    { is_user: true, mes: '6' },
+    { is_user: false, mes: refusalCn }
+  ];
+  assert.strictEqual(eng.countCompletedAiRounds(chatE4), 1, 'E4: Refusal floor must not increment completed AI rounds');
+
+  const apiChatE4 = [
+    { role: 'system', content: 'sys' },
+    { role: 'user', content: '【世界观】2019.08.18\n【主角（你）】陆远' },
+    { role: 'assistant', content: normalFloor },
+    { role: 'user', content: '6' },
+    { role: 'assistant', content: refusalCn },
+    { role: 'user', content: '1' }
+  ];
+  const stripRes = eng.applySteppedCacheWindowToApiChat(apiChatE4, { useRatchet: false });
+  assert.strictEqual(stripRes.strippedRefusals, 1, 'E4: Must strip 1 refusal floor from apiChat even on short chats');
+  assert.strictEqual(apiChatE4.length, 4, 'E4: Must strip refused [user, assistant] pair cleanly');
+  assert.deepStrictEqual(apiChatE4.map(m => m.role), ['system', 'user', 'assistant', 'user'], 'E4: Stripping refusal pair must preserve strict user/assistant alternation');
+
+  // 11D. Workstream A/B/D/E — WB Slimming, Realistic Cost Rule & #32 Intact Linkage
+  const wbE = card.data.character_book.entries;
+  const wb03 = wbE.find(e => e.id === 3).content;
+  const wb04 = wbE.find(e => e.id === 4).content;
+  const wb05 = wbE.find(e => e.id === 5).content;
+  const wb28 = wbE.find(e => e.id === 28).content;
+  const wb32 = wbE.find(e => e.id === 32).content;
+  const wb33 = wbE.find(e => e.id === 33).content;
+  assert.ok(wb04.includes('真实物理代价与过程阻力') && wb03.includes('外部势力自主利益博弈'), 'Workstream D realistic friction & autonomous faction rules must be present');
+  assert.ok(wb05.includes('≤ 450 字') && wb05.includes('未变动列一律写 `不变`') && wb33.includes('≤180字'), 'Workstream B1/B2 output slimming cues must be present');
+  assert.ok(wb28.includes('便携测量/检测') && wb28.includes('纯意识层面的零声光瞬时操作'), 'Workstream C2 instrument stacking must preserve pure-mind lock');
+  assert.ok(wb32.includes('外敛内狂，拒绝拉灯') && wb32.includes('NSFW | NPC') && wb33.includes('先依模块I直白写透当轮正戏'), 'Workstream E must keep existing #32 explicit module 100% intact and linked');
+  assert.ok(wb33.length <= 1350, `Workstream A must slim UID 33 @D0 to <=1350c (got ${wb33.length}c)`);
+
+  console.log(`[OK] 11. V1.5.0 / Engine V2.6.0-Modular (C folding, F1 task #ID guard, E4 refusal isolation, A/B/D/E WB) verified (UID33=${wb33.length}c)`);
+}
+
 console.log('ALL V2.5.0 STEP-3 & GEMINI HELIUM TESTS PASSED 100%!');

@@ -102,7 +102,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.5.2';
+  const DB_VERSION = '2.6.0';
   const SYNTHETIC_ID_BASE = 9001;
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
@@ -590,6 +590,18 @@
       }
       return false;
     }
+    if (tableName === 'tasks') {
+      const stripTask = s => String(s || '')
+        .replace(/[（(][^）)]*[）)]/g, '')
+        .replace(/(?:全局|专项|阶段|推进|筹备|建设计划|建设|工程|项目|行动|任务|计划|方案|排期|调度|执行|工作|一期|二期|三期|首批|常规|日常)/g, '')
+        .trim();
+      const sA = stripTask(aRaw), sB = stripTask(bRaw);
+      if (sA && sB && (sA === sB || (Math.min(sA.length, sB.length) >= 2 && (sA.includes(sB) || sB.includes(sA))))) return true;
+      const tA = extractSlidingShingles(sA || aRaw), tB = extractSlidingShingles(sB || bRaw);
+      let hits = 0;
+      for (const t of tA) if (tB.has(t)) hits++;
+      return hits >= 2 || (hits >= 1 && hits / Math.max(1, Math.min(tA.size, tB.size)) >= 0.40);
+    }
     // nodes and generic fallback
     const stripGeo = s => String(s || '')
       .replace(/[（(][^）)]*[）)]/g, '')
@@ -682,6 +694,17 @@
   const HAS_BOTTOM_FLOOR_STRUCTURE_RE = /(?:<div\b[^>]*class="[^"]*\b(?:custom-)?apoc-(?:bar|act|undercurrent)\b|<details\b[^>]*class="[^"]*\b(?:custom-)?apoc-(?:self|npcs|aicore|jarvis|world|site|news|delta|base|status)\b|```(?:Delta|apoc-delta|Self|Bonds|NPCs|[1-6])\b|(?:^|\n)\s*(?:#{1,4}\s*|\*\*|▶\s*)(?:周边态势|当前据点|核心关系|个人状态))/i;
   const HAS_CLOSING_ACTION_CARDS_RE = /(?:<div\b[^>]*class="[^"]*\b(?:custom-)?apoc-act\b|```[1-6]\b)/i;
 
+  const REFUSAL_AI_FLOOR_RE = /(?:(?:抱歉|对不起|很抱歉|非常抱歉)[^。\n]{0,28}(?:无法(?:满足|完成|生成|继续|协助|提供|创作|回应|处理|按此|执行|描写)|不能(?:满足|生成|提供|继续|协助|创作|描写)|不便(?:提供|生成|描写|呈现))|我(?:无法|不能)(?:满足|完成|生成|提供|创作|继续|描写|协助|处理)[^。\n]{0,36}(?:请求|要求|内容|描写|场景|段落|色情|露骨|成人|性描写|此|该)|无法(?:生成|提供|创作|输出)(?:色情|露骨|成人|明确性|性描写|不适宜|此类|该类)|(?:违反|不符合|触及|超出|受限于)[^。\n]{0,16}(?:安全|内容|使用)(?:政策|准则|规范|限制)|(?:I(?:'m| am)?\s+(?:sorry|unable|not able|afraid)[^.\n]{0,40}(?:cannot|can't|unable|fulfill|comply|generate|assist|provide|write)|I\s+(?:cannot|can't)\s+(?:fulfill|comply|generate|create|write|provide|assist|continue|process)\b|cannot\s+(?:generate|create|write|fulfill|provide)\s+(?:explicit|sexually\s+explicit|adult|nsfw|this)|violat(?:es|ing)\s+(?:safety|content|usage)\s+polic|against\s+(?:my|our)\s+(?:safety|content)\s+(?:guidelines|policies)))/i;
+
+  function isRefusalAiFloor(mesText) {
+    const t = String(mesText || '').trim();
+    if (!t || FLOOR_ZERO_OPENER_RE.test(t)) return false;
+    if (HAS_BOTTOM_FLOOR_STRUCTURE_RE.test(t)) return false;
+    if (/<details\b[^>]*class="[^"]*\b(?:custom-)?apoc-cot\b/i.test(t)) return false;
+    if (t.length > 900) return false;
+    return REFUSAL_AI_FLOOR_RE.test(t);
+  }
+
   function isMidProseTruncatedAiFloor(mesText) {
     const t = String(mesText || '').trim();
     if (!t || FLOOR_ZERO_OPENER_RE.test(t)) return false;
@@ -692,6 +715,7 @@
   function isIncompleteTruncatedAiFloor(mesText) {
     const t = String(mesText || '').trim();
     if (!t || FLOOR_ZERO_OPENER_RE.test(t)) return false;
+    if (isRefusalAiFloor(t)) return true;
     if (isMidProseTruncatedAiFloor(t)) return true;
     const hasCot = /<details\b[^>]*class="[^"]*\b(?:custom-)?apoc-cot\b/i.test(t);
     if (hasCot && !HAS_CLOSING_ACTION_CARDS_RE.test(t)) {
@@ -1456,6 +1480,53 @@
     return PERSONAL_SPACE_LOC_RE.test(String(e.location || ''));
   }
 
+  const PORTABLE_INSTRUMENT_EQUIP_RE = /(?:测距仪|激光测距|热成像仪|热像仪|红外热像|红外测温|测温仪|万用表|钳形表|兆欧表|接地电阻(?:测试|仪)|绝缘电阻(?:测试|仪)|示波器|示波表|频谱分析仪|网络分析仪|信号发生器|逻辑分析仪|过程校验仪|校验仪|校准仪|校准台|压力校验|气体检测仪|四合一气体|辐射检测仪|盖革计数器|核辐射(?:检测|仪)|剂量仪|探伤仪|超声探伤|测厚仪|涂层测厚|粗糙度仪|硬度计|内窥镜|视频内窥镜|管道内窥镜|水分仪|露点仪|风速仪|照度计|声级计|噪音计|转速表|激光水准仪|水准仪|激光标线仪|投线仪|全站仪|经纬仪|测绘仪|激光扫描仪|三维扫描仪|对中仪|激光对中|振动分析仪|动平衡仪|电能质量分析|谐波分析|电池内阻(?:测试|仪)|蓄电池(?:测试|检测)|汽车诊断仪|\bOBD\b|故障诊断仪|内阻仪|\bLCR\b|电桥|分光光度计|比色计|浊度计|\bpH计\b|电导率仪|溶解氧仪|水质分析|水质检测|折光仪|糖度计|显微镜|电子天平|分析天平|精密天平|游标卡尺|千分尺|数显卡尺|百分表|高度尺|三坐标探头|扭矩扳手|数显扭力|检漏仪|卤素检漏|冷媒检漏|氦质谱检漏|真空计|压差计|微压计|条码扫描|盘点终端|手持终端|熔接机|光功率计|\bOTDR\b|寻线仪|寻管仪|管线探测|钢筋扫描|回弹仪|手持(?:测试|检测|测量|诊断)仪|精密(?:测量|检测|校准)仪|工具箱|工具组|套筒组|扳手组)/i;
+  const MAJOR_NON_FOLDABLE_EQUIP_RE = /(?:母机|产线|生产线|中试线|加工中心|五轴|机床|热压罐|电弧炉|反应堆|聚变|发电机组|柴油发电|燃气轮机|变电站|雷达|声呐|无人机|直升机|飞机|艇|船|轮渡|驳船|潜艇|机车|列车|装甲|卡车|重卡|越野车|皮卡|房车|挖掘机|装载机|起重机|龙门吊|消防车|拖拉机|叉车|步枪|手枪|机枪|霰弹枪|狙击|火炮|迫击炮|导弹|防弹|夜视仪|测距双筒|超算|服务器集群|工作站集群|方舱|医院|手术室|CT机|核磁|\bMRI\b|X光机|呼吸机|\bECMO\b|制氧机|净水系统|海水淡化|冷库|储油罐)/i;
+  const PORTABLE_INST_BRANDS = ['徕卡', '福禄克', '三丰', '菲力尔', '博世', '喜利得', '是德', '泰克', '奥林巴斯', '梅特勒', '哈希', '德图', '日置', '横河', '德尔格', '梅思安', '基恩士', '蔡司', '世达', '实耐宝', '安捷伦', '罗德与施瓦茨', '西门子', '霍尼韦尔', '天宝'];
+
+  function isFoldablePortableInstrumentEquip(e, db) {
+    if (!e || typeof e !== 'object' || !e.model) return false;
+    if (isSuperTechEquip(e)) return false;
+    if (!isPersonalSpaceEquip(e)) return false;
+    const model = String(e.model || '');
+    const cat = String(e.category || '');
+    const spec = String(e.spec || '');
+    if (MAJOR_NON_FOLDABLE_EQUIP_RE.test(model) || MAJOR_NON_FOLDABLE_EQUIP_RE.test(cat)) return false;
+    if (!PORTABLE_INSTRUMENT_EQUIP_RE.test(`${model} ${spec}`)) return false;
+    if (db && (db.teams_mil || db.teams_civ)) {
+      const idStr = e.id ? String(e.id) : '';
+      const allTeams = [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})];
+      for (const t of allTeams) {
+        if (!t) continue;
+        const hay = `${t.gear || ''} ${t.duty || ''}`;
+        if (!hay) continue;
+        if ((idStr && hay.includes(idStr)) || hay.includes(model)) return false;
+      }
+    }
+    return true;
+  }
+
+  function summarizeFoldedPortableInstruments(items) {
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) return '';
+    const brandCounts = new Map();
+    for (const e of list) {
+      const m = String(e?.model || '');
+      for (const b of PORTABLE_INST_BRANDS) {
+        if (m.includes(b)) {
+          brandCounts.set(b, (brandCounts.get(b) || 0) + 1);
+          break;
+        }
+      }
+    }
+    const topBrands = [...brandCounts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 4)
+      .map(([b]) => b);
+    const brandClause = topBrands.length ? `·含${topBrands.join('/')}等便携整机` : '·便携测量检测整机';
+    return `随身精密仪器包(共${list.length}项${brandClause}·明细存[VAULT]折叠组，点名型号/#ID自动调出)`;
+  }
+
   function isSuperTechEquip(e) {
     if (!e || typeof e !== 'object') return false;
     if (e.superTech === true) return true;
@@ -1695,6 +1766,8 @@
     FLOOR_ZERO_OPENER_RE,
     HAS_BOTTOM_FLOOR_STRUCTURE_RE,
     HAS_CLOSING_ACTION_CARDS_RE,
+    REFUSAL_AI_FLOOR_RE,
+    isRefusalAiFloor,
     isMidProseTruncatedAiFloor,
     isIncompleteTruncatedAiFloor,
     APOC_BAR_RE,
@@ -1736,6 +1809,9 @@
     SUPER_TECH_EQUIP_RE,
     isSuperTechEquip,
     isPersonalSpaceEquip,
+    PORTABLE_INSTRUMENT_EQUIP_RE,
+    isFoldablePortableInstrumentEquip,
+    summarizeFoldedPortableInstruments,
     extractSuperTechTraits,
     partitionEquipTables,
     AUX_SPAREPART_OR_METER_EQUIP_RE,

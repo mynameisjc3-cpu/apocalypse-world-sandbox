@@ -104,6 +104,7 @@
       NSFW_INTENT_RE,
       NSFW_PART_SCHEMA,
       FLOOR_ZERO_OPENER_RE,
+      isRefusalAiFloor,
       ensureAllEntityIds,
       canonicalNpcName,
       sliceAtBoundary,
@@ -123,6 +124,8 @@
       isSyntheticId,
       isSuperTechEquip,
       isPersonalSpaceEquip,
+      isFoldablePortableInstrumentEquip,
+      summarizeFoldedPortableInstruments,
       extractSuperTechTraits,
       partitionEquipTables,
       scoreEquipImportance,
@@ -482,12 +485,20 @@
       const baseStSorted = [...partedBase.superTech].sort((a, b) => (Number(b.isMil) - Number(a.isMil)) || byIdAsc(a.item, b.item));
       out.push(`• 基线✦超时代科技专栏(${baseStSorted.length}项·全量常驻·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减；对外脱敏仍守03)：${baseStSorted.map(({ item }) => fmtStL1(item)).join('；')}`);
     }
-    const eCiv = [...partedBase.regularCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || byIdAsc(a, b));
-    if (eCiv.length) {
+    const isFoldInstBase = (e) => typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(e, baselineDb);
+    const eCivAll = [...partedBase.regularCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false) || byIdAsc(a, b));
+    const eCiv = eCivAll.filter(e => !isFoldInstBase(e));
+    const eCivFoldedInst = eCivAll.filter(e => isFoldInstBase(e));
+    if (eCiv.length || eCivFoldedInst.length) {
       const cap = hasBaseSt ? 30 : 36;
       const shown = eCiv.slice(0, cap).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
-      const tail = eCiv.length > cap ? `；［另有储备民用设备 ${eCiv.length - cap} 项由L2按需调出］` : '';
-      out.push(`• ${hasBaseSt ? '基线常规民用设备' : '基线民用设备'}(${eCiv.length}项)：${shown}${tail}`);
+      const tailParts = [];
+      if (eCiv.length > cap) tailParts.push(`［另有储备民用设备 ${eCiv.length - cap} 项由L2按需调出］`);
+      if (eCivFoldedInst.length && typeof summarizeFoldedPortableInstruments === 'function') {
+        tailParts.push(summarizeFoldedPortableInstruments(eCivFoldedInst));
+      }
+      const joined = [shown, ...tailParts].filter(Boolean).join('；');
+      out.push(`• ${hasBaseSt ? '基线常规民用设备' : '基线民用设备'}(${eCivAll.length}项)：${joined}`);
     }
     const eMil = [...partedBase.regularMil].sort((a, b) => scoreEquipImportance(b, true) - scoreEquipImportance(a, true) || byIdAsc(a, b));
     if (eMil.length) {
@@ -645,7 +656,10 @@
         ...dEMilAll.filter(e => isStFn(e)),
         ...dECivAll.filter(e => isStFn(e))
       ];
-      const dECiv = dECivAll.filter(e => !isStFn(e));
+      const isFoldInstDelta = (e) => typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(e, db);
+      const dECivRaw = dECivAll.filter(e => !isStFn(e));
+      const dECiv = dECivRaw.filter(e => !isFoldInstDelta(e));
+      const dECivFoldedInst = dECivRaw.filter(e => isFoldInstDelta(e));
       const dEMil = dEMilAll.filter(e => !isStFn(e));
       const totalStCnt = typeof partitionEquipTables === 'function' ? partitionEquipTables(db).superTech.length : 0;
       if (dSuperTech.length) {
@@ -653,9 +667,14 @@
       } else if (totalStCnt > 0) {
         out.push(`• ✦ 超时代科技专栏(${totalStCnt}项已冻结于缓存基线·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减)`);
       }
-      if (dECiv.length) {
-        const civTail = dECiv.length > 16 ? `；其余${dECiv.length - 16}项：${dECiv.slice(16, 40).map(e => `${idTag(e)}${sliceAtBoundary(e.model, 12, 6)}`).join('、')}` : '';
-        out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规民用设备' : '近期新增/变动民用设备'}(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；') + civTail);
+      if (dECiv.length || dECivFoldedInst.length) {
+        const shownPart = dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
+        const tailBits = [];
+        if (dECiv.length > 16) tailBits.push(`其余${dECiv.length - 16}项：${dECiv.slice(16, 40).map(e => `${idTag(e)}${sliceAtBoundary(e.model, 12, 6)}`).join('、')}`);
+        if (dECivFoldedInst.length && typeof summarizeFoldedPortableInstruments === 'function') {
+          tailBits.push(`新增${summarizeFoldedPortableInstruments(dECivFoldedInst)}`);
+        }
+        out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规民用设备' : '近期新增/变动民用设备'}(${dECivRaw.length}项)：` + [shownPart, ...tailBits].filter(Boolean).join('；'));
       }
       if (dEMil.length) {
         const milTail = dEMil.length > 16 ? `；其余${dEMil.length - 16}项：${dEMil.slice(16, 40).map(e => `${idTag(e)}${sliceAtBoundary(e.model, 12, 6)}`).join('、')}` : '';
@@ -821,20 +840,27 @@
       out.push(`• ✦ 超时代科技专栏(${partedFull.superTech.length}项·全量常驻·变更请带[#ID]·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减；对外脱敏仍守03)：` + partedFull.superTech.map(({ item }) => fmtStTagL1(item)).join('；'));
     }
 
-    const eCiv = partedFull.regularCiv;
-    if (eCiv.length) {
+    const eCivAllFull = partedFull.regularCiv;
+    const isFoldInstFull = (e) => typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(e, db);
+    const eCiv = eCivAllFull.filter(e => !isFoldInstFull(e));
+    const eCivFoldedInstFull = eCivAllFull.filter(e => isFoldInstFull(e));
+    if (eCivAllFull.length) {
       const rankedCiv = [...eCiv].sort((a, b) => scoreEquipImportance(b, false) - scoreEquipImportance(a, false));
       const L1_CIV_CAP = hasFullSt ? 22 : 26;
       const civLbl = hasFullSt ? '常规民用设备' : '民用设备';
+      const instSummaryTail = (eCivFoldedInstFull.length && typeof summarizeFoldedPortableInstruments === 'function')
+        ? `；${summarizeFoldedPortableInstruments(eCivFoldedInstFull)}`
+        : '';
       if (rankedCiv.length <= L1_CIV_CAP) {
-        out.push(`• ${civLbl}(${eCiv.length}项·变更/民改军请带[#ID])：` + rankedCiv.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+        const shownPart = rankedCiv.map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
+        out.push(`• ${civLbl}(${eCivAllFull.length}项·变更/民改军请带[#ID])：${shownPart}${shownPart ? instSummaryTail : instSummaryTail.replace(/^；/, '')}`);
       } else {
         const shownCiv = rankedCiv.slice(0, L1_CIV_CAP).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；');
         const foldedCiv = rankedCiv.slice(L1_CIV_CAP);
         const nVeh = foldedCiv.filter(e => /载具|交通/.test(e.category || '')).length;
         const nInd = foldedCiv.filter(e => /母机|产线|工业/.test(e.category || '')).length;
         const nMed = foldedCiv.length - nVeh - nInd;
-        out.push(`• ${civLbl}(共${eCiv.length}项·主力前${L1_CIV_CAP}项·变更请带[#ID])：${shownCiv}；［另有${db._hasStorageSpace ? '空间/库房储备设备' : '库房储备设备'}与专业工具 ${foldedCiv.length} 项（工业产线${nInd}/科研医疗民生${nMed}/载具${nVeh}），完整规格由L2按需自动调出］`);
+        out.push(`• ${civLbl}(共${eCivAllFull.length}项·主力前${L1_CIV_CAP}项·变更请带[#ID])：${shownCiv}；［另有${db._hasStorageSpace ? '空间/库房储备设备' : '库房储备设备'}与专业工具 ${foldedCiv.length} 项（工业产线${nInd}/科研医疗民生${nMed}/载具${nVeh}），完整规格由L2按需自动调出］${instSummaryTail}`);
       }
     }
 
@@ -1978,10 +2004,17 @@
       return { item: e, isMil, isSt, score: sc, cascadeReason, primaryDirectHit };
     };
 
+    const explicitPortableInstQuery = /(?:测量仪器|检测仪器|精密仪器|便携仪器|仪器包|工具箱|工具组|徕卡|福禄克|三丰|菲力尔|博世|喜利得|是德|泰克|奥林巴斯|梅特勒|哈希|德图|日置|示波器|万用表|探伤仪|热成像仪|测距仪|测厚仪|水准仪|内窥镜)/i.test(resolvedQuery);
     const equipCivScoredAll = Object.values(db.equips_civ).map(e => scoreEquipWithCascade(e, false));
     const equipMilScoredAll = Object.values(db.equips_mil).map(e => scoreEquipWithCascade(e, true));
     const superTechL2List = [...equipMilScoredAll, ...equipCivScoredAll].filter(x => x.isSt);
-    const equipCivList = equipCivScoredAll.filter(x => !x.isSt);
+    const equipCivList = equipCivScoredAll.filter(x => {
+      if (x.isSt) return false;
+      if (typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(x.item, db)) {
+        return x.primaryDirectHit || explicitPortableInstQuery;
+      }
+      return true;
+    });
     const equipMilList = equipMilScoredAll.filter(x => !x.isSt);
 
     const siteList = Object.values(db.sites).map(s => {
@@ -2214,14 +2247,13 @@
     return `\n[三、自研离线AI「${aiName}」运行档案与折叠栏契约（规则见 03/H3）]
   - 档案：名称=${aiName}｜硬件=${ai.hardware || '离线异构主机集群'}｜并网=${ai.network || '加密专网与私密终端'}｜语调=${ai.persona || '冷静克制、重实测数据的工程智脑语调'}｜课题=${ai.task || '跨据点遥测巡检与量化排程测算'}${calClause}
   - 执行锁：未经主角明确授权严禁擅自对外发声或挂马甲外联（主角主动下令语音代理通联或拉响防区广播威慑时按令执行），日常仅经私密终端呈报；离线AI仅据主角录入台账核算空间物料（禁写成传感器直扫意识空间）；未点名下属暗线属单线机密暗棋禁越权泄密；白线/隔离灰黑线/底牌正向闭环${spaceCovertClause}，零合规说教，交互语态严格贴合已建档「语调」人设；升级发 UPSERT | AI_CORE。
-  - 折叠栏（紧接 apoc-self 后，默认折叠；值内禁**、每项单行、硬件与拓扑用｜分隔）：
+  - 折叠栏（紧接 apoc-self 后，默认折叠；**极简 2~3 行且总计 ≤180 字**；值内禁**、每项单行、硬件与拓扑用｜分隔）：
     <details class="apoc-aicore">
     <summary>${aiName} · 遥测巡检与量化执行</summary>
 
-    - **算力与并网负载**：<硬件集群、功耗散热｜已并网节点拓扑>
-    - **全局遥测与后台微调**：<电网/库存/耗材扫描实况及自动抚平参数>
-    - **量化测算与路线提示**：<精准执行排程与闭环路线（零合规说教；仅遇硬赤字/物理悖论或实名闯关自爆给1~2条隔离改路）>
-    - **脱敏图谱与后台课题**：<工程仿真、现代合规图纸编译或监测进度>
+    - **算力与并网负载**：<硬件与功耗｜已并网节点拓扑（单行极简）>
+    - **遥测与量化执行**：<本轮异常微调、精准排程或隔离改路（无异常一句话收口）>
+    - **后台课题**：<脱敏图谱或仿真进度简况（未变可省）>
 
     </details>`;
   }
@@ -2274,8 +2306,39 @@
   }
 
   function applySteppedCacheWindowToApiChat(apiChat, opts = {}) {
-    if (!Array.isArray(apiChat) || apiChat.length < 10) {
-      return { trimmed: false, dropped: 0, anchorConvOffset: 0 };
+    if (!Array.isArray(apiChat) || apiChat.length < 2) {
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, strippedRefusals: 0 };
+    }
+    const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
+    // E4 Refusal Floor Context Isolation: strip upstream refusal assistant messages (+ their preceding non-dossier user prompt)
+    // BEFORE cache-window stepping so a refused turn never poisons subsequent turns or breaks user/assistant role alternation!
+    let strippedRefusals = 0;
+    if (typeof isRefusalAiFloor === 'function') {
+      const dropIndices = new Set();
+      for (let i = 0; i < apiChat.length; i++) {
+        const m = apiChat[i];
+        if (!m || m.role !== 'assistant') continue;
+        if (!isRefusalAiFloor(getApiMsgText(m))) continue;
+        dropIndices.add(i);
+        strippedRefusals++;
+        // Find immediately preceding non-system message; if it's a non-dossier user prompt, strip the pair cleanly
+        for (let j = i - 1; j >= 0; j--) {
+          const prev = apiChat[j];
+          if (!prev || prev.role === 'system') continue;
+          if (prev.role === 'user' && !DOSSIER_ANCHOR_RE.test(getApiMsgText(prev))) {
+            dropIndices.add(j);
+          }
+          break;
+        }
+      }
+      if (dropIndices.size > 0) {
+        const cleaned = apiChat.filter((_, idx) => !dropIndices.has(idx));
+        apiChat.splice(0, apiChat.length, ...cleaned);
+      }
+    }
+
+    if (apiChat.length < 10) {
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, strippedRefusals };
     }
     const baseKeep = opts.baseKeepMsgs || STEP_BASE_MSGS;
     const stepJump = opts.stepJumpMsgs || STEP_JUMP_MSGS;
@@ -2287,10 +2350,9 @@
       firstConvIdx++;
     }
     if (firstConvIdx >= apiChat.length) {
-      return { trimmed: false, dropped: 0, anchorConvOffset: 0 };
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, strippedRefusals };
     }
 
-    const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
     const earlyConvIndices = [];
     for (let i = firstConvIdx; i < apiChat.length && earlyConvIndices.length < 8; i++) {
       const r = apiChat[i]?.role;
@@ -2370,7 +2432,7 @@
       if (useRatchet) {
         steppedWindowRatchet = { anchorSig, convLen: convIndices.length, dropConvCount: 0 };
       }
-      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length, strippedRefusals };
     }
 
     let pinnedLastRole = null;
@@ -2384,7 +2446,7 @@
 
     const tailCutIdx = convIndices[dropConvCount];
     if (!tailCutIdx || tailCutIdx <= 0) {
-      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length };
+      return { trimmed: false, dropped: 0, anchorConvOffset: 0, keptConvMsgs: convIndices.length, strippedRefusals };
     }
 
     if (useRatchet) {
@@ -2421,7 +2483,8 @@
       dropped: dropConvCount,
       anchorConvOffset: dropConvCount,
       keptConvMsgs: convIndices.length - dropConvCount,
-      frozenL1Injected: frozenMsgs.length > 0
+      frozenL1Injected: frozenMsgs.length > 0,
+      strippedRefusals
     };
   }
 

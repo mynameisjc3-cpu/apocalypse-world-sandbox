@@ -909,10 +909,17 @@
           }, floor);
         } else if (/^(?:TASK|MISSION|任务|委派任务|远征任务|工程任务|长线任务)$/i.test(tblRaw)) {
           if (typeof upsertTaskRecord === 'function') {
-            const validTkId = (idTok2.id && /^TK\d+$/i.test(idTok2.id)) ? idTok2.id : '';
-            const refSiteId = (idTok2.id && /^S\d+$/i.test(idTok2.id) && !(typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id))) ? idTok2.id : '';
-            const oldTaskKey = (validTkId && db.tasks) ? findKeyByEntityId(db.tasks, validTkId) : '';
-            const taskTitle = idTok2.cleanText || oldTaskKey || cleanKey(parts[2]);
+            const rawSiteId = (idTok2.id && /^S\d+$/i.test(idTok2.id)) ? idTok2.id : '';
+            const isSynSiteId = Boolean(rawSiteId && typeof isSyntheticId === 'function' && isSyntheticId(rawSiteId));
+            const refSiteId = (rawSiteId && !isSynSiteId) ? rawSiteId : '';
+            // Guard F1-A: Any synthetic #S9xxx or cross-table #Sxx (built or missing) must NEVER mint a ghost db.tasks record!
+            if (isSynSiteId) continue;
+            const validTkIdRaw = (idTok2.id && /^TK\d+$/i.test(idTok2.id) && !(typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id))) ? idTok2.id : '';
+            const oldTaskKey = (validTkIdRaw && db.tasks) ? findKeyByEntityId(db.tasks, validTkIdRaw) : '';
+            // Guard F1-B: Reject #TKxx hijack if incoming title is incompatible with the existing #TKxx task!
+            const tkIdCompatible = !oldTaskKey || !idTok2.cleanText || isEntityIdNameCompatible(oldTaskKey, idTok2.cleanText, 'tasks');
+            const effectiveTkId = tkIdCompatible ? validTkIdRaw : '';
+            const taskTitle = idTok2.cleanText || (tkIdCompatible ? oldTaskKey : '') || cleanKey(parts[2]);
             if (taskTitle) {
               // Standard 8-col: UPSERT | TASK | [#TKxx]任务名 | 类别 | 负责人/编队 | 进度或状态 | 排期/目标日 | 最新实况
               // Compact 6/7-col fallback supported seamlessly
@@ -926,20 +933,21 @@
                 tOwner = '';
                 tDetail = parts[5] || '';
               }
-              // When AI explicitly tags a WIP site ID ([#Sxxx]) mirrored in the unified task board, route straight to that WIP site
-              // so it never mints a duplicate shadow db.tasks record or reopens an already-completed concept-phase TKxx task!
-              const hitWipSiteKey = (refSiteId && db.sites) ? findKeyByEntityId(db.sites, refSiteId) : '';
-              if (hitWipSiteKey && db.sites[hitWipSiteKey] && db.sites[hitWipSiteKey].stage === 'wip') {
-                const sRec = db.sites[hitWipSiteKey];
-                if ((sRec.updatedFloor || 0) < floor) {
-                  const composedWipText = [tProg, tSched, tDetail].filter(x => x && !isUnchangedToken(x)).join(' ｜ ');
-                  if (composedWipText) {
-                    upsertSiteRecord(db, sRec.siteName, sRec.zoneName, 'wip', composedWipText, floor, false, sRec.id);
+              if (refSiteId) {
+                // Route WIP #Sxx to db.sites; ignore built/missing #Sxx so it NEVER creates a duplicate ghost task
+                const hitSiteKey = db.sites ? findKeyByEntityId(db.sites, refSiteId) : '';
+                if (hitSiteKey && db.sites[hitSiteKey] && db.sites[hitSiteKey].stage === 'wip') {
+                  const sRec = db.sites[hitSiteKey];
+                  if ((sRec.updatedFloor || 0) < floor) {
+                    const composedWipText = [tProg, tSched, tDetail].filter(x => x && !isUnchangedToken(x)).join(' ｜ ');
+                    if (composedWipText) {
+                      upsertSiteRecord(db, sRec.siteName, sRec.zoneName, 'wip', composedWipText, floor, false, sRec.id);
+                    }
                   }
                 }
               } else {
                 upsertTaskRecord(db, taskTitle, {
-                  id: validTkId || undefined,
+                  id: effectiveTkId || undefined,
                   category: tCat,
                   owner: tOwner,
                   progress: tProg,
