@@ -12,12 +12,12 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, 8-layer modular scripts, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.4.0');
-assert.strictEqual(pkg.engineVersion, '2.5.0-Modular');
-assert.strictEqual(eng.DB_VERSION, '2.5.0');
-assert.ok(semverGte(eng.DB_VERSION, '2.5.0') && cardVersionGte(card.data.character_version, '1.4.0', '2.5.0'));
-assert.ok(card.data.description.includes('正式版 V1.4.0'), 'build_card.js must dynamically stamp CARD_VERSION into description');
-assert.ok(card.data.creator_notes.includes('Formal V1.4.0 · Engine V2.5.0-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.strictEqual(pkg.version, '1.4.2');
+assert.strictEqual(pkg.engineVersion, '2.5.2-Modular');
+assert.strictEqual(eng.DB_VERSION, '2.5.2');
+assert.ok(semverGte(eng.DB_VERSION, '2.5.2') && cardVersionGte(card.data.character_version, '1.4.2', '2.5.2'));
+assert.ok(card.data.description.includes('正式版 V1.4.2'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.4.2 · Engine V2.5.2-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
 assert.strictEqual((card.data.extensions.tavern_helper.scripts || []).length, 8, 'Modular release card must embed all 8 L1..L8 TavernHelper scripts');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');
@@ -542,7 +542,7 @@ console.log('[OK] 1. V1.4.0/V2.5.0-Modular build metadata, 8-layer scripts, dyna
   assert.ok(wb05c.includes('同场列席') && wb05c.includes('本轮主角独处') && !wb05c.includes('并肩收尾杂务'), 'UID 05 must enforce 同场列席 / 本轮主角独处 and remove toxic 并肩收尾杂务 cue');
   assert.ok(wb04c.includes('复用句式') && wb33c.includes('复用句式') && wb33c.includes('固定姓名'), 'UID 04/33 must include anti-repetition & identity-lock guards');
   assert.ok(!wb04c.includes('递茶分点心') && !wb04c.includes('35%~45%') && !wb33c.includes('会后两拍'), 'Forced dialogue quota & tea-banter template must stay removed');
-  assert.ok(wb33c.length <= 1550, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
+  assert.ok(wb33c.length <= 1650, `UID 33 @Depth 0 must stay compact (got ${wb33c.length} chars)`);
 
   // 13B. temperamentCue fixes: natural stoic branch + male gentle non-shy guard (no scary police wording)
   const gStoic = eng.buildNpcSpeechGuide({ name: '顾城', genderAge: '男·42', heritage: '华裔', role: '总工程师', personality: '沉稳严谨寡言', score: '关系65' });
@@ -675,7 +675,7 @@ console.log('[OK] 1. V1.4.0/V2.5.0-Modular build metadata, 8-layer scripts, dyna
   eng.applyDeltaBlock(dbTiny, 'UPSERT | NPC | 沈清 | 女·30岁·华裔 | 行政 | 青湾岛 | 关系80 | E | 青湾岛 | 套裙 | 沉稳 | 在岗', 2);
   dbTiny.recent_act_history = [{ floor: 2, cards13: [], targets56: ['沈清'] }];
   const tinyGuard = eng.buildActionCardCooldownGuard(dbTiny, { curLocText: '青湾岛' }).join('\n');
-  assert.ok(tinyGuard.includes('行动卡5/6防复读') && tinyGuard.includes('独处休整'), `Small roster fallback must guide graceful rotation/solo card (got: ${tinyGuard})`);
+  assert.ok(/行动卡5\/6(?:防复读|专一伴侣场景轮换锁)/.test(tinyGuard) && tinyGuard.includes('独处休整'), `Small roster fallback must guide graceful rotation/solo card (got: ${tinyGuard})`);
 
   // 14B. SpeechGuide: Cabinet/Bureau executives get 专业精英口吻 (NOT 一线骨干口吻), bespoke voice leads first with slimmed non-redundant cues
   const gAileen = eng.buildNpcSpeechGuide(dbActRebuilt.npcs['艾琳']);

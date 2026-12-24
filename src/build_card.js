@@ -23,7 +23,7 @@ const CARD_VERSION = pkg.version;
 if (!CARD_VERSION || typeof CARD_VERSION !== 'string') {
   throw new Error('Missing valid version in package.json');
 }
-const ENGINE_VERSION = pkg.engineVersion || '2.5.0-Modular';
+const ENGINE_VERSION = pkg.engineVersion || '2.5.2-Modular';
 const FULL_VERSION = 'Formal-V' + CARD_VERSION + '-EngineV' + ENGINE_VERSION;
 
 const baseCard = JSON.parse(fs.readFileSync(BASE_CARD_PATH, 'utf8'));

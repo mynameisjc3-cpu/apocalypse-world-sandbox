@@ -148,8 +148,8 @@
 
   // Single-pass O(N) DOM TextNode Highlighter (replaces 7 O(N^2) markdownOnly regexes -> <2ms on 40KB, 0ms on Floor 0!)
   const HL_UNWRAP_CODE_RE = /^(?:P-0[αβ]?(?:病毒|毒株)?(?:\s*(?:→|->|~|\/|、|与|和)\s*P-0[αβ]?(?:病毒|毒株)?)*|D[-−+]\d{1,4}(?:\s*(?:~|—|-|–|\/|→)\s*D[-−+]\d{1,4})*|(?:[EDCBAS]|SS|SSS|UR)[+-]?(?=\s*级?$))$/;
-  const HL_INLINE_RE = /((?:「(?:[^「」\n]|「[^「」\n]{1,120}」){1,800}」))|((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命)\s*)D[-−+]\d{1,4}\b(?!\s*[片粒滴毫克μgIU层栋室座区号型]))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君级?(?:巨兽)?))/g;
-  const HL_INNER_RE = /((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命)\s*)D[-−+]\d{1,4}\b(?!\s*[片粒滴毫克μgIU层栋室座区号型]))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君级?(?:巨兽)?))/g;
+  const HL_INLINE_RE = /((?:「(?:[^「」\n]|「[^「」\n]{1,120}」){1,800}」))|((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命|型号|代号)\s*)D[-−+]\d{1,4}\b(?!\s*(?:[片粒滴毫克μgIU层栋室座区号型级]|[A-Za-z]|毫米|mm|榴弹炮|火炮|重炮|推土机|装载机|挖掘机|拖拉机|工具钢|模具钢|合金钢|钢材|柴油机|发动机)))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君(?:级(?:巨兽|感染体|变异体)?|巨兽|丧尸|感染体|尸王|变异体)))/g;
+  const HL_INNER_RE = /((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命|型号|代号)\s*)D[-−+]\d{1,4}\b(?!\s*(?:[片粒滴毫克μgIU层栋室座区号型级]|[A-Za-z]|毫米|mm|榴弹炮|火炮|重炮|推土机|装载机|挖掘机|拖拉机|工具钢|模具钢|合金钢|钢材|柴油机|发动机)))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君(?:级(?:巨兽|感染体|变异体)?|巨兽|丧尸|感染体|尸王|变异体)))/g;
   const HL_SKIP_TAGS = new Set(['PRE', 'CODE', 'SCRIPT', 'STYLE', 'A', 'SUMMARY', 'TEXTAREA', 'INPUT', 'BUTTON', 'SVG']);
   const HL_SKIP_CLASS_RE = /\b(?:hl-dlg|hl-money|hl-time|hl-term|hl-bio|(?:custom-)?apoc-(?:cot|delta|act|task-root|base-overview-root|vault-root|trunc-warn))\b/;
 
@@ -688,7 +688,15 @@
   function isApocCharacter(ctx) {
     const ch = ctx?.characters?.[ctx.characterId];
     const name = ch?.name || ctx?.name2 || '';
-    return /末日大世界/.test(name);
+    if (/末日大世界/.test(name)) return true;
+    if (ch && typeof ch === 'object') {
+      if (/末日大世界/.test(String(ch.avatar || ''))) return true;
+      const ext = ch.data?.extensions;
+      if (ext?.world === '末日大世界·纯丧尸沙盒世界书') return true;
+      if (Array.isArray(ext?.tavern_helper?.scripts) && ext.tavern_helper.scripts.some(s => /^apoc-l\d-/.test(String(s?.id || '')))) return true;
+      return false;
+    }
+    return false;
   }
 
   function computeAiOnlyFingerprint(chat, upToLen = chat.length) {
@@ -2238,7 +2246,33 @@
     const ctx = getStContext();
     if (!isApocCharacter(ctx)) return;
     applySteppedCacheWindowToApiChat(eventData.chat, {
-      buildFrozenL1ForCut: () => (cachedFrozenBaseline && cachedFrozenBaseline.text ? cachedFrozenBaseline.text : '')
+      buildFrozenL1ForCut: (cutMeta) => {
+        if (
+          cutMeta &&
+          typeof cutMeta.dropConvCount === 'number' &&
+          cutMeta.dropConvCount > 0 &&
+          typeof buildFrozenL1Baseline === 'function' &&
+          Array.isArray(ctx.chat) &&
+          ctx.chat.length > 62
+        ) {
+          const actualCutIdx = computeSteppedCutChatIdx(ctx.chat, cutMeta.dropConvCount);
+          if (actualCutIdx > 2 && actualCutIdx < ctx.chat.length && (actualCutIdx - 1) !== cachedFrozenBaseline.cutFloor) {
+            const cutSlice = ctx.chat.slice(0, actualCutIdx);
+            const patchesObj = ctx.chatMetadata?.apoc_audit_patches || null;
+            const baseRaw = scanRawDbRange(createEmptyDb(), cutSlice, 0, patchesObj);
+            const baseFinal = finalizeDbAfterScan(baseRaw);
+            replayDeferredPostFinalizeOps(baseFinal);
+            const baseText = buildFrozenL1Baseline(baseFinal, { cutFloor: actualCutIdx - 1 });
+            cachedFrozenBaseline = {
+              key: `${String(ctx.chatId || '')}::cut[${actualCutIdx}]::dyn`,
+              cutFloor: actualCutIdx - 1,
+              db: baseFinal,
+              text: baseText
+            };
+          }
+        }
+        return cachedFrozenBaseline && cachedFrozenBaseline.text ? cachedFrozenBaseline.text : '';
+      }
     });
   };
   bindStEvent(promptReadyEv, onPromptReady);
@@ -2485,24 +2519,44 @@
           }
           const mappedEffort = mapStEffortToGemini4(uiEffort, payload.model);
           const rawInc = String(payload.custom_include_body || '').trim();
+          let userIncludedKeys = new Set();
           if (rawInc.startsWith('{')) {
             try {
               const incObj = JSON.parse(rawInc);
               if (incObj && typeof incObj === 'object' && !Array.isArray(incObj)) {
-                incObj.reasoning_effort = mappedEffort;
+                userIncludedKeys = new Set(Object.keys(incObj));
+                const hasCustomThinking = Object.prototype.hasOwnProperty.call(incObj, 'thinking_config') ||
+                  Object.prototype.hasOwnProperty.call(incObj, 'thinkingConfig') ||
+                  (!isAuditReq && typeof incObj.reasoning_effort === 'string' && incObj.reasoning_effort.trim() && incObj.reasoning_effort !== 'auto');
+                if (!hasCustomThinking) {
+                  incObj.reasoning_effort = mappedEffort;
+                }
                 payload.custom_include_body = JSON.stringify(incObj);
               }
             } catch (_) {
               payload.custom_include_body = `reasoning_effort: ${mappedEffort}`;
             }
           } else {
-            const prevInc = rawInc
-              .split(/\r?\n/)
-              .filter(l => l.trim() && !/^\s*reasoning_effort\s*:/.test(l));
-            prevInc.push(`reasoning_effort: ${mappedEffort}`);
-            payload.custom_include_body = prevInc.join('\n');
+            for (const mKey of rawInc.matchAll(/^\s*([A-Za-z0-9_]+)\s*:/gm)) {
+              userIncludedKeys.add(mKey[1]);
+            }
+            const hasExplicitYamlThinking = !isAuditReq && (
+              userIncludedKeys.has('thinking_config') ||
+              userIncludedKeys.has('thinkingConfig') ||
+              /^\s*reasoning_effort\s*:\s*(?!auto\b)[A-Za-z]+/m.test(rawInc)
+            );
+            if (!hasExplicitYamlThinking) {
+              const prevInc = rawInc
+                .split(/\r?\n/)
+                .filter(l => l.trim() && !/^\s*reasoning_effort\s*:/.test(l));
+              prevInc.push(`reasoning_effort: ${mappedEffort}`);
+              payload.custom_include_body = prevInc.join('\n');
+            }
           }
-          if (!payload.custom_prompt_post_processing) {
+          const rawPostProc = payload.custom_prompt_post_processing;
+          if (rawPostProc === undefined || rawPostProc === null || (isAuditReq && !rawPostProc)) {
+            payload.custom_prompt_post_processing = 'semi';
+          } else if (rawPostProc === '' && getStContext()?.chatCompletionSettings?.custom_prompt_post_processing === undefined) {
             payload.custom_prompt_post_processing = 'semi';
           }
           const reqExcludes = ['top_k', 'logit_bias', 'presence_penalty', 'frequency_penalty', 'seed', 'logprobs', 'top_logprobs', 'verbosity'];
@@ -2513,6 +2567,7 @@
               .filter(Boolean)
           );
           for (const k of reqExcludes) {
+            if (!isAuditReq && userIncludedKeys.has(k)) continue;
             curEx.add(k);
             delete payload[k];
           }
@@ -2650,7 +2705,7 @@
 
   host[RUNTIME_KEY] = {
     version: DB_VERSION,
-    engineRelease: '2.5.0-modular',
+    engineRelease: '2.5.2-modular',
     layers: typeof host.Array === 'function' ? host.Array.from(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']) : ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'],
     dispose,
     getDb: () => activeDb,

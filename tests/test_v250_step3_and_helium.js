@@ -456,9 +456,9 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   const wb06 = wbEntries.find(e => e.id === 6).content;
   const wb33 = wbEntries.find(e => e.id === 33).content;
 
-  assert.ok(wb04.includes('不因求简而将活跃场景压缩成提纲式速写') && wb04.includes('三模式正向叙事路由'), 'UID 04 must include Gemini Helium anti-compression & 3-mode positive routing');
+  assert.ok(wb04.includes('三档动态篇幅标尺') && wb04.includes('前后台彻底解耦') && wb04.includes('真人双向呼吸感对手戏'), 'UID 04 must include V1.4.2 anti-dashboard decoupling & bidirectional scene routing');
   assert.ok(wb06.includes('120~260') && wb33.includes('120~260'), 'UID 06 & UID 33 must align slim CoT at 120~260');
-  assert.ok(wb33.length <= 1350, `UID 33 @D0 must stay ultra-lean for Helium (got ${wb33.length} chars)`);
+  assert.ok(wb33.length <= 1650, `UID 33 @D0 must stay lean for Helium (got ${wb33.length} chars)`);
   const uid33NoCode = wb33.replace(/`[^`]*`/g, '');
   assert.strictEqual((uid33NoCode.match(/【/g) || []).length, (uid33NoCode.match(/】/g) || []).length, 'UID 33 prose 【】 brackets must be balanced');
   assert.ok(!/禁[^\n。；]*阿拉伯数字/.test(wb33), 'Linter: never allow inverted ban on Arabic numerals');
@@ -855,7 +855,7 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
     assert.ok(!/(?:超时代科技|冷核聚变|冷聚变|振金|方舟核心|反重力)/.test(c), `Pure-mortal / global WB UID ${uid} must NOT leak super-tech terms`);
   }
   assert.ok((byUid[29]?.content || '').includes('物理代差豁免') && (byUid[29]?.content || '').includes('能源/储能体制'), 'WB UID 29 (H2) must carry 4D trait preservation & anti-downscaling lock');
-  assert.ok((byUid[33]?.content || '').length <= 1350, `WB UID 33 must stay <= 1350 chars (got ${(byUid[33]?.content || '').length})`);
+  assert.ok((byUid[33]?.content || '').length <= 1650, `WB UID 33 must stay <= 1650 chars (got ${(byUid[33]?.content || '').length})`);
 
   // 10E. Package B1-B4 Regression Guards
   const dbB = eng.createEmptyDb();

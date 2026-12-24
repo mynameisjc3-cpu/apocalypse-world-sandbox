@@ -1,8 +1,8 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.4.0",
-  "engineVersion": "2.5.0-Modular",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.4.0 · Engine V2.5.0-Modular）——Gemini Helium/G4 原生适配、阶梯冻结 L1 缓存、单遍 O(N) DOM 高亮、百倍提速去重、八层 DAG 模块化引擎与 Fold 8 双卡统一主题 v3.4",
+  "version": "1.4.2",
+  "engineVersion": "2.5.2-Modular",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.4.2 · Engine V2.5.2-Modular）——全栈24项情境自适应解耦、有机世界涌现、双性/专一伴侣全兼容、Gemini Helium/G4深度缓存、单遍 O(N) DOM 高亮、八层 DAG 模块化引擎与 Fold 8 双卡统一主题 v3.4",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",

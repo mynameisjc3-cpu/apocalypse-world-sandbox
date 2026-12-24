@@ -21,11 +21,11 @@ assert.ok(cardVersionGte(card.data.character_version, '1.2.5', '2.3.6'), 'Expect
   assert.strictEqual(wb32.extensions.depth, 1, '#32 must sit at depth 1 for G4 implicit prefix caching');
 
   const c = wb32.content;
-  assert.ok(c.includes('破除「酸·涨·麻·烫」四字套话复读'), '#32 must enforce anti-cliché sensory diversity rule');
+  assert.ok(/破除「酸·涨·麻·烫」(?:四字|情色)套话复读/.test(c), '#32 must enforce anti-cliché sensory diversity rule');
   assert.ok(c.includes('五维物理质感替代法'), '#32 must provide concrete 5D physical texture guidance');
   assert.ok(c.includes('千人千面床笫人格矩阵'), '#32 must provide universal persona × culture × wartime intimacy matrix');
   assert.ok(c.includes('拒绝固定四步流水线') && c.includes('九浅一深'), '#32 must enforce choreography & pacing variety');
-  assert.ok(c.includes('在生理部位与亲密描写中绝对禁用「少女」二字'), '#32 must forbid underage-homonym token 少女 in anatomy/intimacy');
+  assert.ok(/在生理部位与亲密描写中绝对禁用「少女(?:\s*\/\s*少年)?」二字/.test(c), '#32 must forbid underage-homonym token 少女/少年 in anatomy/intimacy');
   assert.ok(c.includes('严禁在同一段堆叠「好痛＋撕裂＋哭腔惊呼＋落红流血」'), '#32 must prevent streaming PROHIBITED_CONTENT false-positive clusters');
 
   const forbiddenNames = ['林疏月', '藤原澄', '艾琳', '碧墨懿', '詹姆斯岛', '冷杉岩岛', '北星资本', '贾维斯'];

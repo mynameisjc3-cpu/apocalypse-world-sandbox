@@ -155,8 +155,17 @@
   function applyDeltaBlock(db, deltaText, floor, deltaOpts = {}) {
     const lines = String(deltaText || '').split(/\r?\n/);
     for (const rawLine of lines) {
-      const line = normPipe(rawLine);
-      if (!line || line.startsWith('#') || line.startsWith('//') || line.startsWith('```')) continue;
+      let line = normPipe(rawLine);
+      if (!line || line.startsWith('//') || line.startsWith('```')) continue;
+      if (line.startsWith('#')) {
+        // Recover concrete Delta instructions where the model copied leading "# " from schema comments,
+        // while keeping prose section headers ("# 人员更新") and template placeholder rows ignored.
+        const uncommented = line.replace(/^#+\s*/, '');
+        const isConcreteDeltaCmd = /^(?:UPSERT|ADD|UPDATE|INSERT|新增|更新|NSFW|私密|RECLASS|民转军|民改军|ARCHIVE|归档|COMPLETE|FINISH|DONE|结项|完工|REMOVE|CONSUME|核销|移除)\s*\|/i.test(uncommented);
+        const hasSchemaPlaceholder = /<[^>\n]{1,40}>|(?:标准全名|标准型号全称|已有可?带#Pxx|已有可?带#EC)/i.test(uncommented);
+        if (!isConcreteDeltaCmd || hasSchemaPlaceholder) continue;
+        line = uncommented;
+      }
       const parts = line.split('|').map(s => s.trim());
       if (parts.length < 3) continue;
 
@@ -181,7 +190,12 @@
           if (shortMatches.length === 1) name = shortMatches[0];
         }
         if (!db.npcs[name]) upsertNpc(db, { name }, floor);
-        if (!db.npcs[name] || isMinorNpc(db.npcs[name]) || /^男/.test(db.npcs[name].genderAge || '')) continue;
+        const allowExplicitNsfw = db.npcs[name] && !isMinorNpc(db.npcs[name]) && (
+          String(db?.player_ledger?.originGender || '').trim() !== '男' ||
+          !/^男/.test(db.npcs[name].genderAge || '') ||
+          (typeof deps.isEligibleIntimatePartnerNpc === 'function' && deps.isEligibleIntimatePartnerNpc(db.npcs[name], db, { includeUnavailable: true }))
+        );
+        if (!allowExplicitNsfw) continue;
 
         const payloadCount = parts.length - payloadStart;
         if (payloadCount >= 6 && payloadCount < 9) {
@@ -219,27 +233,40 @@
         continue;
       }
 
-      // 2. RECLASS (Civilian -> Military Reclassification)
+      // 2. RECLASS (Civilian -> Military Reclassification — supports both "RECLASS | EQUIP | [#ECxx]..." and shorthand "RECLASS | [#ECxx]...")
       if (actRaw === 'RECLASS' || actRaw === '民转军' || actRaw === '民改军') {
-        const rawIdHitCiv = idTok2.id ? findKeyByEntityId(db.equips_civ, idTok2.id) : '';
-        const idHitCiv = (rawIdHitCiv && (!idTok2.cleanText || isEntityIdNameCompatible(rawIdHitCiv, idTok2.cleanText, 'equips_civ'))) ? rawIdHitCiv : '';
-        const civRaw = cleanKey(idTok2.cleanText || idHitCiv || parts[2]);
+        const hasExplicitEquipTbl = /^(?:EQUIP|EQUIP_CIV|EQUIP_MIL|设备|民用设备|军用设备)$/i.test(tblRaw);
+        const cIdx = hasExplicitEquipTbl ? 2 : 1;
+        const rTok = hasExplicitEquipTbl ? idTok2 : parseEntityIdToken(parts[1]);
+        const rawIdHitCiv = rTok.id ? findKeyByEntityId(db.equips_civ, rTok.id) : '';
+        const idHitCiv = (rawIdHitCiv && (!rTok.cleanText || isEntityIdNameCompatible(rawIdHitCiv, rTok.cleanText, 'equips_civ'))) ? rawIdHitCiv : '';
+        const civRaw = cleanKey(rTok.cleanText || idHitCiv || parts[cIdx]);
         const civKey = idHitCiv || findSimilarKey(db.equips_civ, civRaw, true) || civRaw;
         const civRec = civKey ? db.equips_civ[civKey] : null;
-        const qtyStr = parts[3] || '1';
+        const qtyStr = parts[cIdx + 1] || '1';
         const effectiveQty = /^(?:ALL|全部)$/i.test(qtyStr) ? (civRec?.count || '1') : qtyStr;
-        const milKey = cleanKey(parts[4] || parts[2]);
-        const milCatRaw = parts[5] || '';
-        const loadout = parts[6] || '[民改军] 战术改装列装';
-        const loc = joinTailParts(parts, 7);
+        const milKey = cleanKey(parts[cIdx + 2] || parts[cIdx]);
+        const milCatRaw = parts[cIdx + 3] || '';
+        const loadout = parts[cIdx + 4] || '[民改军] 战术改装列装';
+        const loc = joinTailParts(parts, cIdx + 5);
 
         if (civKey && civRec) {
           if (/^(?:ALL|全部)$/i.test(qtyStr)) {
             delete db.equips_civ[civKey];
           } else {
             const rem = formatDeductedCount(civRec.count, qtyStr);
-            if (rem === 0) delete db.equips_civ[civKey];
-            else if (rem !== null) civRec.count = String(rem);
+            if (rem === 0) {
+              delete db.equips_civ[civKey];
+            } else if (rem !== null) {
+              civRec.count = String(rem);
+              civRec.updatedFloor = floor;
+              Object.defineProperty(civRec, '_partialReclass', {
+                value: true,
+                enumerable: false,
+                writable: true,
+                configurable: true
+              });
+            }
           }
         }
         if (milKey) {
@@ -282,12 +309,21 @@
         const idHitNpc = (rawIdHitNpc && (!incomingNpcName || isEntityIdNameCompatible(rawIdHitNpc, incomingNpcName, 'npcs'))) ? rawIdHitNpc : '';
         const key = idHitNpc || incomingNpcName || canonicalNpcName(parts[2]);
         const archiveReason = joinTailParts(parts, 3);
-        const isDeceasedNpc = /(?:阵亡|牺牲|战死|身亡|死亡|遇难|殉职|丧生|已故|死于|殒命)/.test(archiveReason);
-        if (db.npcs[key] && (isDeceasedNpc || (extractRelationNum(db.npcs[key].score) < 60 && !hasNsfwContent(db.npcs[key].nsfw)))) {
-          db.npcs[key].archived = true;
-          db.npcs[key].status = archiveReason || '已归档/离队';
-          db.npcs[key].updatedFloor = floor;
-          db.npcs[key].updatedDate = db._lastFloorDate || db.npcs[key].updatedDate || '';
+        const isPermanentExitNpc = /(?:阵亡|牺牲|战死|身亡|死亡|遇难|殉职|丧生|已故|死于|殒命|尸变|处决|击毙|叛逃|背叛|决裂|驱逐|流放|永别|永久退场|彻底断联)/.test(archiveReason);
+        const isMissingOrCapturedNpc = /(?:失踪|失联|下落不明|被俘|被掳|滞留外域)/.test(archiveReason);
+        if (db.npcs[key]) {
+          const isLowBond = extractRelationNum(db.npcs[key].score) < 60 && !hasNsfwContent(db.npcs[key].nsfw);
+          if (isPermanentExitNpc || (isLowBond && !isMissingOrCapturedNpc)) {
+            db.npcs[key].archived = true;
+            db.npcs[key].status = archiveReason || '已归档/离队';
+            db.npcs[key].updatedFloor = floor;
+            db.npcs[key].updatedDate = db._lastFloorDate || db.npcs[key].updatedDate || '';
+          } else if (archiveReason) {
+            // High-bond missing/captured NPC: keep unarchived so full dossier & NSFW sub-vault survive for rescue, while updating status so 5/6 cards skip them
+            db.npcs[key].status = archiveReason;
+            db.npcs[key].updatedFloor = floor;
+            db.npcs[key].updatedDate = db._lastFloorDate || db.npcs[key].updatedDate || '';
+          }
         }
         continue;
       }
@@ -297,6 +333,19 @@
         if (/^(?:TASK|MISSION|任务|委派任务|远征任务|工程任务|长线任务)$/i.test(tblRaw)) {
           if (typeof completeTaskRecord === 'function') {
             completeTaskRecord(db, parts[2], joinTailParts(parts, 3), floor);
+          }
+          // If the AI referenced a WIP site ID (e.g. [#S192]) surfaced in the unified task board, also retire the WIP site cleanly
+          if (idTok2.id && /^S\d+$/i.test(idTok2.id) && !(typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id))) {
+            const hitSiteK = findKeyByEntityId(db.sites, idTok2.id);
+            if (hitSiteK && db.sites[hitSiteK] && db.sites[hitSiteK].stage === 'wip') {
+              const zRem = db.sites[hitSiteK].zoneName || '';
+              const sRem = db.sites[hitSiteK].siteName || '';
+              if (zRem) {
+                if (!Array.isArray(db._removedWipTopics)) db._removedWipTopics = [];
+                db._removedWipTopics.push({ siteName: cleanKey(sRem), zoneName: cleanKey(zRem), floor });
+              }
+              delete db.sites[hitSiteK];
+            }
           }
           continue;
         }
@@ -361,7 +410,7 @@
           const isExplicitPureQty = PURE_QTY_TOKEN_RE.test(qty);
           // Auto-retire matching transit/incorporation WIP site entries when a unit completes arrival/reorganization!
           const reasonBlob = `${rawK} ${(!isExplicitPureQty && !/^(?:ALL|全部)$/i.test(qty)) ? qty : ''} ${joinTailParts(parts, 4)}`;
-          const unitNumM = reasonBlob.match(/(第?\d+(?:步兵师|装甲师|师|旅|团|营))/);
+          const unitNumM = reasonBlob.match(/(?<!\d)(第\d+(?:步兵师|装甲师|师|旅|团|营)|\d+(?:步兵师|装甲师))/);
           if (unitNumM && /(?:入港|抵港|整编|改编|并编|归建|结项)/.test(reasonBlob)) {
             for (const [sk, srec] of Object.entries(db.sites)) {
               if (srec.stage === 'wip' && srec.zoneName.includes(unitNumM[1]) && /(?:并编|总撤|撤离|在途)/.test(srec.zoneName)) {
@@ -647,7 +696,7 @@
             return s || (prevCnt ? '不变' : '1');
           };
           const explicitStCol3 = Boolean(EXPLICIT_SUPER_TECH_CAT_RE && EXPLICIT_SUPER_TECH_CAT_RE.test(String(parts[3] || '').trim()));
-          if (!PURE_CIV_IND_RE.test(model) && UNAMBIGUOUS_MIL_TACTICAL_RE.test(`${model} ${parts[5] || ''}`)) {
+          if (!PURE_CIV_IND_RE.test(model) && UNAMBIGUOUS_MIL_TACTICAL_RE.test(model)) {
             const mKey = findExactEquipKey(db.equips_mil, model) || model;
             const prevM = db.equips_mil[mKey] || {};
             const idCivCompat = Boolean(idKey && db.equips_civ[idKey] && (!idTok2.cleanText || isEntityIdNameCompatible(idKey, model, 'equips_civ')));
@@ -860,7 +909,9 @@
           }, floor);
         } else if (/^(?:TASK|MISSION|任务|委派任务|远征任务|工程任务|长线任务)$/i.test(tblRaw)) {
           if (typeof upsertTaskRecord === 'function') {
-            const oldTaskKey = (idTok2.id && db.tasks) ? findKeyByEntityId(db.tasks, idTok2.id) : '';
+            const validTkId = (idTok2.id && /^TK\d+$/i.test(idTok2.id)) ? idTok2.id : '';
+            const refSiteId = (idTok2.id && /^S\d+$/i.test(idTok2.id) && !(typeof isSyntheticId === 'function' && isSyntheticId(idTok2.id))) ? idTok2.id : '';
+            const oldTaskKey = (validTkId && db.tasks) ? findKeyByEntityId(db.tasks, validTkId) : '';
             const taskTitle = idTok2.cleanText || oldTaskKey || cleanKey(parts[2]);
             if (taskTitle) {
               // Standard 8-col: UPSERT | TASK | [#TKxx]任务名 | 类别 | 负责人/编队 | 进度或状态 | 排期/目标日 | 最新实况
@@ -875,27 +926,68 @@
                 tOwner = '';
                 tDetail = parts[5] || '';
               }
-              upsertTaskRecord(db, taskTitle, {
-                id: idTok2.id || undefined,
-                category: tCat,
-                owner: tOwner,
-                progress: tProg,
-                schedule: tSched,
-                detail: tDetail,
-                updatedDate: db._lastFloorDate || ''
-              }, floor);
+              // When AI explicitly tags a WIP site ID ([#Sxxx]) mirrored in the unified task board, route straight to that WIP site
+              // so it never mints a duplicate shadow db.tasks record or reopens an already-completed concept-phase TKxx task!
+              const hitWipSiteKey = (refSiteId && db.sites) ? findKeyByEntityId(db.sites, refSiteId) : '';
+              if (hitWipSiteKey && db.sites[hitWipSiteKey] && db.sites[hitWipSiteKey].stage === 'wip') {
+                const sRec = db.sites[hitWipSiteKey];
+                if ((sRec.updatedFloor || 0) < floor) {
+                  const composedWipText = [tProg, tSched, tDetail].filter(x => x && !isUnchangedToken(x)).join(' ｜ ');
+                  if (composedWipText) {
+                    upsertSiteRecord(db, sRec.siteName, sRec.zoneName, 'wip', composedWipText, floor, false, sRec.id);
+                  }
+                }
+              } else {
+                upsertTaskRecord(db, taskTitle, {
+                  id: validTkId || undefined,
+                  category: tCat,
+                  owner: tOwner,
+                  progress: tProg,
+                  schedule: tSched,
+                  detail: tDetail,
+                  updatedDate: db._lastFloorDate || ''
+                }, floor);
+              }
             }
           }
         } else if (tblRaw === 'CHRONICLE' || tblRaw === '纪事' || tblRaw === '大事记') {
-          const id = cleanKey(parts[2]) || `C-F${floor}`;
+          let id = cleanKey(parts[2]) || `C-F${floor}`;
           const date = parts[3] || '';
           const place = parts[4] || '';
           const summary = joinTailParts(parts, 5);
           if (!summary) continue;
+          const normChronDate = (d) => ((String(d || '').match(/(20\d{2}\s*[.年/-]\s*\d{1,2}\s*[.月/-]\s*\d{1,2})/) || [])[1] || '')
+            .replace(/\s+/g, '')
+            .replace(/[年/-]/g, '.')
+            .replace(/月/g, '.')
+            .replace(/\.0*(\d)/g, '.$1');
           const existIdx = db.chronicle.findIndex(c => c.id === id);
-          const entry = { id, date, place, summary, floor };
-          if (existIdx >= 0) db.chronicle[existIdx] = entry;
-          else db.chronicle.push(entry);
+          if (existIdx >= 0) {
+            const prevEntry = db.chronicle[existIdx];
+            const prevDateKey = normChronDate(prevEntry?.date);
+            const nextDateKey = normChronDate(date);
+            const isDistinctLaterEvent = Boolean(
+              prevDateKey &&
+              nextDateKey &&
+              prevDateKey !== nextDateKey &&
+              prevEntry.floor &&
+              floor &&
+              prevEntry.floor !== floor
+            );
+            if (isDistinctLaterEvent && /^C-\d+$/i.test(id)) {
+              let maxC = 0;
+              for (const c of db.chronicle) {
+                const cm = String(c?.id || '').match(/^C-0*(\d+)$/i);
+                if (cm) maxC = Math.max(maxC, parseInt(cm[1], 10));
+              }
+              id = `C-${String(maxC + 1).padStart(2, '0')}`;
+              db.chronicle.push({ id, date, place, summary, floor });
+            } else {
+              db.chronicle[existIdx] = { id, date, place, summary, floor };
+            }
+          } else {
+            db.chronicle.push({ id, date, place, summary, floor });
+          }
         }
       }
     }
@@ -1601,7 +1693,12 @@
     // 1Z. Flush buffered apoc-npcs NSFW rows ONLY when no same-floor NSFW Delta row touched this NPC (or slot is empty)
     for (const item of pendingPanelNsfw) {
       const curNpc = db.npcs[item.name];
-      if (!curNpc || isMinorNpc(curNpc) || /^男/.test(curNpc.genderAge || '')) continue;
+      const okPanelNsfw = curNpc && !isMinorNpc(curNpc) && (
+        typeof deps.isEligibleIntimatePartnerNpc === 'function'
+          ? deps.isEligibleIntimatePartnerNpc(curNpc, db, { includeUnavailable: true })
+          : !/^男/.test(curNpc.genderAge || '')
+      );
+      if (!okPanelNsfw) continue;
       const curSlot = curNpc.nsfw?.parts?.[item.key] || '';
       if (!touchedNsfw.has(item.name) || !curSlot) {
         upsertNpc(db, { name: item.name, nsfwParts: { [item.key]: item.val } }, floor);
@@ -2018,8 +2115,12 @@
     const s = String(text || '');
     if (!s || !db || !db.npcs) return [];
     const allActive = Object.values(db.npcs).filter(n => n && !n.archived && n.name && n.name.length >= 2);
-    const adultFemales = allActive.filter(n => !isMinorNpc(n) && /(?:^|[·･•｜|\s])女/.test(n.genderAge || ''));
-    if (!adultFemales.length) return [];
+    const eligiblePartners = allActive.filter(n =>
+      typeof deps.isEligibleIntimatePartnerNpc === 'function'
+        ? deps.isEligibleIntimatePartnerNpc(n, db)
+        : (!isMinorNpc(n) && /(?:^|[·･•｜|\s])女/.test(n.genderAge || ''))
+    );
+    if (!eligiblePartners.length) return [];
     const shortCount = new Map();
     const getShortAliases = (nm) => {
       const out = [];
@@ -2043,7 +2144,7 @@
       }
     }
     const found = [];
-    for (const n of adultFemales) {
+    for (const n of eligiblePartners) {
       const aliases = getShortAliases(n.name);
       const hit = s.includes(n.name) || aliases.some(al => al.length >= 2 && (shortCount.get(al) || 0) === 1 && s.includes(al));
       if (hit && !found.includes(n.name)) found.push(n.name);

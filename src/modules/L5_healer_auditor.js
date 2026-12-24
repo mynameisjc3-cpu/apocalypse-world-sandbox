@@ -716,8 +716,21 @@
         if (!matchesGuardName('npcs', nk, db.npcs[nk], rawOp.match_name)) continue;
         if (floor > 0 && (db.npcs[nk].updatedFloor || 0) > floor) continue;
         if (destructiveCount >= maxDestructive) continue;
-        const isDeceasedAudit = DECEASED_AUDIT_RE.test(`${rawOp.reason || ''} ${db.npcs[nk].status || ''} ${db.npcs[nk].note || ''}`);
-        if (!isDeceasedAudit && (extractRelationNum(db.npcs[nk].score) >= 60 || hasNsfwContent(db.npcs[nk].nsfw))) continue;
+        const reasonBlobA = `${rawOp.reason || ''} ${db.npcs[nk].status || ''} ${db.npcs[nk].note || ''}`;
+        const isPermExitAudit = DECEASED_AUDIT_RE.test(reasonBlobA) || /(?:尸变|处决|击毙|叛逃|背叛|决裂|驱逐|流放|永别|永久退场|彻底断联)/.test(String(rawOp.reason || ''));
+        const isMissingAudit = /(?:失踪|失联|下落不明|被俘|被掳)/.test(String(rawOp.reason || ''));
+        const isHighBondAudit = extractRelationNum(db.npcs[nk].score) >= 60 || hasNsfwContent(db.npcs[nk].nsfw);
+        if (!isPermExitAudit && isHighBondAudit) {
+          if (isMissingAudit && rawOp.reason) {
+            db.npcs[nk].status = String(rawOp.reason).trim();
+            db.npcs[nk].updatedFloor = Math.max(db.npcs[nk].updatedFloor || 0, floor);
+            db.npcs[nk].updatedDate = stampDate() || db.npcs[nk].updatedDate || '';
+            applied++;
+            appliedOps.push(rawOp);
+            logs.push(`标记高羁绊人物失联/被俘状态 [${rawOp.id}] ${nk}`);
+          }
+          continue;
+        }
         db.npcs[nk].archived = true;
         db.npcs[nk].status = String(rawOp.reason || '已退场/断联归档').trim();
         db.npcs[nk].updatedFloor = Math.max(db.npcs[nk].updatedFloor || 0, floor);
@@ -911,9 +924,18 @@
         const qty = String(rawOp.count || civRec.count || '1').trim();
         if (rawOp.deduct_only && civRec.count) {
           const rem = formatDeductedCount(civRec.count, qty);
-          if (rem === 0) delete db.equips_civ[ck];
-          else if (rem !== null) civRec.count = String(rem);
-          else if (parseCountNum(civRec.count) !== null) continue;
+          if (rem === 0) {
+            delete db.equips_civ[ck];
+          } else if (rem !== null) {
+            civRec.count = String(rem);
+            civRec.updatedFloor = Math.max(civRec.updatedFloor || 0, floor);
+            Object.defineProperty(civRec, '_partialReclass', {
+              value: true,
+              enumerable: false,
+              writable: true,
+              configurable: true
+            });
+          } else if (parseCountNum(civRec.count) !== null) continue;
         } else {
           delete db.equips_civ[ck];
         }
@@ -1038,8 +1060,9 @@
           }
         }
         if (hit.table === 'npcs' && typeof f.archived === 'boolean') {
-          const isDeceasedUpd = DECEASED_AUDIT_RE.test(`${f.status || ''} ${f.note || ''} ${rec.status || ''} ${rec.note || ''}`);
-          if (!f.archived || isDeceasedUpd || (extractRelationNum(rec.score) < 60 && !hasNsfwContent(rec.nsfw))) {
+          const permUpdBlob = `${f.status || ''} ${f.note || ''} ${rec.status || ''} ${rec.note || ''}`;
+          const isPermExitUpd = DECEASED_AUDIT_RE.test(permUpdBlob) || /(?:尸变|处决|击毙|叛逃|背叛|决裂|驱逐|流放|永别|永久退场|彻底断联)/.test(permUpdBlob);
+          if (!f.archived || isPermExitUpd || (extractRelationNum(rec.score) < 60 && !hasNsfwContent(rec.nsfw))) {
             rec.archived = f.archived;
             touched = true;
           }
@@ -1975,7 +1998,7 @@
 
     // 1. Reclassify unambiguous military/tactical items left in equips_civ & deduplicate equipment tables
     for (const [ck, ceq] of Object.entries(db.equips_civ)) {
-      if (!PURE_CIV_IND_RE.test(ck) && UNAMBIGUOUS_MIL_TACTICAL_RE.test(`${ck} ${ceq.spec || ''}`)) {
+      if (!PURE_CIV_IND_RE.test(ck) && UNAMBIGUOUS_MIL_TACTICAL_RE.test(ck)) {
         const mKey = findExactEquipKey(db.equips_mil, ck) || ck;
         const prevM = db.equips_mil[mKey] || {};
         db.equips_mil[mKey] = {
@@ -2018,6 +2041,17 @@
       const [cSh, cLg] = coreC.length <= coreM.length ? [coreC, coreM] : [coreM, coreC];
       const sameHullCore = cSh.length >= 4 && (cLg.includes(cSh) || charBagContainment(cSh, cLg) >= 0.82);
       const civRec = db.equips_civ[ck];
+      // Preserve remaining civilian stock after a partial RECLASS (e.g. 3 civilian SUVs -> 1 armed patrol SUV, 2 remaining civilian SUVs)
+      if (civRec && civRec._partialReclass) continue;
+      const civCntNum = parseCountNum(civRec?.count);
+      const milCntNum = parseCountNum(milRec?.count);
+      const hasSplitFleetRemaining = Boolean(
+        explicitOriginHit &&
+        civCntNum !== null && civCntNum > 0 &&
+        milCntNum !== null && civCntNum !== milCntNum &&
+        (civRec?.updatedFloor || 0) >= (milRec?.updatedFloor || 0)
+      );
+      if (hasSplitFleetRemaining) continue;
       const isExactStorageIssuedToMil = Boolean(
         civRec &&
         coreC.length >= 6 &&
@@ -2025,12 +2059,17 @@
         /(?:无限储物空间|随身.*空间|时间静止|未部署|待配发)/.test(civRec.location || '') &&
         milRec.location && !/(?:无限储物空间|随身.*空间|时间静止|未部署|待配发)/.test(milRec.location) &&
         (milRec.updatedFloor || 0) >= (civRec.updatedFloor || 0) &&
-        parseCountNum(civRec.count) !== null &&
-        parseCountNum(civRec.count) === parseCountNum(milRec.count)
+        civCntNum !== null &&
+        civCntNum === milCntNum
       );
+      const countsCompatibleForFullUpgrade = civCntNum === null || milCntNum === null || civCntNum === milCntNum;
       const hasMilHullIdentity = explicitOriginHit || isExactStorageIssuedToMil || (
         (sameNonGenericSig || sameHullCore) &&
-        (!MIL_EQUIP_HINT_RE || MIL_EQUIP_HINT_RE.test(`${simM} ${milRec.loadout || ''}`) || /民改军/.test(milRec.loadout || ''))
+        (/民改军/.test(milRec.loadout || '') || (
+          countsCompatibleForFullUpgrade &&
+          (milRec.updatedFloor || 0) >= (civRec.updatedFloor || 0) &&
+          (!MIL_EQUIP_HINT_RE || MIL_EQUIP_HINT_RE.test(`${simM} ${milRec.loadout || ''}`))
+        ))
       );
       if (hasMilHullIdentity) {
         if (!milRec.originCiv) milRec.originCiv = ck;
@@ -2358,8 +2397,9 @@
           delete db.teams_civ[tk];
           break;
         }
-        // Case B: Formal Ministry/Department upgrade led by the exact same primary leader
-        if (tIsPreGroup && oIsFormalDept && tLead && tLead === oLead && (sharedDom || flGap >= 15)) {
+        // Case B: Formal Ministry/Department upgrade led by the exact same primary leader (requires shared domain, unless retiring a temporary advisor/prep group)
+        const tIsTempPrepOrAdvisor = /(?:顾问团|筹备组|筹建组|过渡组|先期组|先遣组)$/.test(tk);
+        if (tIsPreGroup && oIsFormalDept && tLead && tLead === oLead && (sharedDom || (tIsTempPrepOrAdvisor && flGap >= 15))) {
           delete db.teams_civ[tk];
           break;
         }
@@ -2460,7 +2500,10 @@
           team.location = String(team.location || '').replace(/[（(]尚不知外情[）)]/g, '').trim();
         }
       } else if (db._postOutbreakFloor >= 0 && latestFl > db._postOutbreakFloor + 15 && (team.updatedFloor || 0) < db._postOutbreakFloor && /(?:按单|外聘|顾问团)/.test(`${tk} ${team.category || ''} ${team.count || ''}`)) {
-        team.state = '灾前外聘已封存';
+        const isConvertedResident = /(?:常驻|长期驻|入编|正式入驻)/.test(`${team.state || ''} ${team.duty || ''}`) && !/按单/.test(team.state || '');
+        if (!isConvertedResident) {
+          team.state = '灾前外聘已封存';
+        }
       }
       if (/^小镇/.test(tk) && db._postOutbreakFloor >= 0 && latestFl > db._postOutbreakFloor + 10) {
         const teamOnActiveSite = team.location && activeMapStems.some(st => st.length >= 2 && String(team.location).includes(st));
@@ -2498,8 +2541,9 @@
           delete db.teams_mil[mk];
           break;
         }
-        // Early 4~28 person core cadre / instructor group absorbed into formal battalion/wing/fleet/militia dept
-        if (mIsPreGroup && oIsFormal && mLead && (mLead === oLead || oBlob.includes(mLead)) && (sharedDom || flGap >= 40)) {
+        // Early 4~28 person core cadre / instructor group absorbed into formal battalion/wing/fleet/militia dept (operational combat detachments require sharedDom)
+        const mIsTempCadreGroup = /(?:核心组|教官组|统筹总控组|筹备组|先遣组)$/.test(mk);
+        if (mIsPreGroup && oIsFormal && mLead && (mLead === oLead || oBlob.includes(mLead)) && (sharedDom || (mIsTempCadreGroup && flGap >= 40))) {
           delete db.teams_mil[mk];
           break;
         }
@@ -2821,16 +2865,32 @@
         }
       }
       if (db._postOutbreakFloor >= 0 && nd.era === 'pre' && (nd.updatedFloor || 0) < db._postOutbreakFloor) {
-        if ((nd.updatedFloor || 0) < db._postOutbreakFloor - 10) {
-          delete db.nodes[k];
-          continue;
-        }
         const hayPre = `${k} ${nd.vector || ''} ${nd.status || ''} ${nd.assets || ''}`;
         const expAnchorPre = parseNodeTransportDimensions(nd).explicitAnchor || '';
         const preAnchors = cachedPreAnchors || (cachedPreAnchors = detectStrategicAnchorSettlements(db));
         const expCleanPre = expAnchorPre ? (extractCanonicalSettlementStem(expAnchorPre.replace(/^[A-Za-z0-9.]+\s*/, '').trim()) || expAnchorPre) : '';
         const boundToOwnedAnchor = Boolean(expCleanPre) && preAnchors.some(a => a.stem === expCleanPre || (a.stem.length >= 2 && expCleanPre.startsWith(a.stem)) || (expCleanPre.length >= 2 && a.stem.includes(expCleanPre)));
-        const isTransientPre = !boundToOwnedAnchor || CANDIDATE_ONLY_NODE_RE.test(hayPre) || TRANS_OCEANIC_FAR_NODE_RE.test(hayPre) || (TRANSITIONAL_FOOTHOLD_NOUN_RE.test(k) && !/(?:机场|港口?|码头|渡口|市|镇|城|岛|半岛|港湾|海湾|海峡|都会|口岸|谷地|铁路|车站|编组站|水电站|大坝|隘口|腹地|飞地|河谷|海岸|林区|牧场)/.test(k));
+        // Urban / safehouse / drifter saves without macro estate anchors: keep local city nodes across D+0!
+        let boundToUrbanFoothold = false;
+        if (!boundToOwnedAnchor && preAnchors.length === 0) {
+          const urbanSources = [
+            db.player_ledger?.home || '',
+            ...Object.values(db.sites || {}).map(s => s?.siteName || '')
+          ].join(' ');
+          const urbanCityTokens = [...new Set((urbanSources.match(/[\u4e00-\u9fa5]{2,8}?(?:市|区|镇|县|岛|港|城|湾)|[\u4e00-\u9fa5]{2,6}/g) || [])
+            .map(s => s.replace(/^(?:当前落脚空间|进行中工程|中国|美国|日本|德国|英国|法国|加拿大|澳大利亚)/, '').trim())
+            .filter(s => s.length >= 2 && !/^(?:公寓|出租屋|安全屋|酒店|仓库|住所|核心区|车队)$/.test(s)))];
+          boundToUrbanFoothold = urbanCityTokens.some(ct => hayPre.includes(ct)) ||
+            ((db._postOutbreakFloor - (nd.updatedFloor || 0)) <= 20 && (latestFl - db._postOutbreakFloor) <= 15);
+        }
+        const floorsIntoOutbreak = latestFl - db._postOutbreakFloor;
+        // During the D+0..+20 outbreak transition window, preserve all anchored pre-outbreak perimeter nodes regardless of survey floor;
+        // deep into post-outbreak (>20 floors past D+0), retire un-refreshed peacetime surveys older than D+0 - 10 floors.
+        if ((nd.updatedFloor || 0) < db._postOutbreakFloor - 10 && (!boundToOwnedAnchor || floorsIntoOutbreak > 20) && !boundToUrbanFoothold) {
+          delete db.nodes[k];
+          continue;
+        }
+        const isTransientPre = (!boundToOwnedAnchor && !boundToUrbanFoothold) || CANDIDATE_ONLY_NODE_RE.test(hayPre) || TRANS_OCEANIC_FAR_NODE_RE.test(hayPre) || (TRANSITIONAL_FOOTHOLD_NOUN_RE.test(k) && !/(?:机场|港口?|码头|渡口|市|镇|城|岛|半岛|港湾|海湾|海峡|都会|口岸|谷地|铁路|车站|编组站|水电站|大坝|隘口|腹地|飞地|河谷|海岸|林区|牧场)/.test(k));
         if (isTransientPre) {
           delete db.nodes[k];
           continue;
@@ -3186,6 +3246,7 @@
           if (!rawDb.player_ledger.originName) {
             const proSecM = uMes.match(/【主角(?:（你）|\(你\))?】([\s\S]{0,480}?)(?=\n【|$)/);
             if (proSecM) {
+              const explicitGenderLineM = proSecM[1].match(/(?:^|\n)\s*性别[：:]\s*([^\n，,｜|]{1,12})/);
               for (const ln of proSecM[1].split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
                 if (/^(?!姓名[：:])[^，,、|｜\n]{1,20}[：:]/.test(ln)) continue;
                 const cleanLn = ln.replace(/^姓名[：:]\s*/, '').trim();
@@ -3199,7 +3260,7 @@
                 if (candName.length < 2 || candName.length > 32) continue;
                 if (!/^[\u4e00-\u9fa5A-Za-z][\u4e00-\u9fa5A-Za-z·.'\-\s]{0,30}[\u4e00-\u9fa5A-Za-z]$/.test(candName)) continue;
                 if (/^(?:男|女|\d{1,3}岁?)$/.test(candName)) continue;
-                let foundGender = '';
+                let foundGender = explicitGenderLineM ? explicitGenderLineM[1].trim() : '';
                 let foundAge = 0;
                 for (let si = 1; si < segs.length; si++) {
                   const sg = segs[si];
@@ -3210,6 +3271,9 @@
                     const gInline = sg.match(/(?:^|[\s·])([男女])(?:$|[\s·\d])/);
                     if (gInline) foundGender = gInline[1];
                   }
+                  if (!foundGender && !ageM && /^(?:自定义|双性|扶她|无性别|第三性|非二元)/.test(sg)) {
+                    foundGender = sg;
+                  }
                 }
                 if (foundGender || foundAge > 0 || /^姓名[：:]/.test(ln) || segs.length === 1) {
                   rawDb.player_ledger.originName = candName;
@@ -3218,6 +3282,19 @@
                   break;
                 }
               }
+            }
+          }
+        }
+        // Record which action card numbers (1..6) the player actually clicked on the preceding AI turn
+        if (i >= 2 && Array.isArray(rawDb.recent_act_history) && rawDb.recent_act_history.length > 0) {
+          const lastAct = rawDb.recent_act_history[rawDb.recent_act_history.length - 1];
+          const uTrim = String(msg.mes || '').trim();
+          const selM = uTrim.match(/^(?:选|选择|执行)?\s*([1-6](?:[\s,，、/+＋&与和]+[1-6])*)(?=$|[\s.。、,，!！?？:：;；（(【\[—\-])/);
+          if (lastAct && selM && !/^\d+\.\s+\S/.test(uTrim) && !/^\d+\/\d+[\u4e00-\u9fa5A-Za-z]/.test(uTrim)) {
+            const nums = [...new Set(selM[1].match(/[1-6]/g) || [])];
+            if (nums.length) {
+              if (!rawDb._actChosenByFloor || typeof rawDb._actChosenByFloor !== 'object') rawDb._actChosenByFloor = {};
+              rawDb._actChosenByFloor[String(lastAct.floor)] = nums;
             }
           }
         }

@@ -1,4 +1,4 @@
-# 末日大世界 · Apocalypse World（Formal V1.4.0 · Engine V2.5.0-Modular）
+# 末日大世界 · Apocalypse World（Formal V1.4.2 · Engine V2.5.2-Modular）
 
 一张真正从零生长的 **SillyTavern 高自由度写实丧尸末日沙盒角色卡**。
 

@@ -69,9 +69,9 @@ assert.strictEqual(radarAfter.unmappedAnchors.length, 0);
 const baseHtml = engine.buildBaseOverviewHtmlCore(dbStep2, {});
 assert.ok(baseHtml.includes('海水路 (2)') && baseHtml.includes('陆铁道 (2)') && baseHtml.includes('空航程 (1)'));
 
-// 3. Offline AI zero-external-social-interface lock & 4D Router precision
+// 3. Offline AI unauthorized-external-contact lock & 4D Router precision
 const prompt = engine.retrieveAndAssemblePrompt(dbStep2, { userQuery: '推进海岛过户' });
-assert.ok(prompt.includes('零外部社交接口') && !prompt.includes('工程计算中心'));
+assert.ok(prompt.includes('未经主角明确授权严禁擅自对外发声或挂马甲外联') && !prompt.includes('工程计算中心'));
 
 const routeNormal = engine.compute4DWorldbookRouteSeed(dbStep2, {
   userQuery: '推进海岛过户与多区总规报建',
@@ -149,7 +149,7 @@ const covertPrompt = engine.retrieveAndAssemblePrompt(dbStep4, {
   userQuery: '拿到海外护照后准备前往境外采购一批军用设备与防务装备',
   prevAiMes: chat[chat.length - 1].mes
 });
-assert.ok(covertPrompt.includes('单线最高机密暗棋') && covertPrompt.includes('绕开跨洋集装箱海运与目的国海关扫描死结'), 'AI protocol must enforce covert solo secrecy and zero-customs spatial extraction');
+assert.ok(/单线(?:最高)?机密暗棋/.test(covertPrompt) && covertPrompt.includes('绕开跨洋集装箱海运与目的国海关扫描死结'), 'AI protocol must enforce covert solo secrecy and zero-customs spatial extraction');
 
 // Mortal non-space save check: A4 wakes on grey-line arms intent, ZERO spatial-storage leakage!
 const mortalChat = [

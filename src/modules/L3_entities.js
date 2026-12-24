@@ -188,8 +188,8 @@
     };
   }
 
-  // Age & Gender Anti-Drift Lock (Honors explicit authorial gender corrections e.g. "修正：女"!)
-  function mergeGenderAgeLocked(prevGA, nextGA, explicitGenderFix = false) {
+  // Age & Gender Anti-Drift Lock (Honors explicit authorial gender corrections e.g. "修正：女" & multi-year campaign aging!)
+  function mergeGenderAgeLocked(prevGA, nextGA, explicitGenderFix = false, maxAgeStep = 2) {
     if (isUnchangedToken(nextGA)) return prevGA || '';
     let cleanNext = String(nextGA).replace(/⚓/g, '').trim();
     if (/(?:→|->)/.test(cleanNext)) cleanNext = cleanNext.split(/(?:→|->)/).pop().trim();
@@ -208,7 +208,8 @@
         finalAge = `${nextM[2]}岁`;
       } else {
         const diff = Number(nextM[2]) - Number(prevM[2]);
-        if (diff >= 0 && diff < 3) finalAge = `${nextM[2]}岁`;
+        const allowedStep = Math.max(2, Number(maxAgeStep) || 2);
+        if (diff >= 0 && diff <= allowedStep) finalAge = `${nextM[2]}岁`;
       }
     }
     return [finalGender, finalAge].filter(Boolean).join('·') || prevGA;
@@ -304,7 +305,7 @@
     return '';
   }
 
-  const EVENT_NOISE_IN_TRAIT_RE = /(?:对你|被你|向你|为你|在.{1,6}面前|正核对|核对|准备接管|统筹\d|计划\d|求援|中继|手台|电台|(?:赴|往|守|查|修|建|回)大坝|大坝(?:抢修|巡检|值守)|东岸|西岸|南岸|北岸|抵达|撤离|隔离|出舱|完工|入库|驾驶|率领|随行|留守|驻守|抢修|押运|清点|尚不知外情|今早|明早|昨晚)/;
+  const EVENT_NOISE_IN_TRAIT_RE = /(?:被你|(?:向你|对你|为你)(?:汇报|请示|复命|移交|报备|求援|致谢|敬礼|引路|递交|讲解|说明|展示)|(?:今早|刚才|昨日|本轮|正|刚|已)(?:对你|向你|为你)|在.{1,6}面前(?:汇报|请示|拘束站立|低头汇报|宣誓)|正核对|核对|准备接管|统筹\d|计划\d|求援|中继|手台|电台|(?:赴|往|守|查|修|建|回)大坝|大坝(?:抢修|巡检|值守)|东岸|西岸|南岸|北岸|抵达|撤离|(?:负压|48h|48小时|14天|方舱|检疫|观察楼|入港|飞岛|正在|进入)隔离|隔离(?:检疫|观察|排查|期满|督造|税筹)|出舱|完工|入库|驾驶|率领|随行|留守|驻守|抢修|押运|清点|尚不知外情|今早|明早|昨晚)/;
   const VOICE_DESC_IN_TRAIT_RE = /(?:语态|语感|腔调|口吻|声线|口音)$|^(?:主谓清晰|结论先行|说话|措辞|言辞简练)/;
   const JOB_SKILL_NOISE_IN_TRAIT_RE = /^(?:精通|深谙|极精于|精于|熟稔|熟悉|极懂|极擅|擅长|掌握).{3,}|(?:SOP|射表精度|机械公差|工业公差|税法边界|海事地权|安保牌照|工签合规|无菌操作|冷链保鲜|供应链周期|微电网|岩基微桩|离线冗余)/;
   const CORE_TRAIT_STEMS = ['冷幽默', '幽默', '沉稳', '严谨', '务实', '冷静', '客观', '理性', '直率', '直爽', '豪爽', '温婉', '温润', '温柔', '刻板', '果敢', '精明', '老练', '谨慎', '克制', '独立', '踏实', '朴实', '细致', '敏锐', '刚毅'];
@@ -513,7 +514,8 @@
     }
 
     const isAdultFemale = /^女/.test(npc.genderAge || '') && !isMinorNpc(npc);
-    const warmthCue = (rel >= 75 && isAdultFemale)
+    const isIntimateEligible = isAdultFemale || Boolean(opts && opts.isEligiblePartner) || (!isMinorNpc(npc) && hasNsfwContent(npc.nsfw));
+    const warmthCue = (rel >= 75 && isIntimateEligible)
       ? '高好感私下温度（公私分明、独处温和熟稔）'
       : '';
 
@@ -531,7 +533,7 @@
     } else if (/(?:明快|干练|雷厉风行|利落|果决|飒爽|灵动)/.test(per)) {
       temperamentCue = '节奏明快利落、神采自然有主见，私下松弛鲜活';
     } else if (/(?:温婉|温柔|温润|温和|温雅|柔和|害羞|怕生|慢热|恬静|淡泊)/.test(per)) {
-      temperamentCue = (isAdultFemale && rel >= 55)
+      temperamentCue = (isIntimateEligible && rel >= 55)
         ? '语速轻缓温润、体贴周全，私下对亲近者流露自然柔和与含蓄真性情'
         : '语速轻缓平稳、礼数周全有原则，温和从容';
     } else if (/(?:精明|老辣|见机|阔绰|大班|圆融|通透)/.test(per)) {
@@ -541,7 +543,7 @@
     }
 
     let intimateCue = '';
-    if (nsfwOpen && isAdultFemale) {
+    if (nsfwOpen && isIntimateEligible) {
       if (/(?:温婉|温柔|温润|温雅|害羞|慢热|恬静|日裔|日本|京都|东京)/.test(`${per} ${her}`) && !/(?:飒爽|泼辣|狂野)/.test(per)) {
         intimateCue = '私密语态：端庄礼数与情动微颤间的含蓄反差，轻声试探与细腻贴近，禁突兀套用粗野腔';
       } else if (/(?:清冷|克制|高冷|严谨|一丝不苟|强迫症|医|科研|博士|军官|中校|上校|特勤|安保)/.test(`${per} ${roleHead}`)) {
@@ -807,10 +809,11 @@
       nextNote = nextNote.slice((nextVoice + ' ｜ ').length).trim();
     }
 
+    const maxAgeStep = Math.max(2, Math.floor((Number(db?.elapsedCalendarDays) || 0) / 365));
     db.npcs[name] = {
       id: prev.id || p.id || undefined,
       name,
-      genderAge: mergeGenderAgeLocked(prev.genderAge, gaParsed.genderAge || p.genderAge, gaParsed.explicitGenderFix),
+      genderAge: mergeGenderAgeLocked(prev.genderAge, gaParsed.genderAge || p.genderAge, gaParsed.explicitGenderFix, maxAgeStep),
       heritage: nextHeritage,
       role: nextRole,
       org: nextOrg,
@@ -831,7 +834,12 @@
     assignEntityId(db, 'npcs', db.npcs[name]);
 
     const resolvedMinor = isMinorNpc(db.npcs[name]);
-    if (resolvedMinor || /^男/.test(db.npcs[name].genderAge || '')) {
+    const canKeepNsfw = !resolvedMinor && (
+      typeof deps.isEligibleIntimatePartnerNpc === 'function'
+        ? deps.isEligibleIntimatePartnerNpc(db.npcs[name], db, { includeUnavailable: true })
+        : !/^男/.test(db.npcs[name].genderAge || '')
+    );
+    if (!canKeepNsfw) {
       db.npcs[name].nsfw = null;
     } else if (lookSplit.anatomy || p.nsfwAnatomy || p.nsfwStage || p.nsfwTraits || p.nsfwParts) {
       const mergedNsfw = mergeNsfwSubVault(db.npcs[name].nsfw, {
@@ -1728,7 +1736,8 @@
     if (!db) return null;
     if (!db.tasks || typeof db.tasks !== 'object') db.tasks = {};
     const cleanTitle = cleanKey(titleRaw || fields.title || '');
-    const existK = findExistingTaskKey(db, cleanTitle, fields.id || '');
+    const incomingTaskId = /^TK\d+$/i.test(String(fields.id || '').trim()) ? String(fields.id).trim().toUpperCase() : '';
+    const existK = findExistingTaskKey(db, cleanTitle, incomingTaskId);
     const key = existK || cleanTitle;
     if (!key || key.length < 2) return null;
 
@@ -1745,7 +1754,7 @@
     const curDate = fields.updatedDate || db._lastFloorDate || db.currentDate || prev.updatedDate || '';
 
     db.tasks[key] = {
-      id: prev.id || fields.id || undefined,
+      id: prev.id || incomingTaskId || undefined,
       title: key,
       category: catStr,
       owner: ownerStr,

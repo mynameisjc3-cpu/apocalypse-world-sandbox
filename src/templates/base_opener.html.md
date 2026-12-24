@@ -460,7 +460,7 @@
 <body>
 <div class="wrap">
   <div class="header">
-    <h1>末日大世界 · 生存档案启动终端 <span class="badge">Formal V1.3 · 八层模块化引擎</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
+    <h1>末日大世界 · 生存档案启动终端 <span class="badge">Formal V1.4 · 八层模块化引擎</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
     <p>按自然逻辑顺序完成开局：<strong>① 定时间地点 → ② 填核心身份与场景 → ③ 配能力/系统/命运并自动核算战力 → ④ 一键复制启动</strong>。主角默认免费赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，无需勾选；留空项绝不硬塞旧例，未选词条零 Token 开销。</p>
     <div class="toolbar">
       <button class="btn" id="themeBtn" onclick="toggleTheme()">☀️ 切换纸质档案底</button>
@@ -482,7 +482,7 @@
       <small>爆发基准 D+0 = 2019.08.18（周日）｜P-0α 破土 = 2019.08.04</small>
     </div>
     <div style="background:var(--input-bg);border:1px solid rgba(216,162,74,0.42);border-left:3px solid var(--accent);border-radius:8px;padding:8.5px 12px;font-size:12.4px;color:var(--accent-hi);margin-bottom:10px;line-height:1.58;">
-      <strong>Formal V1.3 通用空置沙盒架构（零玩法偏置 ＋ 八层模块化引擎 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方一键切为纯盲盒普通人开局。
+      <strong>Formal V1.4 通用空置沙盒架构（零玩法偏置 ＋ 八层模块化引擎 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方切换部分先知、预警直觉或纯盲盒幸存者开局。
     </div>
     <div class="grid-2" style="margin-bottom:9px;">
       <label class="field">开局时间节点<em>爆发直开与灾前周期自由切换</em>
@@ -524,15 +524,17 @@
     </div>
     <div class="grid-3">
       <label class="field">精确偏移天数<em>负数=灾前，正数=灾后</em>
-        <input type="number" id="customOffsetDays" value="-365" min="-3650" max="1825" oninput="onCustomDaysInput()">
+        <input type="number" id="customOffsetDays" value="-365" min="-7300" max="10950" oninput="onCustomDaysInput()">
       </label>
       <label class="field">具体时刻<em>可选</em>
         <input type="text" id="pTimeNote" placeholder="如：清晨 07:30（留空则由剧情自然定）" oninput="updatePreview()">
       </label>
-      <label class="field">开局记忆模式<em>默认赠送重生全知，盲盒自动剥离备战提示</em>
+      <label class="field">开局记忆模式<em>支持全知重生、部分先知、预警与纯盲盒</em>
         <select id="rebirthMode" onchange="onRebirthModeChange()">
           <option value="rebirth" selected>重生自带：记忆宫殿 ＋ 末日节奏全知</option>
-          <option value="blind">普通人无先知（完全盲盒求生）</option>
+          <option value="partial">部分先知重生：仅知爆发日与表象，无记忆宫殿与底层全知</option>
+          <option value="alert">非重生·直觉/情报/系统预警开局</option>
+          <option value="blind">普通人无先知（完全盲盒求生 / 灾后亲历幸存者）</option>
         </select>
       </label>
     </div>
@@ -741,12 +743,41 @@ const TIER_LABELS = {
   A: 'A · 战区压制级', S: 'S · 城市级', SS: 'SS · 战略级', SSS: 'SSS · 灭世/穹顶级', UR: 'UR · 神域终极'
 };
 
-function computeTimelineInfo(offsetDays, isBlind) {
-  if (isBlind === undefined) isBlind = (document.getElementById('rebirthMode')?.value === 'blind');
+function isSouthernHemisphereLocation(locStr) {
+  const s = String(locStr || '').trim();
+  if (!s) return false;
+  return /(?:澳大利亚|澳洲|悉尼|墨尔本|布里斯班|珀斯|阿德莱德|堪培拉|新西兰|奥克兰|惠灵顿|基督城|阿根廷|布宜诺斯|智利|圣地亚哥|南非|开普敦|约翰内斯堡|巴西|圣保罗|里约|秘鲁|利马|乌拉圭)/.test(s) ||
+    /\b(?:Australia|Sydney|Melbourne|Brisbane|Perth|NZ|New\s+Zealand|Auckland|Wellington|Argentina|Buenos\s+Aires|Chile|Santiago|South\s+Africa|Cape\s+Town|Brazil|Sao\s+Paulo|Rio)\b/i.test(s);
+}
+
+function getHemisphereSeasonLabel(month, isSouth) {
+  const m = Number(month) || 1;
+  if (!isSouth) {
+    if (m >= 3 && m <= 5) return '春季';
+    if (m >= 6 && m <= 8) return '盛夏';
+    if (m >= 9 && m <= 11) return '深秋';
+    return '严冬';
+  }
+  if (m >= 3 && m <= 5) return '秋季';
+  if (m >= 6 && m <= 8) return '冬季';
+  if (m >= 9 && m <= 11) return '春季';
+  return '盛夏';
+}
+
+function computeTimelineInfo(offsetDays, isBlind, locStr) {
+  if (isBlind === undefined) {
+    const modeVal = (typeof document !== 'undefined' && document.getElementById('rebirthMode')) ? document.getElementById('rebirthMode').value : 'rebirth';
+    isBlind = (modeVal === 'blind');
+  }
+  const resolvedLoc = locStr !== undefined
+    ? String(locStr || '')
+    : ((typeof document !== 'undefined' && document.getElementById('pLocation')) ? document.getElementById('pLocation').value : '');
+  const isSouth = isSouthernHemisphereLocation(resolvedLoc);
   const d = new Date(D0_UTC + offsetDays * 86400000);
   const y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, day = d.getUTCDate();
   const wd = WEEKDAYS[d.getUTCDay()];
   const dateStr = `${y}年${m}月${day}日（${wd}）`;
+  const seasonLabel = getHemisphereSeasonLabel(m, isSouth);
   let relLabel = offsetDays < 0 ? `灾变开始前 ${-offsetDays} 天（D${offsetDays}）` : (offsetDays === 0 ? '灾变爆发日（D+0）' : `灾变爆发后第 ${offsetDays} 天（D+${offsetDays}）`);
 
   let phase = '', worldState = '', macroData = '', virusStatus = '';
@@ -779,18 +810,30 @@ function computeTimelineInfo(offsetDays, isBlind) {
     macroData = '2019年2月~5月时代风貌：首批5G商用试点、消费级航拍无人机与户外露营热潮兴起，城市民生与旅游消费旺盛；同期全球股市明显修复，黄金与避险资产温和蓄势。';
     virusStatus = 'P-0α 尚未破土，社会完全和平（世界消息严禁剧透任何疫情）。';
   } else if (offsetDays <= -15) {
-    phase = isBlind ? '2019盛夏 和平日常期' : '盛夏临近窗口（2019年5月下旬~8月3日）';
+    phase = isBlind
+      ? (isSouth ? '2019南半球冬季 和平日常期' : '2019盛夏 和平日常期')
+      : (isSouth ? '南半球冬季临近窗口（2019年5月下旬~8月3日）' : '盛夏临近窗口（2019年5月下旬~8月3日）');
     worldState = isBlind
-      ? '正值2019年北半球盛夏暑期，旅游出行、夏令营、夜市商圈与国际航班处于一年中最热闹的高峰，社会表面100%平静如常。'
-      : '表面100%正常，正值北半球盛夏暑期出行与航班最高峰；距8月4日冻土破土仅剩数日至数十天，适合按自身处境落实最后现货补给、落脚加固与亲友去留安排。';
-    macroData = '2019年5月下旬~8月初时代风貌：各地进入高温暑期与旅游旺季，商超冷饮与户外用品热销；宏观上美联储7月底启动十年来首次降息，黄金走强至$1,400+，国际商贸与航班满负荷运转。';
+      ? (isSouth
+          ? '正值2019年南半球冬季温和/微凉时节（北半球正处暑期国际航旅高峰），本地城市通勤、商超与航运表面100%平静如常。'
+          : '正值2019年北半球盛夏暑期，旅游出行、夏令营、夜市商圈与国际航班处于一年中最热闹的高峰，社会表面100%平静如常。')
+      : (isSouth
+          ? '表面100%正常，本地正值南半球冬季，而全球国际航线正处北半球暑运最高峰；距8月4日冻土破土仅剩数日至数十天，适合按自身处境落实最后现货补给、落脚加固与亲友安排。'
+          : '表面100%正常，正值北半球盛夏暑期出行与航班最高峰；距8月4日冻土破土仅剩数日至数十天，适合按自身处境落实最后现货补给、落脚加固与亲友去留安排。');
+    macroData = isSouth
+      ? '2019年5月下旬~8月初时代风貌：南半球各地处于冬季日常与供暖季，全球国际航班因北半球暑运满负荷运转；宏观上美联储7月底启动十年来首次降息，黄金走强至$1,400+。'
+      : '2019年5月下旬~8月初时代风貌：各地进入高温暑期与旅游旺季，商超冷饮与户外用品热销；宏观上美联储7月底启动十年来首次降息，黄金走强至$1,400+，国际商贸与航班满负荷运转。';
     virusStatus = 'P-0α 尚在破土前夕，外界零察觉（D-15前世界消息严禁剧透）。';
   } else if (offsetDays <= -8) {
-    phase = isBlind ? '2019年8月上旬 盛夏平静期（暗流未显）' : 'P-0α 破土与航线静默扩散期（2019.08.04~08.10｜D-14~D-8）';
+    phase = isBlind
+      ? (isSouth ? '2019年8月上旬 南半球冬末平静期（暗流未显）' : '2019年8月上旬 盛夏平静期（暗流未显）')
+      : 'P-0α 破土与航线静默扩散期（2019.08.04~08.10｜D-14~D-8）';
     worldState = isBlind
-      ? '8月上旬暑期城市生活、写字楼与公共交通一片平静，新闻与社交网络均为寻常夏日话题，尚未出现任何公开疫情警报。'
-      : '极地冻土钻探已于2019年8月4日触发零号泄露，无症状携带者正乘暑期航班流向各大航空枢纽；因整整7天无症状，海关与社会仍一片平静，是先知者避开密闭人群与启动7天静默过筛的最后窗口。';
-    macroData = '2019年8月上中旬社会实况：各大洲机场、高铁与景区处于暑运满载状态，城市水电网与物流100%正常，公开媒体尚未察觉潜伏暗流。';
+      ? (isSouth
+          ? '8月上旬南半球冬末城市生活、写字楼与公共交通一片平静，新闻与社交网络均为寻常日常话题，尚未出现任何公开疫情警报。'
+          : '8月上旬暑期城市生活、写字楼与公共交通一片平静，新闻与社交网络均为寻常夏日话题，尚未出现任何公开疫情警报。')
+      : '极地冻土钻探已于2019年8月4日触发零号泄露，无症状携带者正乘国际航班流向各大航空枢纽；因整整7天无症状，海关与社会仍一片平静，是先知者避开密闭人群与启动7天静默过筛的最后窗口。';
+    macroData = '2019年8月上中旬社会实况：各大洲国际机场与枢纽处于满载运转状态，城市水电网与物流100%正常，公开媒体尚未察觉潜伏暗流。';
     virusStatus = '原始株 P-0α（7天无症状＋密闭舱室飞沫传播）正在国际航线与枢纽悄然播撒。';
   } else if (offsetDays <= -1) {
     phase = isBlind ? '2019年8月中旬 异闻初现与局地骚动期（D-7~D-1）' : '零号撞线首爆与临界蓄压期（2019.08.11~08.17｜D-7~D-1）';
@@ -810,10 +853,13 @@ function computeTimelineInfo(offsetDays, isBlind) {
     macroData = '货币彻底作废，进入以物易物求生期；普通感染体（E）主导尸潮，D+7 起常见疾行体（E+~D-）、D+20 起偶现胀尸（D）。';
     virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；收容人员须更衣查伤＋48小时隔离过筛。';
   } else {
-    phase = '废土物资荒、入冬洗牌与五大势力割据期（D+31 以后）';
-    worldState = '鲜食腐败、抗生素与燃油极度稀缺，2019年深秋与严冬正加速淘汰简陋营地；残存军政安全区、财阀科研方舟、武装掠夺者、跨区黑市商队与自治农庄/教团形成废土新格局。';
+    const postYearNum = Math.floor(offsetDays / 365) + 1;
+    phase = offsetDays >= 365
+      ? `长线废土演进与多极秩序重构期（灾变第 ${postYearNum} 年 · ${y}年${seasonLabel}）`
+      : `废土物资荒、季节洗牌与五大势力割据期（${y}年${seasonLabel} · D+31 以后）`;
+    worldState = `旧世界鲜食与成品燃油早已耗竭，当前正值${y}年${seasonLabel}气候考验期，简陋营地陆续被自然与尸潮淘汰；残存军政安全区、财阀科研方舟、武装掠夺者、跨区黑市商队与自治农庄/工业聚落形成废土割据新格局。`;
     macroData = '工业母机、自产弹药、封闭农业、能源燃料与可靠净水决定生死与霸权；D+45~D+90 起现身畸行体（D+~C-），D+120+ 后大死城深处偶现暴君级巨兽（C+~B-）。';
-    virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；48小时隔离检疫为各安全据点铁律。';
+    virusStatus = 'P-0β 纯体液/抓咬传播（无空气传染）；48小时常规检疫或快筛/超凡识破为安全据点防线基准。';
   }
   return { offsetDays, dateStr, relLabel, phase, worldState, macroData, virusStatus };
 }
@@ -872,7 +918,7 @@ const POWERS = [
   { id: 'negotiator', cat: 'mind', catLabel: '统御智谋', rank: 'B', tier: 't-b', combatFloor: 'E', name: '交涉大师与微表情侧写', tag: '识破谎言·话术博弈', desc: '从对方呼吸、眼神与措辞缝隙瞬间识破隐瞒与算计，擅长商业压价、利益捆绑、危机缓兵与在多方势力间纵横捭阖。' },
   { id: 'polyglot', cat: 'mind', catLabel: '统御智谋', rank: 'C', tier: 't-c', combatFloor: 'E', name: '全球语言通晓', tag: '跨国无碍·无线电译码', desc: '流畅听说读写全球主要语种及专业行业术语，跨国置产、招募外籍退伍兵或截听异国无线电频道零障碍。' },
   { id: 'master_chef', cat: 'mind', catLabel: '统御智谋', rank: 'C', tier: 't-c', combatFloor: 'E', name: '顶级厨艺与营养调配', tag: '凝聚士气·极致补给', desc: '即便用罐头、干粮与有限食材也能烹制出惊艳热食，大幅抚慰乱世紧绷神经、稳固团队凝聚力并高效提升日常营养吸收。' },
-  { id: 'peerless_look', cat: 'charm', catLabel: '魅力羁绊', rank: 'S', tier: 't-charm', combatFloor: 'E', name: '绝世容颜与致命气场', tag: '颜值巅峰·初见惊艳', desc: '超越常人的骨相、体态与深邃气质，无论身处精英酒会还是末日废土皆自带焦点光环，天然大幅提升异性初见好感与社交宽容度。' },
+  { id: 'peerless_look', cat: 'charm', catLabel: '魅力羁绊', rank: 'S', tier: 't-charm', combatFloor: 'E', name: '绝世容颜与致命气场', tag: '颜值巅峰·初见惊艳', desc: '超越常人的骨相、体态与深邃气质，无论身处精英酒会还是末日废土皆自带焦点光环，天然大幅提升他人与潜在伴侣的初见好感及社交宽容度。' },
   { id: 'endless_stamina', cat: 'charm', catLabel: '魅力羁绊', rank: 'S', tier: 't-charm', combatFloor: 'D', name: '无尽精力·永动续航', tag: '体能锁满·昼夜不疲', desc: '惊人的精力恢复与持久力，无论高强度连续战斗、通宵统筹跨国基建还是长期极限抗压都能保持稳定巅峰状态、不易透支。' },
   { id: 'harmony_aura', cat: 'charm', catLabel: '魅力羁绊', rank: 'S', tier: 't-charm', combatFloor: 'E', name: '和睦凝聚光环', tag: '多伴侣协调·零内耗', desc: '极其高明的情感平衡魅力与情绪价值，有效消弭核心伴侣之间的猜忌、吃醋与暗中倾轧，让多方亲密关系在末世乱局中彼此扶持。' },
   { id: 'pheromone', cat: 'charm', catLabel: '魅力羁绊', rank: 'A', tier: 't-charm', combatFloor: 'E', name: '顶级人格魅力与社交破冰', tag: '从容气场·信任加速', desc: '举手投足与声线自带温和沉稳的亲和力，在双方建立信任后的近距离独处中自然拉近心理距离（严守正剧写实底线，不破坏日常职业分寸）。' },
@@ -899,11 +945,11 @@ const SYSTEMS = [
 
 const FATES = [
   // ===== 🛡️ 漫威宇宙（10项 · 全系工程/法则/文明树）=====
-  { id: 'stark', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '斯塔克·漫威尖端工程智慧', range: '科技总纲 C → 上限 SSS', intro: '托尼·斯塔克巅峰科研与工程大脑（漫威科技树总纲），远不止方舟与战甲，可随工业条件持续衍化漫威全系尖端科技。', effect: 'C~B 级：依托基础工坊与废料平替即可手搓初代冷核聚变方舟炉、高阶离线工程 AI（如贾维斯级智脑，名称语态由玩家自定）、外骨骼与垂直起降战机；A~S 级：全防爆飞行战甲、反重力推进、新元素合成、自动化钢铁军团与轨道卫星网整机快速列装；SS~SSS 级：纳米重构战甲、能量护盾与战略级空天平台（仅超大型巨构与顶阶纳米/跨界合金需大宗底账与关键前驱体支撑）。' },
+  { id: 'stark', univ: 'marvel', univLabel: '漫威', combatFloor: 'E', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '斯塔克·漫威尖端工程智慧', range: '科技总纲 C → 上限 SSS', intro: '托尼·斯塔克巅峰科研与工程大脑（漫威科技树总纲），远不止方舟与战甲，可随工业条件持续衍化漫威全系尖端科技。', effect: 'C~B 级：依托基础工坊与废料平替即可手搓初代冷核聚变方舟炉、高阶离线工程 AI（如贾维斯级智脑，名称语态由玩家自定）、外骨骼与垂直起降战机；A~S 级：全防爆飞行战甲、反重力推进、新元素合成、自动化钢铁军团与轨道卫星网整机快速列装；SS~SSS 级：纳米重构战甲、能量护盾与战略级空天平台（仅超大型巨构与顶阶纳米/跨界合金需大宗底账与关键前驱体支撑）。' },
   { id: 'magneto', univ: 'marvel', univLabel: '漫威', startRank: 'D', cap: 'UR', tier: 't-ur', name: '欧米茄电磁权能（四大基本力·电磁篇）', range: '起步 D → 上限 UR', intro: '执掌宇宙四大基本力之电磁相互作用的欧米茄权能，从操弄金属一路通往电子云与分子键级微观主宰。', effect: 'D~C 级：金属精控、监控屏蔽与电磁感应；B~A 级：偏转弹幕、EMP 电子压制、轨道加速投射与废墟速构工事；S~SS 级：生物电流微操、可控磁约束聚变辅助与城市级电磁护盾；SSS~UR 级：分子键/电子云级电磁重构与行星级磁极权能（高负荷极耗精神）。' },
   { id: 'vibranium', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'S', tier: 't-s', name: '瓦坎达文明传承（心形草＋振金科技树）', range: '起步 C → 上限 S', intro: '心形草赐予的超凡体魄，叠加完整瓦坎达振金冶金、苏睿式尖端工程与医疗科技体系。', effect: 'C~B 级：心形草超凡体魄、夜视抗毒与基础声波/全息金珠通讯；A~S 级：振金动能吸收战衣、声波武装、医疗修复珠、能量护盾与悬浮飞行器架构（写实地球无原生振金矿脉，前期以高阶合成吸能合金过渡，真振金原材须借外挂系统高阶暗线或跨界前驱体机缘获取）。' },
   { id: 'doom', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '毁灭博士·科技与秘术双修总纲', range: '双修总纲 C → 上限 SSS', intro: '维克托·冯·杜姆式的铁血统御与魔导工业巅峰融合：左手顶尖动力军工，右手古老维度秘术。', effect: 'C~B 级：重型秘术赋能外骨骼、精神护盾与自动化毁灭哨兵整机成型；A~S 级：魔导聚变动力甲、能量吸收力场、维度侦察与全自动机械军团；SS~SSS 级：高阶时空/维度秘术与复合魔导要塞体系（兼融工程材料平替与符文铭刻，仅顶阶要塞受大宗底账与精神负荷约束）。' },
-  { id: 'reed', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'UR', tier: 't-ur', name: '里德·理查兹·多元维度基础科学智慧', range: '理论总纲 C → 上限 UR', intro: '漫威第一理论物理与跨维科学家大脑，专注底层材料学、维度空间与分子级基因重构。', effect: 'C~B 级：不稳定分子自适应材料、高密能源电池与快速生物医药攻关；A~S 级：空间折叠仓储舱、反重力推进与基因级抗病毒血清；SS~UR 级：负区反物质能源、跨维门扉与维度级战略造物（可凭高维理论降维简化实验装置，顶阶跨维造物依托成型实验室与核心前驱体推进）。' },
+  { id: 'reed', univ: 'marvel', univLabel: '漫威', combatFloor: 'E', startRank: 'C', cap: 'UR', tier: 't-ur', name: '里德·理查兹·多元维度基础科学智慧', range: '理论总纲 C → 上限 UR', intro: '漫威第一理论物理与跨维科学家大脑，专注底层材料学、维度空间与分子级基因重构。', effect: 'C~B 级：不稳定分子自适应材料、高密能源电池与快速生物医药攻关；A~S 级：空间折叠仓储舱、反重力推进与基因级抗病毒血清；SS~UR 级：负区反物质能源、跨维门扉与维度级战略造物（可凭高维理论降维简化实验装置，顶阶跨维造物依托成型实验室与核心前驱体推进）。' },
   { id: 'sorcerer', univ: 'marvel', univLabel: '漫威', startRank: 'D', cap: 'SSS', tier: 't-sss', name: '至尊法师·维山帝秘术体系', range: '起步 D → 上限 SSS', intro: '卡玛泰姬正统维山帝全卷传承：悬戒空间门、镜像维度、秘术炼器与防护结界完整法系。', effect: 'D~C 级：基础法盾、能量兵刃与短距悬戒传送；B~S 级：跨洲空间门、镜像维度避难、灵魂出窍侦察与秘术法器炼制；SS~SSS 级：大范围要塞结界封锁与高阶时空秘法（重精神负荷，忌触黑魔法）。' },
   { id: 'asgard', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '阿斯加德神族血脉与卢恩传承', range: '起步 C → 上限 SSS', intro: '九界神族高密度长寿神躯，叠加雷霆权能、阿斯加德卢恩符文锻造与彩虹桥空间感应。', effect: 'C~B 级：抗弹神躯与彻底免疫 P-0 病毒；A~S 级：徒手唤雷、卢恩符文强化冷热兵器与防具；SS~SSS 级：风暴雷霆神力全开与跨洲彩虹桥短距折跃感应（高阶雷暴极易暴露）。' },
   { id: 'phoenix', univ: 'marvel', univLabel: '漫威', startRank: 'D', cap: 'UR', tier: 't-ur', name: '欧米茄念动力·凤凰生命之火', range: '起步 D → 上限 UR', intro: '欧米茄级精神念力与心灵感应潜质，体内深处沉睡着原初宇宙生命与重生之火。', effect: 'D~C 级：隔空控物、近身念力盾与浅层情绪感应；B~S 级：分子力场操控、心灵防护与焚灭尸潮的高温烈焰；SS~UR 级：大范围凤凰生命火湮灭与细胞级再生（须稳守心境防反噬）。' },
@@ -911,32 +957,32 @@ const FATES = [
   { id: 'serum', univ: 'marvel', univLabel: '漫威', startRank: 'C', cap: 'A', tier: 't-a', name: '厄斯金生物基因工程总纲（超兵血清）', range: '起步 C → 上限 A', intro: '零副作用人类巅峰基因强化，叠加完整的现代基因强化与抗病毒生物工程理论。', effect: '自身力量、敏捷、免疫与思维跃升至 C~A 级人类顶点，并可在顶级 BSL-4 实验室与稀缺原料条件下，逐步攻关 P-0 抗病毒血清与极少数核心骨干的定向体质强化。' },
 
   // ===== 🐉 龙珠宇宙（7项 · 气武道与万能科技树）=====
-  { id: 'saiyan', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'UR', tier: 't-ur', name: '赛亚人纯粹战斗血脉', range: '起步 D → 上限 UR', intro: '宇宙战斗民族天生血统与高密度基因体魄，具备无上限肉身潜质、越战越强的战斗本能与濒死痊愈战力大跃升（Zenkai）。', effect: 'D~C 级：先天高密度骨骼肌肉、野兽级白刃战斗直觉与强横抗击打体魄；B~A 级：重伤濒死痊愈后战力大幅跃升（Zenkai）、本能高能能量宣泄与高速冲刺飞行；S~UR 级：随体内 S 细胞积累与战意临界觉醒，逐阶突破超级赛亚人诸阶变身（纯正血统天赋与日常饭量无关，亦不等同于后天习得的地球控气感知或异星瞬间移动；高阶变身受肉身与体能负荷约束）。' },
-  { id: 'capsule', univ: 'db', univLabel: '龙珠', startRank: 'E', cap: 'SS', tier: 't-ss', name: '布尔玛·万能胶囊与龙珠黑科技智慧', range: '科技总纲 E → 上限 SS', intro: '布里夫父女级巅峰空间压缩与全能工程大脑，涵盖万能胶囊、重力室、探测仪与反重力飞船全系黑科技。', effect: '初阶：依托基础工坊即可手搓质量空间压缩胶囊（封装载具/模块建筑）与生命探测仪；中高阶：多倍重力室、高密清洁能源与反重力飞行器整机成型；顶阶：高阶生物机电与时空装置工程（掌握空间微缩底层原理，可自主合成封装介质高效成产）。' },
+  { id: 'saiyan', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'UR', tier: 't-ur', name: '赛亚人纯粹战斗血脉', range: '起步 D → 上限 UR', intro: '宇宙战斗民族天生血统与高密度基因体魄，具备无上限肉身潜质、越战越强的战斗本能与濒死痊愈战力大跃升（Zenkai）。', effect: 'D~C 级：先天高密度骨骼肌肉、野兽级白刃战斗直觉与强横抗击打体魄；B~A 级：重伤濒死痊愈后战力大幅跃升（Zenkai）、本能高能能量宣泄与高速冲刺飞行；S~UR 级：随体内 S 细胞积累与战意临界觉醒，逐阶突破超级赛亚人诸阶变身（不可单靠进食刷级，高强度激战与Zenkai恢复期正常消耗大量体能热量；纯血统本能亦不等同于后天习得的地球控气感知或异星瞬间移动，高阶变身受肉身负荷约束）。' },
+  { id: 'capsule', univ: 'db', univLabel: '龙珠', combatFloor: 'E', startRank: 'E', cap: 'SS', tier: 't-ss', name: '布尔玛·万能胶囊与龙珠黑科技智慧', range: '科技总纲 E → 上限 SS', intro: '布里夫父女级巅峰空间压缩与全能工程大脑，涵盖万能胶囊、重力室、探测仪与反重力飞船全系黑科技。', effect: '初阶：依托基础工坊即可手搓质量空间压缩胶囊（封装载具/模块建筑）与生命探测仪；中高阶：多倍重力室、高密清洁能源与反重力飞行器整机成型；顶阶：高阶生物机电与时空装置工程（掌握空间微缩底层原理，可自主合成封装介质高效成产）。' },
   { id: 'ui', univ: 'db', univLabel: '龙珠', startRank: 'C', cap: 'UR', tier: 't-ur', name: '自在极意功·无我武道极境', range: '起步 C → 上限 UR', intro: '凌驾众神的无我武道极境，身体无需经大脑思考即可对一切袭击作出本能完美闪避与反击。', effect: 'C~B 级：危急直觉与本能自避；A~SS 级：步入银瞳「兆」境无死角反击；SSS~UR 级：银焰加身达神域攻防。代价：极度依赖绝对冷静心境，情绪波动即溃散且巨耗精力。' },
-  { id: 'timechamber', univ: 'db', univLabel: '龙珠', startRank: 'E', cap: 'SSS', tier: 't-sss', name: '精神时光屋·独立时空修炼门扉', range: '时空修炼场 E → 上限 SSS', intro: '可于隐蔽空室开启通往纯白异空间的独立修炼与科研门扉，内外存在巨大时间流速差。', effect: '初始每日限入外界 1 小时（内部约 12~24 小时），内设恒温维生、可控多倍重力与科研工作区，随段位可逐步微调环境；禁入大型活物群，长居须防精神孤寂。' },
+  { id: 'timechamber', univ: 'db', univLabel: '龙珠', combatFloor: 'E', startRank: 'E', cap: 'SSS', tier: 't-sss', name: '精神时光屋·独立时空修炼门扉', range: '时空修炼场 E → 上限 SSS', intro: '可于隐蔽空室开启通往纯白异空间的独立修炼与科研门扉，内外存在巨大时间流速差。', effect: '初始每日限入外界 1 小时（内部约 12~24 小时），内设恒温维生、可控多倍重力与科研工作区，随段位可逐步微调环境；禁入大型活物群，长居须防精神孤寂。' },
   { id: 'android_core', univ: 'db', univLabel: '龙珠', startRank: 'C', cap: 'SS', tier: 't-ss', name: '盖洛博士·人造人永动生物机电学', range: '起步 C → 上限 SS', intro: '自身融合细胞级生物强化与隐蔽微缩永动能源炉（17/18号同源路线），并掌握高阶生物机电与能量护盾工程学。', effect: '永动能源炉令体能与高能光束输出永不枯竭、免疫疲劳窒息，且无常规生物「气」反应故无法被气息感知或生命探测锁定；高阶可结合工坊研发球形能量护盾与精密生物机电构造（躯体受重创仍须精密维护）。' },
   { id: 'namek_regen', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'S', tier: 't-s', name: '那美克星龙族血脉与超速再生', range: '起步 D → 上限 S', intro: '那美克星战士的超凡细胞再生、低耗维生体质与龙族疗愈潜能。', effect: '只要头颅核心未被毁灭，即可消耗体力与水分瞬间再生断肢重伤，平日仅靠洁净饮水可极长时间维生；高阶可觉醒定向外伤疗愈与精妙气息同化（大规模再生极耗体能）。' },
   { id: 'kame_kai', univ: 'db', univLabel: '龙珠', startRank: 'D', cap: 'SS', tier: 't-ss', name: '龟仙流与界王星「气」武道体系', range: '起步 D → 上限 SS', intro: '龙珠宇宙正统后天可习得的「气（Ki）」控制与武道传承，无任何血脉门槛，凭技艺苦修与控气悟性步步登天。', effect: 'D~C 级：生命能量「气」的感知/敛息、体魄打磨、龟派气功与太阳拳；B~A 级：精细控气舞空术、多倍重力修行与界王拳短时战力倍增；S~SS 级：高倍界王拳瞬时开关与元气凝聚（超负荷倍增会带来真实肌肉反噬）。' },
 
   // ===== ⚡ DC 宇宙（8项 · 韦恩/卢瑟智慧、氪星与新神科技）=====
-  { id: 'batman', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'A', tier: 't-a', name: '蝙蝠侠·韦恩巅峰智慧与战术总纲', range: '智慧总纲 C → 上限 A', intro: '集百派实战格斗、刑侦侧写、跨国暗战情报、韦恩军工科技树与「全威胁反制预案大脑」于一身的凡人顶点。', effect: '零超自然副作用，擅长打造高保密地下基地、防弹战术载具、隐身战机、全域情报监听网（兄弟眼）及针对任何势力/变异体的精准反制方案。' },
-  { id: 'luthor', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'SS', tier: 't-ss', name: '卢瑟·莱克斯集团超人类与军工科技智慧', range: '财阀科技 C → 上限 SS', intro: '顶级跨国财阀资本暗战大脑，叠加高能逆向工程、基因克隆医疗与轨道军工武器架构。', effect: 'C~B 级：资本整合、高规格药企/防务体系搭建与基因修复研究；A~SS 级：重型高能动力战甲、轨道激光防御阵列与尖端生物工程（依托资本资源或据点工坊即可快速逆向整合并成建制列装）。' },
+  { id: 'batman', univ: 'dc', univLabel: 'DC', combatFloor: 'D', startRank: 'C', cap: 'A', tier: 't-a', name: '蝙蝠侠·韦恩巅峰智慧与战术总纲', range: '智慧总纲 C → 上限 A', intro: '集百派实战格斗、刑侦侧写、跨国暗战情报、韦恩军工科技树与「全威胁反制预案大脑」于一身的凡人顶点。', effect: '零超自然副作用，擅长打造高保密地下基地、防弹战术载具、隐身战机、全域情报监听网（兄弟眼）及针对任何势力/变异体的精准反制方案。' },
+  { id: 'luthor', univ: 'dc', univLabel: 'DC', combatFloor: 'E', startRank: 'C', cap: 'SS', tier: 't-ss', name: '卢瑟·莱克斯集团超人类与军工科技智慧', range: '财阀科技 C → 上限 SS', intro: '顶级跨国财阀资本暗战大脑，叠加高能逆向工程、基因克隆医疗与轨道军工武器架构。', effect: 'C~B 级：资本整合、高规格药企/防务体系搭建与基因修复研究；A~SS 级：重型高能动力战甲、轨道激光防御阵列与尖端生物工程（依托资本资源或据点工坊即可快速逆向整合并成建制列装）。' },
   { id: 'krypton', univ: 'dc', univLabel: 'DC', startRank: 'D', cap: 'UR', tier: 't-ur', name: '氪星血脉与孤独堡垒晶体传承', range: '起步 D → 上限 UR', intro: '氪星遗民体质（黄太阳照射持续充能，默认 0h 起步），高阶附带氪星生物法典与晶体能源建筑科技领悟。', effect: '随黄太阳日照逐步解锁钢铁之躯、热视线、飞行、自愈、极速与超感，从 D 级晋升至 UR；高阶可依托晶体介质构筑孤岛级能源与信息库（弱点：红太阳、氪石与早期低充能）。' },
   { id: 'speedforce', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'UR', tier: 't-ur', name: '神速力·多元动能维度共振', range: '起步 C → 上限 UR', intro: '与多元宇宙动能维度「神速力」建立稳定链接的极速行者。', effect: 'C~B 级：子弹时间反射、超速思维与亚音速奔行；A~S 级：超音速机动、极速自愈与分子震动穿障；SS~UR 级：神速力雷霆投射与动能借取（连续极限超频受神经耐受与神速力锚点约束，不可肆意篡改历史时间线）。' },
   { id: 'greenlantern', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '绿灯意志戒与欧阿能量矩阵', range: '起步 C → 上限 SSS', intro: '宇宙级意志具现神戒，内置星际数据库与翻译功能，以纯粹意志将绿光化为实体造物。', effect: 'C~B 级：个人力场、飞行、简易武装与扫描解析；A~S 级：具现重型工程机械、载具与封闭维生罩；SS~SSS 级：要塞级防御与全域扫描（须定期以提灯充能，受意志定力制约）。' },
   { id: 'cyborg', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'SS', tier: 't-ss', name: '新神族母盒全域科技', range: '起步 C → 上限 SS', intro: '隐蔽融合于神经骨骼的微缩母盒纳米科技（外表可完全拟态常人），直连全球信息与机械脉络。', effect: 'C~B 级：灾前无痕渗透安防/金融网络与反追踪；A~S 级：意念操控无人机群、卫星、雷达与基地防线；SS 级：形态重构重武、物质微调与短距音爆通道（消耗能源）。' },
   { id: 'amazon', univ: 'dc', univLabel: 'DC', startRank: 'C', cap: 'S', tier: 't-s', name: '亚马逊半神战技与神造武备', range: '起步 C → 上限 S', intro: '天堂岛半神级体魄、古希腊巅峰冷兵器战技与神锻防弹武装锻造领悟。', effect: '精通刀剑、长矛、盾反与高速格斗，体魄从 C 级成长至 S 级，可徒手硬撼重型变异体并用盾刃精妙偏转火力，极耐持久血战。' },
-  { id: 'constantine', univ: 'dc', univLabel: 'DC', startRank: 'D', cap: 'S', tier: 't-s', name: '康斯坦丁·隐秘神秘学与结界博弈', range: '起步 D → 上限 S', intro: '游走于灰色地带的现代神秘学智谋大师，以极小代价撬动防护结界、驱散封印与暗影博弈。', effect: 'D~B 级：极强骗术交涉、反追踪隐匿结界、精神抗性与危险直觉；A~S 级：大型据点防窥/防护秘印、精神震撼与绝境翻盘秘术（严守神秘学等价代价原则）。' },
+  { id: 'constantine', univ: 'dc', univLabel: 'DC', combatFloor: 'D', startRank: 'D', cap: 'S', tier: 't-s', name: '康斯坦丁·隐秘神秘学与结界博弈', range: '起步 D → 上限 S', intro: '游走于灰色地带的现代神秘学智谋大师，以极小代价撬动防护结界、驱散封印与暗影博弈。', effect: 'D~B 级：极强骗术交涉、反追踪隐匿结界、精神抗性与危险直觉；A~S 级：大型据点防窥/防护秘印、精神震撼与绝境翻盘秘术（严守神秘学等价代价原则）。' },
 
   // ===== 🧬 硬核科幻与生化工业（12项 · 全系重工/生物/赛博树）=====
-  { id: 'stc_template', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SSS', tier: 't-sss', name: 'STC 黄金时代黑暗科技总纲（战锤40K）', range: '工业总纲 C → 上限 SSS', intro: '封存着人类黄金时代工业圣杯的标准建造模板（STC），堪称灾后从零重塑星际工业文明的终极蓝图库。', effect: 'STC 模板自带极高容错的属地替代材料配方，只要基础金属与电力大账充足，即可顺畅解锁高密固态电池、陶钢复合装甲、自动铸造产线、单兵动力甲、等离子/激光防御塔乃至无畏机甲与雷鹰空天艇。' },
-  { id: 'red_queen', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '保护伞·生物工程与地下蜂巢全体系', range: '生化基建 C → 上限 SS', intro: '顶层防御 AI「红后」底层架构，叠加地下多层防爆蜂巢工程、BSL-4 抗病毒研发与现代生物医疗树。', effect: '擅长构建全封闭地下蜂巢堡垒、全自动 48h 检疫隔离闸门与激光防线，依托离网供电与实验室基础耗材即可高效攻克 P-0 抗病毒血清、细胞修复液与基因强化医疗。' },
-  { id: 'wandering_earth', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '流浪地球·重核聚变与行星级基建总纲', range: '大国重工 C → 上限 SS', intro: '硬核重工业美学巅峰：重元素聚变电站、万人地下城封闭生态循环、550W 量子超算与极端环境重工体系。', effect: 'C~B 级：巨型地下掩体恒温生态循环、特种重卡与外骨骼工程机械；A~S 级：550W/MOSS 级离线量子超算中枢、模块化全封闭农牧城；SS 级：重元素聚变电站与大陆级能源工程网。' },
-  { id: 'swordholder', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '三体·面壁者战略智慧与前沿基础物理', range: '战略物理 C → 上限 SSS', intro: '冷酷如冰的面壁者/执剑人战略威慑大脑，叠加纳米飞刃、可控核聚变与强互作用力表面材料前沿物理洞察。', effect: 'C~B 级：顶级战略威慑博弈与飞刃级超高强纳米材料制备；A~S 级：可控核聚变推进与超高防复合装甲整机应用；SS~SSS 级：强互作用力表面材料与高维传感体系（以高阶物理模型降维指导工坊快速突破材料瓶颈）。' },
-  { id: 'blackwall', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '黑墙协议与赛博义体工程智慧（2077）', range: '网控义体 C → 上限 SSS', intro: '赛博朋克「黑墙」之外的顶级全域信息渗透架构，叠加零赛博精神病军规义体研发工程树。', effect: 'C~B 级：灾前无痕渗透金融/安防网络、反追踪与冰墙防御；A~S 级：接管无人机蜂群、卫星基站与研发神经反射/光学迷彩义体；SS~SSS 级：全域电子战压制与自研强 AI 防火墙。' },
-  { id: 'gundam_tech', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '高达·米诺夫斯基物理与机动战士工程学', range: '机甲工程 C → 上限 SS', intro: '米诺夫斯基粒子物理学、小型核聚变反应炉、光束武装与泛用人形机甲/封闭生态圈完整工程树。', effect: 'C~B 级：米氏粒子电子/雷达屏蔽干扰与重型动力外骨骼；A~S 级：小型核聚变动力装甲载具、封闭农业生态圈与高机动泛用机甲；SS 级：光束步枪与特种复合装甲量产体系。' },
-  { id: 'rick_tech', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'UR', tier: 't-ur', name: '瑞克·跨维度疯狂工程与便携黑科技智慧', range: '疯狂科研 C → 上限 UR', intro: '打破常规学科壁垒的疯狂科学家大脑，擅长用有限工业材料手搓便携力场、高密能源与奇诡防卫造物。', effect: 'C~B 级：用常规五金电子拆件即可极速手搓便携能量盾、自动炮台、外伤修复枪与微缩电池；A~S 级：微型折叠储能盒、反重力载具与基因重写药剂；SS~UR 级：跨界高维工程造物（以奇诡高维脑洞跳过传统工业流程，仅受核心能源上限约束）。' },
+  { id: 'stc_template', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SSS', tier: 't-sss', name: 'STC 黄金时代黑暗科技总纲（战锤40K）', range: '工业总纲 C → 上限 SSS', intro: '封存着人类黄金时代工业圣杯的标准建造模板（STC），堪称灾后从零重塑星际工业文明的终极蓝图库。', effect: 'STC 模板自带极高容错的属地替代材料配方，只要基础金属与电力大账充足，即可顺畅解锁高密固态电池、陶钢复合装甲、自动铸造产线、单兵动力甲、等离子/激光防御塔乃至无畏机甲与雷鹰空天艇。' },
+  { id: 'red_queen', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SS', tier: 't-ss', name: '保护伞·生物工程与地下蜂巢全体系', range: '生化基建 C → 上限 SS', intro: '顶层防御 AI「红后」底层架构，叠加地下多层防爆蜂巢工程、BSL-4 抗病毒研发与现代生物医疗树。', effect: '擅长构建全封闭地下蜂巢堡垒、全自动 48h 检疫隔离闸门与激光防线，依托离网供电与实验室基础耗材即可高效攻克 P-0 抗病毒血清、细胞修复液与基因强化医疗。' },
+  { id: 'wandering_earth', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SS', tier: 't-ss', name: '流浪地球·重核聚变与行星级基建总纲', range: '大国重工 C → 上限 SS', intro: '硬核重工业美学巅峰：重元素聚变电站、万人地下城封闭生态循环、550W 量子超算与极端环境重工体系。', effect: 'C~B 级：巨型地下掩体恒温生态循环、特种重卡与外骨骼工程机械；A~S 级：550W/MOSS 级离线量子超算中枢、模块化全封闭农牧城；SS 级：重元素聚变电站与大陆级能源工程网。' },
+  { id: 'swordholder', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '三体·面壁者战略智慧与前沿基础物理', range: '战略物理 C → 上限 SSS', intro: '冷酷如冰的面壁者/执剑人战略威慑大脑，叠加纳米飞刃、可控核聚变与强互作用力表面材料前沿物理洞察。', effect: 'C~B 级：顶级战略威慑博弈与飞刃级超高强纳米材料制备；A~S 级：可控核聚变推进与超高防复合装甲整机应用；SS~SSS 级：强互作用力表面材料与高维传感体系（以高阶物理模型降维指导工坊快速突破材料瓶颈）。' },
+  { id: 'blackwall', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '黑墙协议与赛博义体工程智慧（2077）', range: '网控义体 C → 上限 SSS', intro: '赛博朋克「黑墙」之外的顶级全域信息渗透架构，叠加零赛博精神病军规义体研发工程树。', effect: 'C~B 级：灾前无痕渗透金融/安防网络、反追踪与冰墙防御；A~S 级：接管无人机蜂群、卫星基站与研发神经反射/光学迷彩义体；SS~SSS 级：全域电子战压制与自研强 AI 防火墙。' },
+  { id: 'gundam_tech', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'SS', tier: 't-ss', name: '高达·米诺夫斯基物理与机动战士工程学', range: '机甲工程 C → 上限 SS', intro: '米诺夫斯基粒子物理学、小型核聚变反应炉、光束武装与泛用人形机甲/封闭生态圈完整工程树。', effect: 'C~B 级：米氏粒子电子/雷达屏蔽干扰与重型动力外骨骼；A~S 级：小型核聚变动力装甲载具、封闭农业生态圈与高机动泛用机甲；SS 级：光束步枪与特种复合装甲量产体系。' },
+  { id: 'rick_tech', univ: 'scifi', univLabel: '科幻生化', combatFloor: 'E', startRank: 'C', cap: 'UR', tier: 't-ur', name: '瑞克·跨维度疯狂工程与便携黑科技智慧', range: '疯狂科研 C → 上限 UR', intro: '打破常规学科壁垒的疯狂科学家大脑，擅长用有限工业材料手搓便携力场、高密能源与奇诡防卫造物。', effect: 'C~B 级：用常规五金电子拆件即可极速手搓便携能量盾、自动炮台、外伤修复枪与微缩电池；A~S 级：微型折叠储能盒、反重力载具与基因重写药剂；SS~UR 级：跨界高维工程造物（以奇诡高维脑洞跳过传统工业流程，仅受核心能源上限约束）。' },
   { id: 'astartes', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '星际战士基因种子与阿斯塔特锻造学', range: '起步 C → 上限 SS', intro: '十九道超人生物器官逐步激活（双心脏/多肺/陶钢骨/无畏意志），附带爆弹枪与动力甲锻造体系。', effect: '免疫 P-0 病毒与绝大多数毒素，极短睡眠满状态运转，肉身从 C 级攀升至 SS 级；结合工业母机可逐步自产爆弹军械与重型动力甲。' },
   { id: 'blacklight', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '黑光生物原体演化树（虐杀原形）', range: '起步 C → 上限 SS', intro: '绝对受控的完美生物进化病毒原体，可吞噬高能生物质持续重组与优化基因链。', effect: '彻底免疫 P-0 病毒，随进化从 C 级攀升至 SS 级，解锁断肢再生、精准外形拟态、生物利刃/重甲重构与猎手感知；高强度切换须消耗巨量蛋白质与热量。' },
   { id: 'compound_v', univ: 'scifi', univLabel: '科幻生化', startRank: 'C', cap: 'SS', tier: 't-ss', name: '化合物 V 完美原液（黑袍）', range: '起步 C → 上限 SS', intro: '剔除精神失控与副作用的纯净现代超人类基因原液，无魔法外衣、纯硬核超人类质感。', effect: '随细胞融合由 C 级跃升至 SS 级，逐步解锁防弹钢铁体魄、恐怖巨力、高空飞行、热视线与超级五感。' },
@@ -945,7 +991,7 @@ const FATES = [
 
   // ===== 🌀 日漫高燃体系（10项 · 法则/血继/炼金/科研全系）=====
   { id: 'sharingan', univ: 'anime', univLabel: '日漫高燃', startRank: 'D', cap: 'UR', tier: 't-ur', name: '写轮眼→轮回眼血继全系（火影）', range: '起步 D → 上限 UR', intro: '由动态洞察瞳术一路蜕变至神威空间与轮回六道物理法则的终极血继体系。', effect: 'D~B 级：极致动态视力、瞬间拷贝体术枪术与幻术审讯；A~S 级：解锁空间虚化/高能武装护体；SS~UR 级：引力斥力掌控与全域视野（重眼部与精神负荷）。' },
-  { id: 'orochimaru', univ: 'anime', univLabel: '日漫高燃', startRank: 'C', cap: 'SS', tier: 't-ss', name: '大蛇丸·禁术生物科研与永生基因学', range: '生物科研 C → 上限 SS', intro: '极致冷静的生物科研鬼才体系：细胞级再生、基因移植、毒理免疫与生物兵器深度解析。', effect: 'C~B 级：自身极强抗毒自愈、软体柔韧与顶级生物实验室科研效率；A~SS 级：定向基因修复、抗 P-0 病毒疫苗/血清研发与极限延寿再生科技（须依托实验设备与样本）。' },
+  { id: 'orochimaru', univ: 'anime', univLabel: '日漫高燃', combatFloor: 'D', startRank: 'C', cap: 'SS', tier: 't-ss', name: '大蛇丸·禁术生物科研与永生基因学', range: '生物科研 C → 上限 SS', intro: '极致冷静的生物科研鬼才体系：细胞级再生、基因移植、毒理免疫与生物兵器深度解析。', effect: 'C~B 级：自身极强抗毒自愈、软体柔韧与顶级生物实验室科研效率；A~SS 级：定向基因修复、抗 P-0 病毒疫苗/血清研发与极限延寿再生科技（须依托实验设备与样本）。' },
   { id: 'limitless', univ: 'anime', univLabel: '日漫高燃', startRank: 'C', cap: 'UR', tier: 't-ur', name: '六眼与无下限空间法则（咒术）', range: '起步 C → 上限 UR', intro: '微观级信息解析之眼叠加基于空间收敛、斥力与引力的完整空间法则。', effect: 'C~B 级：极致精力微操与近身空间减速力场；A~S 级：常规子弹、抓咬与毒液无法触体；SS~UR 级：空间斥力轰击与短距空间折跃（高阶极耗脑力）。' },
   { id: 'alchemy_fma', univ: 'anime', univLabel: '日漫高燃', startRank: 'C', cap: 'SS', tier: 't-ss', name: '炼金术·等价交换与贤者工业学（钢炼）', range: '物质重构 C → 上限 SS', intro: '洞悉一切物质的分子与元素构成，严守「等价交换」原则现场分解并重构金属、混凝土与精密机械。', effect: 'C~B 级：快速修械、现场以废墟钢材与水泥瞬间重构防爆墙/掩体/弹壳；A~SS 级：特种合金提纯、医疗炼丹与大规模要塞级炼成阵（严守质量与元素守恒，绝不凭空造物）。' },
   { id: 'limiter', univ: 'anime', univLabel: '日漫高燃', startRank: 'D', cap: 'UR', tier: 't-ur', name: '生物限制器松动（一拳超人）', range: '起步 D → 上限 UR', intro: '打破基因天花板，不存在凡人的力量、速度与恢复上限。', effect: '无花哨技能，但每一次高强度实训、负重与血战都转化为扎实的永久体魄暴涨，从 D 级硬练至 UR 级一拳清场（需脚踏实地锤炼，不掉头发）。' },
@@ -957,7 +1003,7 @@ const FATES = [
 
   // ===== ⚔️ 写实特工、武道与现代战略（7项 · 硬核无玄幻违和感）=====
   { id: 'guoshu', univ: 'tactical', univLabel: '特工武道', startRank: 'D', cap: 'A', tier: 't-a', name: '国术宗师·丹劲化劲与人体大药', range: '东方武道 D → 上限 A', intro: '明劲、暗劲、化劲、丹劲直至打破虚空见神不坏的纯粹东方武道体系，与写实锻体、呼吸气血无缝契合。', effect: 'D~C 级：明暗化劲发力、寸劲透骨与强横脏腑体魄；B~A 级：抱丹坐胯、秋风未动蝉先觉的毛孔警觉、徒手裂钢板与一羽不能加的近战身法（唯选修本词条时运行东方国术桩功筋骨体系，靠实战与桩功循序精进）。' },
-  { id: 'spymaster', univ: 'tactical', univLabel: '特工武道', startRank: 'D', cap: 'S', tier: 't-s', name: '情报局长·全球暗网与政商博弈大脑', range: '权谋战略 D → 上限 S', intro: '纯写实无超凡权谋天花板：洞悉全球情报机构、跨国离岸金融、军贸灰市与危机公关的底层运作逻辑。', effect: '极度擅长构建多层白手套防火墙、反侦察反渗透、策反拉拢各国高管与建立跨区废土情报网，让一切现实阻力化为手中筹码。' },
+  { id: 'spymaster', univ: 'tactical', univLabel: '特工武道', combatFloor: 'E', startRank: 'D', cap: 'S', tier: 't-s', name: '情报局长·全球暗网与政商博弈大脑', range: '权谋战略 D → 上限 S', intro: '纯写实无超凡权谋天花板：洞悉全球情报机构、跨国离岸金融、军贸灰市与危机公关的底层运作逻辑。', effect: '极度擅长构建多层白手套防火墙、反侦察反渗透、策反拉拢各国高管与建立跨区废土情报网，让一切现实阻力化为手中筹码。' },
   { id: 'matrix_one', univ: 'tactical', univLabel: '特工武道', startRank: 'C', cap: 'SS', tier: 't-ss', name: '救世主协议与技艺矩阵灌输（黑客帝国）', range: '起步 C → 上限 SS', intro: '大脑可如高速硬盘般瞬间掌握百家格斗术、全载具驾驶与专业工程技艺，并渐进觉醒子弹时间与电子干涉。', effect: 'C~B 级：全套特工级格斗/枪械/载具/工程技艺灌输；A~S 级：极限子弹时间闪避与单人破局；SS 级：近距电磁脉冲干扰电子设备与自动武器。' },
   { id: 'john_wick', univ: 'tactical', univLabel: '特工武道', startRank: 'C', cap: 'A', tier: 't-a', name: '铅笔杀神·极致枪斗与地下秩序（疾速追杀）', range: '起步 C → 上限 A', intro: '令全球地下世界闻风丧胆的终极职业杀手素养，万物皆武器、高压巷战近乎零失误。', effect: '极致近距中轴锁枪术、柔术摔投、极限换弹、防弹正装战术与全球地下灰市规则人脉洞察，以极低弹耗清剿尸群与精锐佣兵。' },
   { id: 'eagle_isu', univ: 'tactical', univLabel: '特工武道', startRank: 'D', cap: 'A', tier: 't-a', name: '伊甸血统与刺客大师传承（刺客信条）', range: '起步 D → 上限 A', intro: '蕴含稀薄先行者基因的刺客大师血脉，兼具高空跑酷暗杀身手与直觉鹰眼。', effect: '鹰眼视觉可直觉标记恶意目标、盟友、隐藏线索与结构弱点；擅长潜行渗透、无声暗杀、反侦察与抵抗精神蛊惑。' },
@@ -965,8 +1011,8 @@ const FATES = [
   { id: 'tlou_hunter', univ: 'tactical', univLabel: '特工武道', startRank: 'D', cap: 'B', tier: 't-b', name: '末世双生猎手与手工军工（生还者/行尸）', range: '起步 D → 上限 B', intro: '千锤百炼的硬核废土生存专家集合体：声波聆听、静音弓弩与废料手工制械大师。', effect: '凝神可隔墙听辨丧尸与敌人的细微脚步呼吸轮廓，精通可回收箭矢静音弓弩、冷兵器爆头与利用废料手搓消音器、燃烧瓶与急救包。' },
 
   // ===== 🌌 时空、法则与原典权能（7项 · 高阶规则外挂）=====
-  { id: 'chosen_one', univ: 'cosmic', univLabel: '时空法则', startRank: 'D', cap: 'UR', tier: 't-ur', name: '位面之子·因果与气运偏斜', range: '起步 D → 上限 UR', intro: '被整个大世界隐性偏爱的气运之子，学习效率、危机转折与机缘密度远超常人。', effect: '全技能与科研领悟速度成倍提升，绝境中总能捕捉到转瞬即逝的生路与稀缺线索，关键博弈与随机事件显著向有利方向偏斜（不违背物理底线）。' },
-  { id: 'pocket_dim', univ: 'cosmic', univLabel: '时空法则', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '概念级空间折叠与便携维度舱', range: '空间基建 C → 上限 SSS', intro: '可在真实门扉、地库或重型载具内部锚定独立折叠空间，彻底突破占地面积与隐蔽性瓶颈。', effect: 'C~B 级：展开数百平米隐蔽无菌实验室或仓储舱；A~S 级：折叠出数千平米地下机库、水培农场与避难所；SS~SSS 级：多入口联通的小型独立亚空间堡垒（水电能源与物资仍须从现实接入补给）。' },
+  { id: 'chosen_one', univ: 'cosmic', univLabel: '时空法则', combatFloor: 'E', startRank: 'D', cap: 'UR', tier: 't-ur', name: '位面之子·因果与气运偏斜', range: '起步 D → 上限 UR', intro: '被整个大世界隐性偏爱的气运之子，学习效率、危机转折与机缘密度远超常人。', effect: '全技能与科研领悟速度成倍提升，绝境中总能捕捉到转瞬即逝的生路与稀缺线索，关键博弈与随机事件显著向有利方向偏斜（不违背物理底线）。' },
+  { id: 'pocket_dim', univ: 'cosmic', univLabel: '时空法则', combatFloor: 'E', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '概念级空间折叠与便携维度舱', range: '空间基建 C → 上限 SSS', intro: '可在真实门扉、地库或重型载具内部锚定独立折叠空间，彻底突破占地面积与隐蔽性瓶颈。', effect: 'C~B 级：展开数百平米隐蔽无菌实验室或仓储舱；A~S 级：折叠出数千平米地下机库、水培农场与避难所；SS~SSS 级：多入口联通的小型独立亚空间堡垒（水电能源与物资仍须从现实接入补给）。' },
   { id: 'timestop', univ: 'cosmic', univLabel: '时空法则', startRank: 'B', cap: 'SSS', tier: 't-sss', name: '时间凝滞·微域法则', range: '起步 B → 上限 SSS', intro: '强行冻结周遭局部时间流逝的稀有法则底牌，期间仅自身与随身物可自由行动。', effect: '初始持续约 5~10 秒、每日限 3 次，随段位与精神力跃升逐步延长凝滞时长与覆盖半径；极耗心神体力，冷却期内不可连发。' },
   { id: 'babylon_vault', univ: 'cosmic', univLabel: '时空法则', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '王之财宝·人类文明原典军械库', range: '起步 C → 上限 SSS', intro: '可将已收录的现实冷热兵器、载具与工业原型存入专属空间阵列，自动解析优化并随心念多维投射。', effect: '收录装备越精良威力越强，C~A 级可实现无声冷兵/穿甲弹幕齐射与自动回收，S~SSS 级可形成覆盖战场的重装火力与装备展开天幕（须先收录真实原型）。' },
   { id: 'avalon_sheath', univ: 'cosmic', univLabel: '时空法则', startRank: 'C', cap: 'SSS', tier: 't-sss', name: '阿瓦隆·绝对庇护之鞘', range: '起步 C → 上限 SSS', intro: '与灵魂绑定的理想乡庇护概念，赋予携带者近乎不朽的续命底牌与绝对隔绝屏障。', effect: '常驻高速自愈与抗毒抗衰；濒死自动触发保命稳态，主动解放可撑起数秒隔绝一切物理/热能/病毒冲击的绝对屏障（长冷却，极耗精神）。' },
@@ -1015,9 +1061,11 @@ function onTimePresetChange() {
   renderEraCard(); updatePreview();
 }
 function onCustomDaysInput() {
-  const cv = parseInt(document.getElementById('customOffsetDays').value, 10);
+  const el = document.getElementById('customOffsetDays');
+  const cv = parseInt(el ? el.value : '', 10);
   if (isNaN(cv)) return;
-  currentOffsetDays = Math.max(-3650, Math.min(1825, cv));
+  currentOffsetDays = Math.max(-7300, Math.min(10950, cv));
+  if (el && currentOffsetDays !== cv) el.value = String(currentOffsetDays);
   const sel = document.getElementById('timeOffsetSelect');
   sel.value = [...sel.options].some(o => o.value === String(currentOffsetDays)) ? String(currentOffsetDays) : 'custom';
   renderEraCard(); updatePreview();
@@ -1051,45 +1099,63 @@ function clearLoadoutOnly() {
 }
 
 function renderEraCard() {
-  const isBlind = document.getElementById('rebirthMode')?.value === 'blind';
-  const info = computeTimelineInfo(currentOffsetDays, isBlind);
+  const mode = document.getElementById('rebirthMode')?.value || 'rebirth';
+  const isBlind = mode === 'blind';
+  const locVal = document.getElementById('pLocation')?.value || '';
+  const info = computeTimelineInfo(currentOffsetDays, isBlind, locVal);
+  let modeLine = '<strong>☣️ 病毒态势：</strong>' + info.virusStatus;
+  if (isBlind && currentOffsetDays < 0) {
+    modeLine = '<strong>🕶️ 盲盒认知保护：</strong>已启用【普通人无先知开局】，档案已自动剥离一切灾前囤货/封口备战提示，主角仅凭身边真实见闻行动（病毒时钟仅作 GM 后台静默基准）。';
+  } else if (isBlind && currentOffsetDays >= 0) {
+    modeLine = '<strong>🧭 灾后亲历幸存者：</strong>无前世记忆与上帝视角，已亲历当前丧尸爆发实况，凭现场真实见闻求生。';
+  } else if (mode === 'partial') {
+    modeLine = '<strong>🌓 部分先知重生：</strong>仅知 2019.08.18 爆发日与前世表象见闻，无记忆宫殿与病毒/金融底层全知。';
+  } else if (mode === 'alert') {
+    modeLine = '<strong>📡 预警开局：</strong>非重生者，凭异常情报/系统预警或直觉提前察觉危机迫近（无前世记忆）。';
+  }
   document.getElementById('eraPreviewCard').innerHTML = `
     <div class="era-date">📅 自动锁定日期：${info.dateStr} ｜ ${info.relLabel}</div>
     <div class="era-meta">⏳ 阶段：${info.phase}</div>
     <div class="era-desc"><strong>🌐 世界状态：</strong>${info.worldState}</div>
     <div class="era-desc"><strong>🏙️ 时代与社会背景：</strong>${info.macroData}</div>
-    <div class="era-desc">${isBlind && currentOffsetDays < 0 ? '<strong>🕶️ 盲盒认知保护：</strong>已启用【普通人无先知开局】，档案已自动剥离一切灾前囤货/封口备战提示，主角仅凭身边真实见闻行动（病毒时钟仅作 GM 后台静默基准）。' : '<strong>☣️ 病毒态势：</strong>' + info.virusStatus}</div>
-    <div class="era-desc"><strong>🏛️ 属地生态：</strong>${getRegionHint(document.getElementById('pLocation')?.value || '')}</div>
+    <div class="era-desc">${modeLine}</div>
+    <div class="era-desc"><strong>🏛️ 属地生态：</strong>${getRegionHint(locVal)}</div>
   `;
 }
 
 function computeTierRecommendation() {
   const pList = POWERS.filter(p => selPowers.has(p.id));
   const fList = FATES.filter(f => selFate.has(f.id));
-  let bestStartIdx = 0, bestCapIdx = 0, drivers = [];
+  let bestStartIdx = 0, bestTechStartIdx = 0, bestCapIdx = 0, drivers = [];
   pList.forEach(p => {
     const sIdx = TIER_ORDER.indexOf(p.combatFloor || 'E');
     if (sIdx > bestStartIdx) bestStartIdx = sIdx;
     if (sIdx > 0) drivers.push(p.name);
   });
   fList.forEach(f => {
-    const sIdx = TIER_ORDER.indexOf(f.startRank || 'D');
+    const combatKey = f.combatFloor || f.startRank || 'D';
+    const techKey = f.startRank || combatKey;
+    const sIdx = TIER_ORDER.indexOf(combatKey);
+    const tIdx = TIER_ORDER.indexOf(techKey);
     const cIdx = TIER_ORDER.indexOf(f.cap || 'S');
     if (sIdx > bestStartIdx) bestStartIdx = sIdx;
+    if (tIdx > bestTechStartIdx) bestTechStartIdx = tIdx;
     if (cIdx > bestCapIdx) bestCapIdx = cIdx;
-    drivers.push(`${f.name}(${f.startRank}→${f.cap})`);
+    drivers.push(combatKey !== techKey ? `${f.name}(肉身${combatKey}/体系${techKey}→${f.cap})` : `${f.name}(${techKey}→${f.cap})`);
   });
   const autoStartKey = TIER_ORDER[bestStartIdx];
-  const autoCapKey = TIER_ORDER[Math.max(bestStartIdx, bestCapIdx)];
+  const autoTechKey = TIER_ORDER[Math.max(bestStartIdx, bestTechStartIdx)];
+  const autoCapKey = TIER_ORDER[Math.max(bestStartIdx, bestTechStartIdx, bestCapIdx)];
   const mode = document.getElementById('tierMode')?.value || 'auto';
   if (mode !== 'auto') {
-    return { finalLabel: mode, isAuto: false, capKey: autoCapKey, reason: `玩家手动锁定开局段位（${drivers.length ? '已载入 ' + drivers.slice(0, 3).join('、') : '自由设定'}）。` };
+    return { finalLabel: mode, isAuto: false, techStartKey: autoTechKey, capKey: autoCapKey, reason: `玩家手动锁定开局段位（${drivers.length ? '已载入 ' + drivers.slice(0, 3).join('、') : '自由设定'}）。` };
   }
-  const hasGrowth = bestCapIdx > bestStartIdx;
+  const hasGrowth = Math.max(bestTechStartIdx, bestCapIdx) > bestStartIdx;
+  const techNote = bestTechStartIdx > bestStartIdx ? `；科研/规则体系起步 ${autoTechKey}` : '';
   return {
-    finalLabel: TIER_LABELS[autoStartKey], isAuto: true, capKey: autoCapKey,
+    finalLabel: TIER_LABELS[autoStartKey], isAuto: true, techStartKey: autoTechKey, capKey: autoCapKey,
     reason: drivers.length
-      ? `依据已选【${drivers.slice(0, 3).join('、')}${drivers.length > 3 ? '…' : ''}】自动核算起步段位${hasGrowth ? '（最高成长潜力 ' + autoCapKey + '）' : ''}。`
+      ? `依据已选【${drivers.slice(0, 3).join('、')}${drivers.length > 3 ? '…' : ''}】自动核算单兵肉身起步段位${techNote}${hasGrowth ? '（最高成长潜力 ' + autoCapKey + '）' : ''}。`
       : '未选择超凡战斗类能力/命运，默认以真实凡人 E 级起步（纯写实求生体验）。'
   };
 }
@@ -1204,7 +1270,7 @@ function loadDraft() {
     const cvEl = document.getElementById('customOffsetDays');
     const cv = parseInt(cvEl ? cvEl.value : '', 10);
     if (!isNaN(cv)) {
-      currentOffsetDays = Math.max(-3650, Math.min(1825, cv));
+      currentOffsetDays = Math.max(-7300, Math.min(10950, cv));
       if (cvEl) cvEl.value = String(currentOffsetDays);
       const sel = document.getElementById('timeOffsetSelect');
       if (sel && sel.options) sel.value = [...sel.options].some(o => o.value === String(currentOffsetDays)) ? String(currentOffsetDays) : 'custom';
@@ -1242,8 +1308,9 @@ function clearAll() {
 
 function updatePreview(skipSave) {
   const v = id => (document.getElementById(id)?.value || '').trim();
-  const isBlind = v('rebirthMode') === 'blind';
-  const info = computeTimelineInfo(currentOffsetDays, isBlind);
+  const memoryMode = v('rebirthMode') || 'rebirth';
+  const isBlind = memoryMode === 'blind';
+  const info = computeTimelineInfo(currentOffsetDays, isBlind, v('pLocation'));
   const tierRec = computeTierRecommendation();
   const pList = POWERS.filter(p => selPowers.has(p.id));
   const sList = SYSTEMS.filter(s => selSystems.has(s.id));
@@ -1273,9 +1340,18 @@ function updatePreview(skipSave) {
   txt += `对应阶段数据：${info.phase}\n`;
   txt += `当前世界状态：${info.worldState}\n`;
   txt += `时代与社会背景：${info.macroData}\n`;
-  if (isBlind) {
+  if (isBlind && currentOffsetDays < 0) {
     txt += `GM后台暗流基准（严禁向盲盒主角或不知情NPC剧透，严禁强推主角违和囤货备战）：${info.virusStatus}\n`;
     txt += `开局记忆模式：普通人无先知开局（完全盲盒求生：主角绝不知晓未来疫情、金融走势、P-0病毒机制与爆发日期，日常完全按普通市民真实节奏生活，仅凭亲眼所见所闻自然应对）\n`;
+  } else if (isBlind) {
+    txt += `当前病毒态势：${info.virusStatus}\n`;
+    txt += `开局记忆模式：灾后亲历幸存者（无前世记忆、无上帝视角与病毒底层病理全知，但已亲身经历当前丧尸灾变现实，仅凭现场真实见闻与求生本能应对）\n`;
+  } else if (memoryMode === 'partial') {
+    txt += `GM后台病毒基准（主角仅知爆发表象，不知底层株系代号）：${info.virusStatus}\n`;
+    txt += `开局记忆模式：部分先知重生（仅知 2019.08.18 全球大爆发日期与前世亲历表象见闻，无记忆宫殿检索、无 P-0α/β 底层病理及精确金融点位全知）\n`;
+  } else if (memoryMode === 'alert') {
+    txt += `GM后台病毒基准（按预警线索逐步印证）：${info.virusStatus}\n`;
+    txt += `开局记忆模式：非重生·预警开局（非前世重生者，通过异常情报渠道、系统预警或强烈危机直觉提前察觉灾变迫近，无前世历史记忆，按自身职业与判断筹备应对）\n`;
   } else {
     txt += `当前病毒态势：${info.virusStatus}\n`;
     txt += `重生自带标配：记忆宫殿 ＋ 末日节奏全知（免费赠送：完整封存重生前历史记忆与求生经验，精准掌握 2019.08.04 P-0α破土、2019.08.18 全球爆发锁死P-0β及灾后演变全节奏）\n`;
@@ -1283,7 +1359,9 @@ function updatePreview(skipSave) {
 
   txt += `\n【主角（你）】\n`;
   if (v('pLocation')) txt += `地点：${v('pLocation')}\n`;
-  const basic = [v('pName'), v('pAge') ? (v('pAge').includes('岁') ? v('pAge') : v('pAge') + '岁') : '', v('pGender')].filter(Boolean).join('，');
+  const rawAge = v('pAge');
+  const fmtAge = rawAge ? (/^\d+(?:\s*[~～-]\s*\d+)?$/.test(rawAge) ? rawAge + '岁' : rawAge) : '';
+  const basic = [v('pName'), fmtAge, v('pGender')].filter(Boolean).join('，');
   if (basic) txt += `${basic}\n`;
   if (v('pRace')) txt += `种族：${v('pRace')}\n`;
   if (v('pRaceNote')) txt += `国籍/居留补充：${v('pRaceNote')}\n`;
@@ -1295,7 +1373,10 @@ function updatePreview(skipSave) {
   if (v('pLove')) txt += `感情：${v('pLove')}\n`;
   if (v('pSocial')) txt += `社交：${v('pSocial')}\n`;
   if (v('pSkill')) txt += `技能：${v('pSkill')}\n`;
-  txt += `初始综合战力：${tierRec.finalLabel}${tierRec.isAuto ? (tierRec.capKey !== 'E' ? '（按所选能力/命运自动核算；成长潜力上限 ' + tierRec.capKey + '）' : '（自动核算）') : '（玩家手动指定开局段位）'}\n`;
+  const techSuffix = (tierRec.isAuto && tierRec.techStartKey && tierRec.techStartKey !== tierRec.finalLabel.split(' ')[0])
+    ? `；科研/规则体系起步 ${tierRec.techStartKey}`
+    : '';
+  txt += `初始综合战力：${tierRec.finalLabel}${tierRec.isAuto ? (tierRec.capKey !== 'E' ? '（按所选能力/命运自动核算单兵肉身段位' + techSuffix + '；成长潜力上限 ' + tierRec.capKey + '）' : '（自动核算）') : '（玩家手动指定开局段位）'}\n`;
   if (v('pGoal')) txt += `目标与追求：${v('pGoal')}\n`;
   if (v('pBaseLock')) txt += `预设安全屋 / 据点 / 移动载具锚点：${v('pBaseLock')}\n`;
   if (v('pScene')) txt += `场景：${v('pScene')}\n`;

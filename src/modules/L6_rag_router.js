@@ -111,6 +111,7 @@
       stripNegatedAbilityClauses,
       stripGenericTeamAffixes,
       isMinorNpc,
+      isEligibleIntimatePartnerNpc,
       formatUtcWeekday,
       getUtcMonthLengthHint,
       detectPendingRecruitmentWips,
@@ -164,6 +165,13 @@
     return /(?:^|[·｜|\s])女/.test(String(ga || ''));
   }
 
+  function isPartnerEligibleForIntimacy(npc, db) {
+    if (typeof isEligibleIntimatePartnerNpc === 'function') {
+      return isEligibleIntimatePartnerNpc(npc, db);
+    }
+    return Boolean(npc && !npc.archived && !isMinorNpc(npc) && isAdultFemaleGenderAge(npc.genderAge));
+  }
+
   function extractNpcShortAliases(rawName) {
     const nm = String(rawName || '').trim();
     if (!nm) return [];
@@ -182,7 +190,7 @@
 
   function buildAdultFemaleAliasLookup(db) {
     const allActive = Object.values(db?.npcs || {}).filter(n => n && !n.archived && n.name && n.name.length >= 2);
-    const adultFemaleNpcs = allActive.filter(n => !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge));
+    const adultFemaleNpcs = allActive.filter(n => isPartnerEligibleForIntimacy(n, db));
     const minorNpcNames = allActive.filter(n => isMinorNpc(n)).map(n => n.name);
     const givenCount = new Map();
     for (const n of allActive) {
@@ -394,16 +402,8 @@
       .filter(nd => /已清空|受控|通车|盟友/.test(nd.status || ''))
       .map(nd => nd.name.slice(0, 4));
     const npcBlob = `${n.location || ''} ${n.org || ''} ${n.role || ''} ${n.note || ''}`;
-    if (/(?:驻岛|抵岛|在岛|登岛|本岛|驻地|本部|主基地|在营|抵营|入堡|驻堡|在舰|驻舰|随队|随车|内城|主楼|归建)/.test(npcBlob)) return false;
+    if (/(?:驻岛|抵岛|在岛|登岛|本岛|驻地|本部|主基地|在营|抵营|入堡|驻堡|在舰|驻舰|随队|随车|内城|主楼|贵宾楼|客舍|专家楼|行政楼|生活区|归建)/.test(npcBlob)) return false;
     if ([...ownedStems, ...controlledStems].some(st => st.length >= 2 && npcBlob.includes(st))) return false;
-    if (
-      rel < 55 &&
-      (n.updatedFloor || 0) <= db._postOutbreakFloor + 15 &&
-      /贵宾楼/.test(n.location || '') &&
-      /(?:外聘|外部|经纪|贸易|特聘|访客|宾客|顾问)/.test(`${n.role || ''} ${n.org || ''} ${n.note || ''}`)
-    ) {
-      return true;
-    }
     if (rel >= 45) return false;
     if ((n.updatedFloor || 0) < db._postOutbreakFloor - 2) return true;
     return (n.updatedFloor || 0) <= db._postOutbreakFloor + 15 && /(?:律所|律师|税务|地产|中介|经纪|银行|投行|基金|离岸|商业洽购|大客户|外聘)/.test(`${n.location || ''} ${n.role || ''}`);
@@ -623,7 +623,10 @@
           const tag = !baseNpcs[n.name] ? '新' : '变';
           return `${idTag(n)}${n.name}[${tag}·${[cleanRole, rawLoc ? '@' + rawLoc : '', cleanScore].filter(Boolean).join('·')}]`;
         };
-        out.push(`• 近期新增/变动人物(${deltaNpcs.length}人·其余见基线全册)：${deltaNpcs.slice(0, 24).map(fmtDNpc).join('；')}`);
+        const npcTail = deltaNpcs.length > 24
+          ? `；其余${deltaNpcs.length - 24}人：${deltaNpcs.slice(24, 48).map(n => `${idTag(n)}${n.name}`).join('、')}`
+          : '';
+        out.push(`• 近期新增/变动人物(${deltaNpcs.length}人·其余见基线全册)：${deltaNpcs.slice(0, 24).map(fmtDNpc).join('；')}${npcTail}`);
       }
 
       const diffMap = (curMap, baseMap, sigFn) => Object.entries(curMap || {})
@@ -650,8 +653,14 @@
       } else if (totalStCnt > 0) {
         out.push(`• ✦ 超时代科技专栏(${totalStCnt}项已冻结于缓存基线·内部推演严守已录能源/材料/耐候体制，禁降维套用现世锂电/柴油衰减)`);
       }
-      if (dECiv.length) out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规民用设备' : '近期新增/变动民用设备'}(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
-      if (dEMil.length) out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规军用设备' : '近期新增/变动军用设备'}(${dEMil.length}项)：` + dEMil.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；'));
+      if (dECiv.length) {
+        const civTail = dECiv.length > 16 ? `；其余${dECiv.length - 16}项：${dECiv.slice(16, 40).map(e => `${idTag(e)}${sliceAtBoundary(e.model, 12, 6)}`).join('、')}` : '';
+        out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规民用设备' : '近期新增/变动民用设备'}(${dECiv.length}项)：` + dECiv.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；') + civTail);
+      }
+      if (dEMil.length) {
+        const milTail = dEMil.length > 16 ? `；其余${dEMil.length - 16}项：${dEMil.slice(16, 40).map(e => `${idTag(e)}${sliceAtBoundary(e.model, 12, 6)}`).join('、')}` : '';
+        out.push(`• ${totalStCnt > 0 ? '近期新增/变动常规军用设备' : '近期新增/变动军用设备'}(${dEMil.length}项)：` + dEMil.slice(0, 16).map(e => `${idTag(e)}${e.model}×${String(e.count || '1').split(/[（(]/)[0].trim()}`).join('；') + milTail);
+      }
 
       const sitesAll = Object.values(db.sites || {});
       const dBuiltSites = diffMap(
@@ -696,7 +705,7 @@
             const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
             return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
           });
-          out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日未点选亦须按流逝日自动推进并写Delta TASK/SITE·结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
+          out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日后台静默走 apoc-news 与 Delta TASK/SITE 同步推进，严禁在正文逐项罗列百分比流水账；结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
         }
       }
 
@@ -962,7 +971,7 @@
           const sch = t.schedule ? `·排期:${sliceAtBoundary(t.schedule, 26, 12)}` : '';
           return `${tid}${t.title}${teamRef}(${t.category}｜${t.owner ? t.owner + '｜' : ''}${st}${sch}${dt})`;
         });
-        out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日未点选亦须按流逝日自动推进并写Delta TASK/SITE·结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
+        out.push(`• 全局在途任务与工程总览(共${coreTasks.length}项·跨日后台静默走 apoc-news 与 Delta TASK/SITE 同步推进，严禁在正文逐项罗列百分比流水账；结项用COMPLETE|TASK)：${fmtTaskList.join('；')}`);
       }
     }
 
@@ -1152,8 +1161,14 @@
       return `${idStr}${t.title}(${t.category}·距上次更新已流逝约${elapsed}天·现态:${t.progress}${t.schedule ? '·排期:' + sliceAtBoundary(t.schedule, 22, 10) : ''}${dueNote}→同步${tblHint})`;
     }).join('；');
 
+    const EXPLICIT_PROGRESS_REVIEW_RE = /(?:联席(?:例会|大会|会议)|(?:召开|召集)[^。！？\n]{0,14}(?:例会|会议|汇报会)|(?:汇报|汇总|盘点|调阅|查看|听取)[^。！？\n]{0,16}(?:全局|各线|所有|全部|各项|全境)[^。！？\n]{0,12}(?:进度|工程|任务|在建|排期)|全局进度(?:汇报|盘点|总览))/;
+    const isExplicitProgressReview = EXPLICIT_PROGRESS_REVIEW_RE.test(String(opts.resolvedQuery || ''));
+    const proseRollCallRule = isExplicitProgressReview
+      ? '②【全局盘点/例会特许放行】：玩家本轮主动要求汇总全局进度或召开例会，允许通过会议主管发言或终端投屏自然呈现各线核心进展（仍须保持真人语态与叙事节奏，禁直接粘贴系统规则术语）'
+      : '②【正文反政绩周报流水账硬锁】：凡玩家本轮未亲临现场且未发生重大竣工里程碑或突发险情的后台工程、例行周日疫苗与常规口岸接纳，一律静默更新至 apoc-news / apoc-world 与 apoc-delta，绝对禁止在正文中段逐条点名播报“A工程推至X%、B工程推至Y%、疫苗达Z剂、人口达W人”的工作总结流水账，亦严禁把“某待决事项保持冻结、下属有分寸未催问”这类系统规则写进小说正文（须把85%以上正文篇幅留给当轮主镜头现场的感官细节与人物双向对手戏）';
+
     return [
-      `【⏰ 全局在途任务与工程后台推进钟（玩家未点选亦须按流逝日历同步推进！）】：算入本轮时间跨度后，以下已授权事项距上次刷新已流逝多日——${itemDesc}。执行铁律：①仅限已获授权的常规行军测绘、铺轨基建、试制生产、练兵与既有定额易货按真实日进度推进，并于 apoc-delta 输出 UPSERT | TASK（固定土木/铁轨同步更新 UPSERT | SITE，100%竣工则转正或 COMPLETE | TASK）；②非主视角现场勿在正文长篇抢戏；③【越权分水岭硬停表】：凡遇首次接触未知势力/外交许诺、突发强敌或战损风险、需动用空间底牌/重火基数、核心主官任免或路线战略改道，严禁在跨期正文替主角代发无线电拍板，须停在分叉前夕将 TASK 标为「待决请示」浮出至 apoc-news 与底部 1~3 行动卡${pendingClause}！`
+      `【⏰ 全局在途任务与工程后台推进钟（数据层按日历同步，正文严禁报百分比流水账！）】：算入本轮时间跨度后，以下已授权事项距上次刷新已流逝多日——${itemDesc}。执行铁律：①仅限已获授权的常规行军测绘、铺轨基建、试制生产、练兵与既有定额易货按真实日进度推进，并于 apoc-delta 输出 UPSERT | TASK（固定土木/铁轨同步更新 UPSERT | SITE，100%竣工则转正或 COMPLETE | TASK）；${proseRollCallRule}；③【越权分水岭硬停表】：凡遇首次接触未知势力/外交许诺、突发强敌或战损风险、需动用空间底牌/重火基数、核心主官任免或路线战略改道，严禁在跨期正文替主角代发无线电拍板，须停在分叉前夕将 TASK 标为「待决请示」浮出至 apoc-news 与底部 1~3 行动卡${pendingClause}！`
     ];
   }
 
@@ -1214,7 +1229,7 @@
     const isAcuteCombatField = /(?:交火|激战|枪声未歇|尸潮围|阵地血腥|突围途中|战地抢修)/.test(`${curLocText} ${proseTail}`);
 
     const eligible = Object.values(db?.npcs || {}).filter(n => {
-      if (!n || n.archived || isMinorNpc(n) || !isAdultFemaleGenderAge(n.genderAge)) return false;
+      if (!isPartnerEligibleForIntimacy(n, db)) return false;
       if (isDormantPreOutbreakContact(n, db, activeTeamBlob)) return false;
       const rel = extractRelationNum(n.score);
       return rel >= 45 || hasNsfwContent(n.nsfw);
@@ -1237,19 +1252,37 @@
       if (aUsed !== bUsed) return aUsed - bUsed;
       return bRel - aRel;
     });
+    const allSameBaseEligible = isAcuteCombatField ? [] : eligible.filter(isSameBaseNpc);
     const sameBaseCands = isAcuteCombatField ? [] : nonCooling.filter(isSameBaseNpc);
-    const sameBaseActiveOrCooling = !isAcuteCombatField && eligible.some(isSameBaseNpc);
+    const sameBaseActiveOrCooling = allSameBaseEligible.length > 0;
+    const ownedBaseStemsHere = typeof extractOwnedBaseStems === 'function' ? extractOwnedBaseStems(db) : [];
+    const isAtOwnedBase = !isAcuteCombatField && locStems.length > 0 && (
+      ownedBaseStemsHere.some(os => os.length >= 2 && locStems.some(ls => os.includes(ls) || ls.includes(os))) ||
+      Boolean(db?.player_ledger?.home && locStems.some(ls => String(db.player_ledger.home).includes(ls)))
+    );
+    const formalSameBasePartners = allSameBaseEligible.filter(n => /(?:正式伴侣|伴侣|妻子|夫人|丈夫|未婚妻|未婚夫|恋人|女友|男友)/.test(`${n.score || ''} ${n.role || ''}`));
+    const otherHighIntimateSameBase = allSameBaseEligible.filter(n => !formalSameBasePartners.includes(n) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 70));
+    const soleMonogamousPartner = (!isAcuteCombatField && (
+      (allSameBaseEligible.length === 1) ||
+      (formalSameBasePartners.length === 1 && otherHighIntimateSameBase.length === 0)
+    )) ? (formalSameBasePartners[0] || allSameBaseEligible[0]) : null;
 
     if (cooldown1.length > 0 || exemptPartners.length > 0) {
       if (cooldown1.length > 0) {
         const cdStr = `${cooldown1.join('、')}${exemptNote ? ' ' + exemptNote : ''}`;
-        if (sameBaseCands.length >= 2) {
+        if (soleMonogamousPartner && cooldown1.includes(soleMonogamousPartner.name)) {
+          lines.push(`行动卡5/6专一伴侣场景轮换锁（当前同驻地唯一亲密伴侣为 ${soleMonogamousPartner.name}，豁免跨人强换以保护专一感情线；本轮5/6卡允许 ${soleMonogamousPartner.name} 续登，但必须100%切换全新生活场景、时段与互动切口，严禁复刻上轮相同场地/泡汤/夜宵桥段；另一张卡也可安排独处休整或日常新切面）`);
+        } else if (sameBaseCands.length >= 2) {
           const topCands = sameBaseCands.slice(0, 5).map(n => n.name);
           lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜同驻地优先轮换候选：${topCands.join('、')}（切入多元私人生活场景，勿连轮温泉泡汤或提公文账本字眼）`);
         } else if (sameBaseCands.length === 1) {
           lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜当前同驻地可轮换候选：${sameBaseCands[0].name}（另一张卡须退化为就地独处休整或当地新见闻，严禁强塞跨城折返主基地行程）`);
         } else if (locStems.length > 0) {
-          lines.push(`行动卡5/6防复读与驻地锁（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；当前外勤/战地现场无其他同驻地常驻女性，本轮5/6卡须100%退化为前线独处休整、夜巡或当地新见闻，严禁强塞跨城专机折返主基地或瞬移异地角色）`);
+          if (isAtOwnedBase) {
+            lines.push(`行动卡5/6防复读与据点锁（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；当前自有据点（${locStems[0]}）暂无其他同驻地可轮换伴侣，本轮5/6卡须退化为据点内独处休整、个人雅好或领地烟火新见闻，严禁瞬移异地角色）`);
+          } else {
+            lines.push(`行动卡5/6防复读与驻地锁（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；当前外勤/战地现场无其他同驻地常驻亲密对象，本轮5/6卡须100%退化为前线独处休整、夜巡或当地新见闻，严禁强塞跨城专机折返主基地或瞬移异地角色）`);
+          }
         } else if (nonCooling.length >= 1) {
           const topCands = nonCooling.slice(0, 5).map(n => n.name);
           lines.push(`行动卡5/6冷却锁（上一轮已登5/6，本轮5/6禁连续重复）：${cdStr}｜可轮换候选：${topCands.join('、')}（切入多元私人生活场景，禁跨城瞬移）`);
@@ -1257,7 +1290,7 @@
           lines.push(`行动卡5/6防复读（上一轮已登5/6，本轮5/6禁连续重复：${cdStr}；可用候选较少时优先转入独处休整/寻访新契机）`);
         }
       } else if (exemptNote) {
-        if (sameBaseCands.length >= 1) {
+        if (sameBaseCands.length >= 1 && !soleMonogamousPartner) {
           const topCands = sameBaseCands.slice(0, 5).map(n => n.name);
           lines.push(`行动卡5/6轮换与续接提示：${exemptNote}｜其余卡位同驻地优先轮换候选：${topCands.join('、')}（切入多元私人生活场景，勿连轮温泉泡汤）`);
         } else {
@@ -1265,21 +1298,50 @@
         }
       }
     } else if (locStems.length > 0 && eligible.length > 0 && !sameBaseActiveOrCooling) {
-      lines.push(`行动卡5/6外勤驻地硬锁：主角当前身处外勤/战地现场（${locStems[0]}），现场无已识常驻女性同驻地，本轮5/6卡必须100%退化为前线独处休整、夜巡打磨或当地新见闻，严禁生成跨城折返主基地泡温泉/留宿卡！`);
+      if (isAtOwnedBase) {
+        lines.push(`行动卡5/6据点驻地锁：当前自有据点（${locStems[0]}）暂无常驻亲密对象在场，本轮5/6卡须退化为据点内独处休整、个人训练或日常新见闻，严禁跨城瞬移异地角色！`);
+      } else {
+        lines.push(`行动卡5/6外勤驻地硬锁：主角当前身处外勤/战地现场（${locStems[0]}），现场无已识常驻亲密对象同驻地，本轮5/6卡必须100%退化为前线独处休整、夜巡打磨或当地新见闻，严禁生成跨城折返主基地泡温泉/留宿卡！`);
+      }
     }
 
-    // 2. Unchosen 1~3 card stale-pitch detector (surfacing stripped prior pitches so the model stops repeating ignored quests)
+    // 2. Unchosen 1~3 card stale-pitch detector (excludes prior chosen cards, strips shared place stems, & exempts 待决请示 gates!)
     const lastRec = hist[hist.length - 1];
     const prevRecs = hist.slice(0, -1);
     if (lastRec && Array.isArray(lastRec.cards13) && lastRec.cards13.length) {
       const unchosen = lastRec.cards13.filter(c => c && !selectedNums.has(String(c.num)));
       if (unchosen.length) {
+        const sharedPlaceStems = [...new Set([...ownedBaseStemsHere, ...locStems].filter(s => s && s.length >= 2))].sort((a, b) => b.length - a.length);
+        const stripSharedPlacesForPitch = (txt) => {
+          let outS = String(txt || '');
+          for (const st of sharedPlaceStems) {
+            if (outS.includes(st)) outS = outS.split(st).join('');
+          }
+          return outS;
+        };
+        const pendingTaskTitles = (typeof collectUnifiedTasks === 'function' ? (collectUnifiedTasks(db).active || []) : [])
+          .filter(t => t && t.status === '待决请示' && t.title)
+          .map(t => stripSharedPlacesForPitch(t.title));
+        const chosenMap = (db && db._actChosenByFloor && typeof db._actChosenByFloor === 'object') ? db._actChosenByFloor : {};
+
         const formatted = unchosen.map(c => {
-          const repeatedBefore = prevRecs.some(pr => (pr.cards13 || []).some(pc => calcClauseBigramOverlap(c.text, pc.text) >= 0.24));
+          const cleanPitch = stripSharedPlacesForPitch(c.text);
+          const isPendingDecisionPitch = /(?:待决|请示|拍板|定夺|核定底|决定是否|抉择)/.test(c.text) ||
+            pendingTaskTitles.some(pt => pt.length >= 4 && calcClauseBigramOverlap(cleanPitch, pt) >= 0.35);
+          const repeatedBefore = !isPendingDecisionPitch && prevRecs.some(pr => {
+            const prChosen = new Set((chosenMap[String(pr?.floor)] || []).map(String));
+            return (pr.cards13 || []).some(pc => {
+              if (!pc || prChosen.has(String(pc.num))) return false;
+              return calcClauseBigramOverlap(cleanPitch, stripSharedPlacesForPitch(pc.text)) >= 0.38;
+            });
+          });
           const disp = sliceAtBoundary(c.text, 34, 18);
-          return `${c.num}号「${disp}」${repeatedBefore ? '[已连2轮未选·本轮必撤换!]' : ''}`;
+          const badge = isPendingDecisionPitch
+            ? '[待决请示项·未拍板前可换切口保留]'
+            : (repeatedBefore ? '[已连2轮未选·本轮必撤换!]' : '');
+          return `${c.num}号「${disp}」${badge}`;
         });
-        lines.push(`上轮未选1~3卡备查（冷落1~2轮须换新支线，禁复推）：${formatted.join('；')}`);
+        lines.push(`上轮未选1~3卡备查（冷落1~2轮须换新支线，禁复推；待决请示项除外）：${formatted.join('；')}`);
       }
     }
     return lines;
@@ -1326,10 +1388,12 @@
       const hits = (w.match(FOREIGN_SYLLABLE_RE) || []).length;
       return hits >= Math.ceil(w.length * 0.65);
     };
-    const CLICHE_STYLE_HINT_RE = /(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着|寂静|虚空|识海|午夜|子夜|微触|印记|馈赠|海风|夜风|摄氏度|航标灯|路灯|一触|跨过)/;
+    const CLICHE_STYLE_HINT_RE = /(?:轻轻|平稳|准时|稳妥|斜照|无声|静候|停在|厚重|沉入|弥漫|笼罩|泛着|寂静|虚空|识海|午夜|子夜|微触|印记|馈赠|海风|夜风|航标灯|路灯|一触|跨过)/;
+    const WORLD_MECHANIC_STOPLIST_RE = /(?:无限储物空间|随身储物空间|时间静止保鲜|每日打卡系统|每日签到系统|离线工程计算|纯体液传播|四十八小时隔离|48小时隔离|高纬度永久冻土|记忆宫殿|战术全景感知|(?:零下|摄氏)[\d一二三四五六七八九十两百点]+(?:摄氏)?度)/;
 
     const isEntityOrDateNoise = (phrase) => {
       if (/^(?:20\d{2}年|\d{1,2}月\d{1,2}日|[一二三四五六七八九十]{1,2}月[一二三四五六七八九十]{1,3}日|星期[一二三四五六日天]|上午|下午|傍晚|清晨|深夜|凌晨)/.test(phrase)) return true;
+      if (WORLD_MECHANIC_STOPLIST_RE.test(phrase)) return true;
       if (!CLICHE_STYLE_HINT_RE.test(phrase)) {
         if (QTY_HEADCOUNT_NOISE_RE.test(phrase)) return true;
         if (PURE_PLACE_OR_FACILITY_RE.test(phrase)) return true;
@@ -1423,16 +1487,17 @@
       });
       if (!dup) picked.push(item.phrase);
     }
-    // Also scan quoted dialogue across >=3 recent floors to catch cross-character dialogue catchphrases
+    // Also scan quoted dialogue across >=3 recent floors to catch cross-character dialogue catchphrases (>=8 chars so natural polite/tactical phrases aren't gagged)
     if (msgs.length >= 3 && picked.length < 6) {
+      const DLG_K = 8;
       const dlgGramMap = new Map();
       for (let fi = 0; fi < msgs.length; fi++) {
-        const quotes = (msgs[fi].match(/「([^「」\n]{6,})」/g) || []).map(q => q.slice(1, -1));
+        const quotes = (msgs[fi].match(/「([^「」\n]{8,})」/g) || []).map(q => q.slice(1, -1));
         const seenDlg = new Set();
         for (const qt of quotes) {
-          for (const cl of qt.split(/[。！？!?；;，,：:—…]+/).map(c => c.trim()).filter(c => c.length >= K)) {
-            for (let i = 0; i <= cl.length - K; i++) {
-              const g = cl.slice(i, i + K);
+          for (const cl of qt.split(/[。！？!?；;，,：:—…]+/).map(c => c.trim()).filter(c => c.length >= DLG_K)) {
+            for (let i = 0; i <= cl.length - DLG_K; i++) {
+              const g = cl.slice(i, i + DLG_K);
               if (seenDlg.has(g)) continue;
               seenDlg.add(g);
               if (!dlgGramMap.has(g)) dlgGramMap.set(g, new Set());
@@ -1734,7 +1799,7 @@
     const PERSONAL_SPACE_INTENT_RE = /(?:(?:随身|储物|静止|次元)空间|空间(?:里|内|库|底牌|取出|拿出|清点|盘点|启封|调出)|我的库|自己的库|个人库|压箱底|换装战甲|着甲|穿甲|战甲|护盾|原型机|原锭|原生振金|钯铱|超导丝)/;
     const allStItemsL2 = typeof partitionEquipTables === 'function' ? partitionEquipTables(db).superTech.map(x => x.item) : [];
     const hasPersonalSpaceAssets = Boolean(db?._hasStorageSpace) || (typeof isPersonalSpaceEquip === 'function' && [...Object.values(db.equips_mil || {}), ...Object.values(db.equips_civ || {})].some(e => isPersonalSpaceEquip(e)));
-    const personalSpaceIntent = !isPure1v1Nsfw && hasPersonalSpaceAssets && PERSONAL_SPACE_INTENT_RE.test(resolvedQuery);
+    const personalSpaceIntent = hasPersonalSpaceAssets && PERSONAL_SPACE_INTENT_RE.test(resolvedQuery);
 
     // Check direct operational entity hits BEFORE deciding isCasualSoloTurn (fixes vacuous-truth bug when activeDomains is empty!)
     const directTeamHitInQuery = [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})].some(t => {
@@ -1759,10 +1824,12 @@
     const onlyLeisureDomains = activeDomains.size > 0
       ? [...activeDomains].every(d => LEISURE_ONLY_DOMAINS.has(d))
       : !hasDirectOpsEntityHit;
-    const isCasualSoloTurn = !nsfwOpen && !isTimeSkipTurn && onlyLeisureDomains && !hasTechOrMilQuery && !hasDirectOpsEntityHit && !/(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
+    const hasAcuteDangerTurnL2 = /(?:尸潮|丧尸|感染体|交火|枪战|突围|伏击|袭击|破门|爆炸|重伤|抢救|警笛)/.test(`${resolvedQuery} ${extractPureProseFromAiFloor(prevAiMes).slice(-400)}`);
+    const isCasualSoloTurn = !nsfwOpen && !isTimeSkipTurn && !hasAcuteDangerTurnL2 && onlyLeisureDomains && !hasTechOrMilQuery && !hasDirectOpsEntityHit && !/(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
     const effNonNpcBgDomains = (isCasualSoloTurn || isPure1v1Nsfw) ? null : bgDomains;
     const effNonNpcContext = (isCasualSoloTurn || isPure1v1Nsfw) ? '' : recentContext;
     const cascadeAllowed = !isCasualSoloTurn && !isPure1v1Nsfw;
+    const allowSuperTechL2 = cascadeAllowed || directSuperTechHitInQuery || personalSpaceIntent;
 
     const npcList = Object.values(db.npcs).filter(n => !n.archived).map(n => {
       const aliases = allAliasLookup.get(n.name) || [n.name, n.id].filter(Boolean);
@@ -1777,7 +1844,7 @@
       if (isDormantPreOutbreakContact(n, db, activeTeamBlobForL2) && !aliases.some(a => a && a.length >= 2 && resolvedQuery.includes(a))) {
         sc -= 18;
       }
-      if (nsfwOpen && !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 70)) sc += 18;
+      if (nsfwOpen && isPartnerEligibleForIntimacy(n, db) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 70)) sc += 18;
       return { item: n, score: sc + (n.updatedFloor || 0) * 0.02 };
     });
 
@@ -1899,6 +1966,14 @@
         if (primaryDirectHit) {
           sc += isSt ? 14 : 8;
         }
+      } else if (allowSuperTechL2 && isSt) {
+        if (personalSpaceIntent && inPersonalSpace) {
+          sc += 32;
+          cascadeReason = 'personal_space';
+        }
+        if (primaryDirectHit) {
+          sc += 28;
+        }
       }
       return { item: e, isMil, isSt, score: sc, cascadeReason, primaryDirectHit };
     };
@@ -1939,13 +2014,13 @@
     sortDesc(superTechL2List); sortDesc(equipCivList); sortDesc(equipMilList); sortDesc(siteList); sortDesc(nodeList); sortDesc(chronList);
 
     if (nsfwOpen) {
-      const adultFemale = npcList.map(x => x.item).filter(n => !isMinorNpc(n) && isAdultFemaleGenderAge(n.genderAge));
+      const adultFemale = npcList.map(x => x.item).filter(n => isPartnerEligibleForIntimacy(n, db));
       const mentioned = adultFemale.filter(n => {
         const alList = femaleLookup.aliasesByName.get(n.name) || [n.name, ...n.name.split('·')];
         return alList.some(al => al && al.length >= 2 && resolvedQuery.includes(al));
       });
       const coPresentBonded = adultFemale.filter(n => coPresentNames.has(n.name) && (hasNsfwContent(n.nsfw) || extractRelationNum(n.score) >= 65));
-      const hasPluralCue = /(?:等人?|众人|大家|一起|共同|她们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
+      const hasPluralCue = /(?:等人?|众人|大家|一起|共同|她们|他们|几位|两位|三位|四位|姐妹|几人|一起陪|共侍|双飞|全员)/.test(resolvedQuery);
       const targetMap = new Map();
       for (const n of mentioned) targetMap.set(n.name, n);
       if (mentioned.length === 0 || hasPluralCue) {
@@ -1969,12 +2044,15 @@
     if (parsedSel.soloDegraded56) {
       nsfwHiddenLinkage = '\n  ▸ 【5/6号卡独处休整/寻访态确认】：所选卡面无亲密交互对象，严禁跨地瞬移或捏造陌生人，须写实呈现独处休整或见闻。';
     } else if (selNums.includes('6')) {
-      nsfwHiddenLinkage = `\n  ▸ 【6号卡联动已激活】：玩家已点选执行，依模块 I 直白具象写透完整深度亲密互动（8:2镜头聚焦女方衣料阻滞、肌理触感与[文化×性格]私语反差，禁刷“酸/涨/麻/烫”套话、生理部位禁用“少女”二字）；${timingTail56}`;
+      nsfwHiddenLinkage = `\n  ▸ 【6号卡联动已激活】：玩家已点选执行，依模块 I 直白具象写透完整深度亲密正戏（含前戏拉扯、体位流转、器官嵌合水泽声响、双向贴耳私语与事后余韵，严禁写到褪衣拥吻即用“不知过了多久”柔光拉灯跳戏！8:2镜头聚焦伴侣衣料阻滞、肌理触感与[文化×性格]反差及第9槽已录专属偏好，禁刷“酸/涨/麻/烫”情色套话、生理部位禁用“少女”二字，并于 apoc-npcs 附部位微距、apoc-delta 输出9槽 NSFW | NPC）；${timingTail56}`;
     } else if (selNums.includes('5')) {
-      nsfwHiddenLinkage = `\n  ▸ 【5号卡联动已激活】：玩家已点选执行，依模块 I 直白具象展开贴合场景衣着与关系的近身暧昧与亲密互动（8:2镜头聚焦对手戏反应，禁刷“酸/涨/麻/烫”套话、生理部位禁用“少女”二字，禁敷衍写成普通喝茶谈公事）；${timingTail56}`;
+      nsfwHiddenLinkage = `\n  ▸ 【5号卡联动已激活】：玩家已点选执行，依模块 I 直白具象展开贴合场景衣着与关系的近身暧昧、衣料半褪与亲密侍奉互动（放开平实自然的双向低语拉扯，8:2镜头聚焦对手戏反应与已录专属偏好，禁刷“酸/涨/麻/烫”情色套话、生理部位禁用“少女”二字，禁敷衍写成普通喝茶散步谈公事）；${timingTail56}`;
     }
-    const bareClickSovereigntyGuard = (parsedSel.expandedCardsOnly && (parsedSel.extraNoteLen || 0) < 30)
-      ? '\n  ▸ 【快捷选卡防夺舍硬锁】：玩家本轮未附长台词，「你」直接引号台词全篇严控在 0~2 句（合计 ≤45 字简短定调），严禁替「你」捏造「第一、第二、第三」分点训话、连环追问捧哏或道德口号，严禁越权拍板卡面未写明的主官任免、无偿物资赠送或开战杀伐（若卡面含“决定是否…”开放分叉且玩家未注明倾向，须写至幕僚呈报备选方案即切镜收束，留待玩家下轮定夺）！'
+    const extraNoteLenVal = parsedSel.extraNoteLen || 0;
+    const bareClickSovereigntyGuard = (parsedSel.expandedCardsOnly && extraNoteLenVal < 30 && !isPure56CardTurnL2 && !nsfwOpen)
+      ? (extraNoteLenVal > 0
+          ? '\n  ▸ 【快捷选卡＋玩家补充决策执行锚点】：玩家在选卡同时附带了明确补充要求——凡「玩家补充要求」内已亲自指明的任免、馈赠、条件或拍板倾向，本轮必须100%正面落地执行！仅对卡面与补充要求均未提及的额外战略分叉严守防越权边界，同时放开「你」与在场角色自然有来有回的真人交谈（禁爹味分点训话与工具人打卡插嘴）。'
+          : '\n  ▸ 【快捷选卡主权与真人双向互动锚点】：严守已选卡面边界——严禁替「你」越权拍板卡面未写明的主官任免、无偿物资赠送、外交许诺或开放分叉决策（若卡面含“决定是否…”开放分叉且玩家未注明倾向，写至幕僚呈报备选利弊即切镜收束，留待玩家下轮定夺），严禁替「你」捏造「第一、第二、第三」爹味分点训话或道德口号；但在已选行动意图内，放开「你」与在场角色自然有来有回的真人交谈（顺话头追问实操细节、简明探讨、人情寒暄或轻声接梗），严禁把「你」写成全程沉默站桩、只在戏尾蹦一句十字口令的木偶，亦严禁让无关角色没头没脑凑上来只冒一句工具人打卡台词！')
       : '';
     const actionHeaderBody = `${resolvedQuery}${nsfwHiddenLinkage}${bareClickSovereigntyGuard}${timeSkipPreview}`;
     const actionAnchor = parsedSel.expandedCardsOnly
@@ -2066,7 +2144,7 @@
     const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, RES_AFTER_NPCS, isPure1v1Nsfw ? 1 : 0);
     if (pickedNpcs.length) {
       const nsfwHdr = nsfwOpen ? '；私密微距已解锁（禁刷“酸/涨/麻/烫”与生理部位“少女”二字）' : '';
-      l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：未在场勿硬拉入戏；在场对白贴合[人种×性格×语态]，禁成段朗读报表或必刷小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
+      l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：未在场勿硬拉入戏；在场角色须围绕眼前实事与主角展开有来有回的真人双向互动，贴合[人种×性格×语态]与亲疏温度，严禁无交互支点突兀冒一句打卡感叹、严禁两下属当面自顾自演完晾着主角、严禁成段朗读报表或必刷小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
     const pickedTeamMil = pickWithinBudget(teamMilList, isCasualSoloTurn || isPure1v1Nsfw ? 2 : 6, nonNpcMinSc, fmtTeamMil, tightL2 ? 800 : 1200, RES_AFTER_TEAMS, 0);
@@ -2075,7 +2153,7 @@
       l2Sections.push(`▸ 本轮关联民事与武装团队编制详档：\n${[...pickedTeamMil, ...pickedTeamCiv].join('\n')}`);
     }
 
-    if (cascadeAllowed && superTechL2List.length) {
+    if (allowSuperTechL2 && superTechL2List.length) {
       const eligibleSuperTech = superTechL2List.filter(x => x.score >= 26 && (x.cascadeReason || x.primaryDirectHit));
       const pickedSuperTech = [];
       let stSecChars = 0;
@@ -2135,7 +2213,7 @@
     const calClause = ai.calibration ? `｜校准提示=${ai.calibration.slice(0, 120)}` : '';
     return `\n[三、自研离线AI「${aiName}」运行档案与折叠栏契约（规则见 03/H3）]
   - 档案：名称=${aiName}｜硬件=${ai.hardware || '离线异构主机集群'}｜并网=${ai.network || '加密专网与私密终端'}｜语调=${ai.persona || '冷静克制、重实测数据的工程智脑语调'}｜课题=${ai.task || '跨据点遥测巡检与量化排程测算'}${calClause}
-  - 执行锁：对外100%物理静默、零外部社交接口禁马甲，仅经私密终端呈报并出无署名静态文档；离线AI仅据主角录入台账核算空间物料（禁写成传感器直扫意识空间）；未点名下属暗线属单线最高机密暗棋禁夺舍泄密；白线/隔离灰黑线/底牌正向闭环${spaceCovertClause}，零说教，独行不插科打诨；升级发 UPSERT | AI_CORE。
+  - 执行锁：未经主角明确授权严禁擅自对外发声或挂马甲外联（主角主动下令语音代理通联或拉响防区广播威慑时按令执行），日常仅经私密终端呈报；离线AI仅据主角录入台账核算空间物料（禁写成传感器直扫意识空间）；未点名下属暗线属单线机密暗棋禁越权泄密；白线/隔离灰黑线/底牌正向闭环${spaceCovertClause}，零合规说教，交互语态严格贴合已建档「语调」人设；升级发 UPSERT | AI_CORE。
   - 折叠栏（紧接 apoc-self 后，默认折叠；值内禁**、每项单行、硬件与拓扑用｜分隔）：
     <details class="apoc-aicore">
     <summary>${aiName} · 遥测巡检与量化执行</summary>
@@ -2625,7 +2703,8 @@
     candidates.sort((a, b) => b.sc - a.sc);
     const activeCands = candidates.filter(c => c.actHits > 0);
     const passiveCands = candidates.filter(c => !(c.actHits > 0));
-    const isCasualFreeRest = !nsfwActive && !isTurn1 && !previewSkip && activeCands.length === 0 && rawUser.length >= 6 && !/^\s*[1-6]/.test(rawUser);
+    const isAcuteThreatScene = isCriticalWindow || /(?:尸潮|感染体|丧尸|行尸|交火|枪战|突围|围困|袭击|破门|咬人|急诊封锁|警笛|爆炸|重伤|血腥)/.test(`${intentForScan} ${cleanScene}`);
+    const isCasualFreeRest = !nsfwActive && !isTurn1 && !previewSkip && !isAcuteThreatScene && activeCands.length === 0 && rawUser.length >= 6 && !/^\s*[1-6]/.test(rawUser);
     const maxActiveSlots = nsfwActive ? 3 : 5;
     const maxTotalDomainSlots = nsfwActive ? 3 : 5;
     const maxPassiveFill = (nsfwActive || isCasualFreeRest) ? 0 : 2;
@@ -2641,8 +2720,8 @@
       passivePicked++;
     }
 
-    // Fallback baseline if pure conversational turn matched 0 domain modules
-    if (candidates.length === 0 && !nsfwActive) {
+    // Fallback baseline whenever 0 domain modules were picked (prevents 0-module routing vacuum on freeform oral turns)
+    if (domainPicked === 0 && !nsfwActive) {
       if (isCriticalWindow) routeSet.add('D1');
       else if (allowPreOutbreak) routeSet.add(hasMacroSettlement ? 'B3' : (isHighCapital ? 'A2' : 'A1'));
       else routeSet.add(hasPolityScale ? 'G3' : 'F1');
@@ -2657,6 +2736,7 @@
   }
 
     return {
+      buildAdultFemaleAliasLookup,
       parseActionCardSelection,
       resolveUserQueryWithActionCard,
       detectNsfwIntent,
