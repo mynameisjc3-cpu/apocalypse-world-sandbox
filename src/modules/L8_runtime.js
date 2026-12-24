@@ -470,6 +470,7 @@
   let latestSiteMacroSnapshot = '';
   let renderTimer = null;
   let periodicAuditTimer = null;
+  let activeAuditStartedAt = 0;
   let stickBottomRaf = null;
   let snapBottomRaf = null;
   let progScrollRaf = null;
@@ -557,6 +558,7 @@
     isAuditorInFlight = false;
     activeAuditGenId = '';
     activeAuditMode = 'turn';
+    activeAuditStartedAt = 0;
     auditUiState = {
       state: 'idle',
       badge: '○ 复检已中断',
@@ -1142,6 +1144,7 @@
     isAuditorInFlight = true;
     activeAuditGenId = genId;
     activeAuditMode = mode;
+    activeAuditStartedAt = Date.now();
     auditUiState = {
       state: 'running',
       badge: `◆ ${mode === 'deep' ? '全库深度' : AUDIT_INTERVAL_ROUNDS + '轮周期'}核算中…`,
@@ -1155,7 +1158,7 @@
 
     let auditWatchdogTimer = null;
     try {
-      const AUDIT_TIMEOUT_MS = 105000;
+      const AUDIT_TIMEOUT_MS = 150000;
       const watchdogPromise = new Promise((_, reject) => {
         auditWatchdogTimer = setHostTimeout(() => {
           if (activeAuditGenId === genId && th && typeof th.stopGenerationById === 'function') {
@@ -1185,12 +1188,18 @@
       lastAuditedTurnKey = turnKey;
       const parsed = parseAuditorJsonResponse(rawResp);
       if (!parsed) {
+        const failRounds = countCompletedAiRounds(liveCtx.chat);
         auditUiState = {
           state: 'warn',
           badge: '! AI 返回格式异常',
-          summary: '本地 #ID 硬检已生效，但后台 AI 复检返回未能解析为 JSON（未改动账本）',
+          summary: '本地 #ID 硬检已生效，但后台 AI 复检返回未能解析为 JSON（未改动账本，5 轮后自动重试或可手动触发）',
           canUndo: Boolean(liveCtx.chatMetadata?.apoc_audit_rollback)
         };
+        if (liveCtx.chatMetadata) {
+          liveCtx.chatMetadata.apoc_last_audit_ui = auditUiState;
+          if (mode === 'periodic5') liveCtx.chatMetadata.apoc_audit_backoff_until_round = failRounds + 5;
+          if (typeof liveCtx.saveMetadataDebounced === 'function') liveCtx.saveMetadataDebounced();
+        }
         renderFrontendUi(true);
         return;
       }
@@ -1202,8 +1211,9 @@
       const isDeepMode = mode === 'deep';
 
       if (!hasOps && !needsBanner) {
-        if (liveCtx.chatMetadata && !isDeepMode) {
-          liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+        if (liveCtx.chatMetadata) {
+          if (!isDeepMode) liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+          delete liveCtx.chatMetadata.apoc_audit_backoff_until_round;
         }
         auditUiState = {
           state: 'ok',
@@ -1319,8 +1329,9 @@
       }
 
       if (appliedCount > 0 || bannerInjected) {
-        if (liveCtx.chatMetadata && !isDeepMode) {
-          liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+        if (liveCtx.chatMetadata) {
+          if (!isDeepMode) liveCtx.chatMetadata.apoc_last_audited_ai_round = completedRoundsNow;
+          delete liveCtx.chatMetadata.apoc_audit_backoff_until_round;
         }
         liveCtx.chatMetadata.apoc_audit_rollback = {
           isFloorSlice: true,
@@ -1360,13 +1371,25 @@
     } catch (err) {
       if (!disposed && activeAuditGenId === genId) {
         const isTimeout = err && err.message === 'audit_watchdog_timeout';
-        console.warn('[ApocAudit] background audit skipped/aborted:', err?.message || err);
+        const errMsg = String(err?.message || err || '').slice(0, 80);
+        console.warn('[ApocAudit] background audit skipped/aborted:', errMsg);
+        const errCtx = getStContext();
+        const errRounds = Array.isArray(errCtx?.chat) ? countCompletedAiRounds(errCtx.chat) : 0;
         auditUiState = {
           state: isTimeout ? 'warn' : 'idle',
           badge: isTimeout ? '! 复检超时已释放' : '✓ 本地 #ID 硬检生效',
-          summary: isTimeout ? '后台 AI 复检超过 105 秒已自动释放锁，正常游玩不受影响' : '本轮已由本地 #ID 守门员完成确定性校验',
-          canUndo: Boolean(getStContext()?.chatMetadata?.apoc_audit_rollback)
+          summary: isTimeout
+            ? '后台 AI 复检超过 150 秒已自动释放锁（5 轮后自动重试，也可随时手动触发）'
+            : `本轮已由本地 #ID 守门员完成确定性校验（后台复检跳过：${errMsg || '接口中断'}）`,
+          canUndo: Boolean(errCtx?.chatMetadata?.apoc_audit_rollback)
         };
+        if (errCtx?.chatMetadata) {
+          errCtx.chatMetadata.apoc_last_audit_ui = auditUiState;
+          if (mode === 'periodic5' && errRounds > 0) {
+            errCtx.chatMetadata.apoc_audit_backoff_until_round = errRounds + 5;
+          }
+          if (typeof errCtx.saveMetadataDebounced === 'function') errCtx.saveMetadataDebounced();
+        }
       }
     } finally {
       if (auditWatchdogTimer) {
@@ -1377,6 +1400,7 @@
         isAuditorInFlight = false;
         activeAuditGenId = '';
         activeAuditMode = 'turn';
+        activeAuditStartedAt = 0;
         if (!disposed && !isGenerating) renderFrontendUi(true);
       }
     }
@@ -2090,10 +2114,19 @@
   let lastTurnWasStopped = false;
   let activeMainGenType = '';
   let activeMainGenStartedAt = 0;
-  const onGenStart = (genType, _opts, dryRun) => {
+  const onGenStart = (genType, opts, dryRun) => {
     if (dryRun === true) return;
     if (isAuditorInFlight) {
-      if (genType === 'quiet' || genType === 'impersonate') return;
+      const gt = String(genType || '').toLowerCase();
+      const optGenId = opts && typeof opts === 'object' ? String(opts.generation_id || opts.generationId || '') : '';
+      const isOwnAuditEvent = (
+        gt === 'quiet' ||
+        gt === 'impersonate' ||
+        gt === 'raw' ||
+        (activeAuditGenId && optGenId && optGenId === activeAuditGenId) ||
+        (!gt && activeAuditStartedAt && (Date.now() - activeAuditStartedAt) < 3500)
+      );
+      if (isOwnAuditEvent) return;
       abortActiveAudit();
     }
     const ctx = getStContext();
@@ -2211,7 +2244,8 @@
           : 0;
         const deltaRounds = curRounds - lastAudited;
 
-        if (deltaRounds >= AUDIT_INTERVAL_ROUNDS) {
+        const backoffUntil = Number(ctxNow.chatMetadata?.apoc_audit_backoff_until_round) || 0;
+        if (deltaRounds >= AUDIT_INTERVAL_ROUNDS && curRounds >= backoffUntil) {
           clearHostTimeout(periodicAuditTimer);
           periodicAuditTimer = setHostTimeout(() => {
             periodicAuditTimer = null;
@@ -2220,11 +2254,17 @@
             }
           }, 450);
         } else {
-          const remRounds = AUDIT_INTERVAL_ROUNDS - deltaRounds;
+          const remRounds = deltaRounds >= AUDIT_INTERVAL_ROUNDS
+            ? Math.max(1, backoffUntil - curRounds)
+            : (AUDIT_INTERVAL_ROUNDS - deltaRounds);
           auditUiState = {
             state: 'idle',
-            badge: `✓ 本地 #ID 硬检已过 (${deltaRounds}/${AUDIT_INTERVAL_ROUNDS})`,
-            summary: `本轮已由本地 #ID 守门员实时校验 · 再过 ${remRounds} 轮自动执行 AI 九维核算`,
+            badge: deltaRounds >= AUDIT_INTERVAL_ROUNDS
+              ? `✓ 本地 #ID 硬检已过 (待复检·${remRounds}轮后重试)`
+              : `✓ 本地 #ID 硬检已过 (${deltaRounds}/${AUDIT_INTERVAL_ROUNDS})`,
+            summary: deltaRounds >= AUDIT_INTERVAL_ROUNDS
+              ? `本轮已由本地 #ID 守门员实时校验 · 后台复检冷却中（${remRounds} 轮后自动重试，也可随时手动触发）`
+              : `本轮已由本地 #ID 守门员实时校验 · 再过 ${remRounds} 轮自动执行 AI 九维核算`,
             canUndo: Boolean(ctxNow.chatMetadata?.apoc_audit_rollback)
           };
           if (ctxNow.chatMetadata) {
@@ -2512,7 +2552,7 @@
             isAuditMessageList(payload.messages)
           );
           const uiEffort = isAuditReq
-            ? ((activeAuditMode === 'deep' || activeAuditMode === 'periodic5') ? 'medium' : 'low')
+            ? (activeAuditMode === 'deep' ? 'medium' : 'low')
             : (payload.reasoning_effort || getStContext()?.chatCompletionSettings?.reasoning_effort || 'medium');
           if (isAuditReq) {
             payload.max_tokens = Math.max(Number(payload.max_tokens) || 0, 16384);
