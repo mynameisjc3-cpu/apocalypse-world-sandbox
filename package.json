@@ -1,8 +1,8 @@
 {
   "name": "apocalypse-world-sandbox",
-  "version": "1.5.0",
-  "engineVersion": "2.6.0-Modular",
-  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.5.0 · Engine V2.6.0-Modular）——世界书正交瘦身、便携仪器无损折叠、跨表/标题防覆写护盾、拒答楼层隔离净化、真实物理代价原则、Gemini Helium/G4深度缓存与 Fold 8 双卡统一主题 v3.4",
+  "version": "1.5.1",
+  "engineVersion": "2.6.1-Modular",
+  "description": "《末日大世界》SillyTavern 高自由度写实丧尸末日沙盒角色卡（Formal V1.5.1 · Engine V2.6.1-Modular）——感官写实防拒答联动、超长档RAG精简、便携仪器全覆盖折叠、车队配属防重影锁、任务复合进度状态机与移动端巨表首屏加速",
   "private": false,
   "scripts": {
     "build": "node src/build_card.js",

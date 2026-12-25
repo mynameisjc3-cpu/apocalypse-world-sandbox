@@ -1029,10 +1029,70 @@ const card = JSON.parse(fs.readFileSync(path.join(rootDir, 'release', '末日大
   assert.ok(wb04.includes('真实物理代价与过程阻力') && wb03.includes('外部势力自主利益博弈'), 'Workstream D realistic friction & autonomous faction rules must be present');
   assert.ok(wb05.includes('≤ 450 字') && wb05.includes('未变动列一律写 `不变`') && wb33.includes('≤180字'), 'Workstream B1/B2 output slimming cues must be present');
   assert.ok(wb28.includes('便携测量/检测') && wb28.includes('纯意识层面的零声光瞬时操作'), 'Workstream C2 instrument stacking must preserve pure-mind lock');
-  assert.ok(wb32.includes('外敛内狂，拒绝拉灯') && wb32.includes('NSFW | NPC') && wb33.includes('先依模块I直白写透当轮正戏'), 'Workstream E must keep existing #32 explicit module 100% intact and linked');
+  assert.ok(wb32.includes('外敛内炽，拒绝敷衍拉灯') && wb32.includes('私密 | NPC') && wb33.includes('先依模块I完整写透当轮亲密互动'), 'Workstream E/N1-N5 must keep #32 sensory realism & 12-col sub-vault linked without classifier triggers');
   assert.ok(wb33.length <= 1350, `Workstream A must slim UID 33 @D0 to <=1350c (got ${wb33.length}c)`);
 
-  console.log(`[OK] 11. V1.5.0 / Engine V2.6.0-Modular (C folding, F1 task #ID guard, E4 refusal isolation, A/B/D/E WB) verified (UID33=${wb33.length}c)`);
+  // 12. V1.5.1 / Engine V2.6.1-Modular Verification (N1-N6 Anti-Refusal + O1-O5 Late-Game Optimizations)
+  {
+    // N1: Daytime rose-trimming Card 5 must NOT force-wake #32 (I), while overnight Card 6 MUST wake #32 (I)
+    const dbN1 = eng.createEmptyDb();
+    eng.applyDeltaBlock(dbN1, [
+      'UPSERT | NPC | 林疏月 | 女·22岁·华裔 | 财务总长 | 北星银行 | 关系85·信任92 | E | 詹姆斯岛主楼 | 针织开衫 | 温婉细致 | 理账',
+      'UPSERT | NPC | 藤原澄 | 女·26岁·日裔 | 文化主理 | 和风街区 | 关系82·信任88 | E | 詹姆斯岛和风庭院 | 素雅丝袍 | 柔韧内敛 | 备酒',
+      '私密 | NPC | 林疏月 | 温软淡粉 | 匀称柔和曲线 | 敏感微颤 | 纤腰修长 | 修整洁净小穴与阴蒂 | 淫水丰沛紧致 | 淡雅桂花体香 | 2021.06初次亲密·未定名分 | 耳后怕热气；偏爱十指紧扣'
+    ].join('\n'), 3);
+    assert.ok(dbN1.npcs['林疏月'].nsfw && dbN1.npcs['林疏月'].nsfw.sceneCount === 1, 'N4: Aesthetic 私密 | NPC 12-col command must populate 9-slot sub-vault identically to NSFW | NPC');
+    const prevF573 = '<div class="apoc-bar">◆ 2022.08.17 · D+1095 ｜ ▸ 詹姆斯岛</div>\n<div class="apoc-act">\n```5\n午后日光正好，去二层北侧阳光房寻刚理完账目的林疏月，陪她修剪几枝垂到窗边的野蔷薇。\n```\n```6\n待夏夜微风漫过生态镇和风庭院时，步入数寄屋小院赴藤原澄备好清酒的留宿温存之约。\n```\n</div>';
+    const rCard5Rose = eng.compute4DWorldbookRouteSeed(dbN1, { userQuery: '5', prevAiMes: prevF573 });
+    assert.ok(!rCard5Rose.codes.includes('I'), 'N1: Daytime rose-trimming Card 5 must NOT force-activate #32 (I)');
+    const pCard5Rose = eng.retrieveAndAssemblePrompt(dbN1, { userQuery: '5', prevAiMes: prevF573 });
+    assert.ok(pCard5Rose.includes('5号卡私密独处与情感升温锚点') && !pCard5Rose.includes('直白露骨NSFW'), 'N1/N2: Daytime Card 5 must inject natural companionship anchor without NSFW meta-labels');
+
+    const rCard6Night = eng.compute4DWorldbookRouteSeed(dbN1, { userQuery: '6', prevAiMes: prevF573 });
+    assert.ok(rCard6Night.codes.includes('I'), 'N1: Overnight Card 6 must still activate #32 (I)');
+    const pCard6Custom = eng.retrieveAndAssemblePrompt(dbN1, { userQuery: '今夜与林疏月留宿卧室深吻温存', prevAiMes: prevF573 });
+    assert.ok(!pCard6Custom.includes('直白露骨NSFW') && !pCard6Custom.includes('小穴') && !pCard6Custom.includes('淫水') && pCard6Custom.includes('温润水泽'), 'N2/N6: Prompt injection must soften raw legacy genital nouns while preserving disk record untouched');
+    assert.ok(dbN1.npcs['林疏月'].nsfw.parts.vagina.includes('淫水'), 'N6: Underlying DB record on disk must remain 100% untouched');
+
+    // O2: Expanded portable instrument regex + distinct-convoy dup-guard
+    dbN1._hasStorageSpace = true;
+    eng.applyDeltaBlock(dbN1, [
+      'UPSERT | TEAM_MIL | 天枢跨陆全地形远征车队 | 远征车队 | 陆远 | 45人 | 东线 | 装甲五车 | 战备',
+      'UPSERT | TEAM_MIL | 天璇跨陆全地形远征车队 | 远征车队 | 沈毅 | 45人 | 南线 | 装甲五车 | 战备',
+      'UPSERT | EQUIP_MIL | 「夜枭-Ⅰ型」便携武装营地警戒无人机 | 战术航空 | 12架 | 微型聚变电推 | 天枢跨陆全地形远征车队',
+      'UPSERT | EQUIP_MIL | 「夜枭-Ⅰ型」便携武装营地警戒无人机(天璇配属批) | 战术航空 | 12架 | 微型聚变电推 | 天璇跨陆全地形远征车队',
+      'UPSERT | EQUIP_CIV | 德国蔡司(Zeiss)工业便携式高精度光学金相显微镜 | 科研医疗民生 | 1套 | 金相检测 | 随身无限储物空间',
+      'UPSERT | EQUIP_CIV | 临床便携式五分类血细胞分析仪 | 科研医疗民生 | 2套 | 临床血检 | 随身无限储物空间'
+    ].join('\n'), 5);
+    assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbN1.equips_civ['德国蔡司(Zeiss)工业便携式高精度光学金相显微镜'], dbN1), true, 'O2: Zeiss portable microscope with modifiers must fold');
+    assert.strictEqual(eng.isFoldablePortableInstrumentEquip(dbN1.equips_civ['临床便携式五分类血细胞分析仪'], dbN1), true, 'O2: Portable hematology analyzer in space must fold');
+    const gkO2 = eng.runLocalDeterministicGatekeeper(dbN1, '', null, { mutationsOnly: false });
+    assert.ok(!gkO2.candidateDupPairs.some(s => s.includes('夜枭-Ⅰ型')), 'O2: Distinct convoy allocations (天枢 vs 天璇配属批) must NEVER be flagged as duplicates');
+
+    // O3: Multi-clause compound task progress + 仍候拍板 pending recognition
+    eng.applyDeltaBlock(dbN1, 'UPSERT | TASK | 北翼三城警消到岗与春播专列护运 | 内政整训 | 周明 | 警消已到岗(100%)；春播专列在途(40%) | 2022.03 | 分线推进', 6);
+    dbN1._latestNewsAgenda = '谢泼德管事11月上旬红鹿市新易货提议仍候拍板';
+    const uO3 = eng.collectUnifiedTasks(dbN1);
+    const tk15Sim = uO3.active.find(t => t.title.includes('北翼三城警消'));
+    assert.ok(tk15Sim && tk15Sim.status === '进行中' && tk15Sim.pct === 40, 'O3: Compound progress (100% + 在途40%) must stay 进行中 at 40%, never premature 已完成');
+    assert.ok(uO3.active.some(t => t.title.includes('谢泼德') && t.status === '待决请示'), 'O3: 仍候拍板 agenda must surface as ⚡待决请示');
+
+    // O4 & O5: [VAULT] lazy fold-inst & 80-item cap + 5/6 motif cooldown
+    for (let k = 1; k <= 85; k++) {
+      dbN1.equips_civ[`重型柴油发电机组-${k}号站`] = { id: `EC${200 + k}`, model: `重型柴油发电机组-${k}号站`, category: '工业母机产线', count: '1台', spec: '50kW', location: '北翼哨口' };
+    }
+    const vO4 = eng.renderVaultHtmlCore(dbN1, 'equips_civ', '');
+    assert.ok(vO4.bodyHtml.includes('data-vfold-lazy="1"') && vO4.bodyHtml.includes('data-vexpand="civ"'), 'O4: [VAULT] must lazy-render folded drawer and cap first paint at 80 items when unsearched');
+    const vO4Full = eng.renderVaultHtmlCore(dbN1, 'equips_civ', '', null, { expandAllCiv: true, openFoldInst: true });
+    assert.ok(!vO4Full.bodyHtml.includes('data-vexpand="civ"') && vO4Full.bodyHtml.includes('五分类血细胞分析仪'), 'O4: Expanded state must render all items and open folded instruments');
+
+    const prevMotif1 = '<div class="apoc-act">\n```5\n沿红雪松林道散步喝热茶吃杏仁酥\n```\n```6\n在壁炉火光旁喝热红酒留宿\n```\n</div>';
+    const prevMotif2 = '<div class="apoc-act">\n```5\n走过石板小径送杏仁酥喝热可可\n```\n```6\n在壁炉松木轻爆声中留宿\n```\n</div>';
+    const pO5 = eng.retrieveAndAssemblePrompt(dbN1, { userQuery: '1', prevAiMes: prevMotif2, recentAiMsgs: [prevMotif1, prevMotif2] });
+    assert.ok(pO5.includes('行动卡5/6场景意象换新锁') && pO5.includes('壁炉火光'), 'O5: Repeated fireplace/tea/pastry/lane motifs in 5/6 cards must trigger dynamic scene-motif cooldown');
+  }
+
+  console.log(`[OK] 11-12. V1.5.1 / Engine V2.6.1-Modular (N1-N6 anti-refusal + O1-O5 late-game optimizations) verified (UID33=${wb33.length}c)`);
 }
 
 console.log('ALL V2.5.0 STEP-3 & GEMINI HELIUM TESTS PASSED 100%!');

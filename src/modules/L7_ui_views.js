@@ -686,7 +686,7 @@
                 `).join('')}
                 ${n.nsfw.anatomy ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">补充生理特征</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.anatomy)}</span></div>` : ''}
                 ${(n.nsfw.stage || n.nsfw.originStage) ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">进展与名分锁</span><span class="apoc-v-nsfw-val">${escHtml(formatNsfwStageDisplay(n.nsfw))}</span></div>` : ''}
-                ${n.nsfw.traits ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">敏感带与癖好</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.traits)}</span></div>` : ''}
+                ${n.nsfw.traits ? `<div class="apoc-v-nsfw-part"><span class="apoc-v-nsfw-lbl">专属偏好与默契</span><span class="apoc-v-nsfw-val">${escHtml(n.nsfw.traits)}</span></div>` : ''}
               </div>
             </details>` : ''}
         </div>`;
@@ -757,14 +757,26 @@
       const foldSummaryLabel = typeof summarizeFoldedPortableInstruments === 'function'
         ? summarizeFoldedPortableInstruments(foldedInst)
         : `随身空间便携测量与检测仪器（共 ${foldedInst.length} 项）`;
+      const showFoldOpen = Boolean(q || (opts && opts.openFoldInst));
       const foldedHtml = foldedInst.length
-        ? `<details class="apoc-v-fold-inst"${q ? ' open' : ''}>
-            <summary>📦 ${escHtml(foldSummaryLabel)}</summary>
-            <div class="apoc-v-fold-inst-body">${foldedInst.map(renderCivCard).join('')}</div>
-          </details>`
+        ? (showFoldOpen
+            ? `<details class="apoc-v-fold-inst" open>
+                <summary>📦 ${escHtml(foldSummaryLabel)}</summary>
+                <div class="apoc-v-fold-inst-body">${foldedInst.map(renderCivCard).join('')}</div>
+              </details>`
+            : `<details class="apoc-v-fold-inst" data-vfold-lazy="1">
+                <summary>📦 ${escHtml(foldSummaryLabel)}</summary>
+                <div class="apoc-v-fold-inst-body"></div>
+              </details>`)
+        : '';
+      const CIV_FIRST_PAINT_CAP = 80;
+      const shouldCapCiv = !q && !(opts && opts.expandAllCiv) && primaryCiv.length > CIV_FIRST_PAINT_CAP;
+      const shownPrimaryCiv = shouldCapCiv ? primaryCiv.slice(0, CIV_FIRST_PAINT_CAP) : primaryCiv;
+      const expandMoreBtn = shouldCapCiv
+        ? `<div class="apoc-v-jumpbar"><button type="button" class="apoc-v-jumpbtn" data-vexpand="civ">▾ 展开其余 ${primaryCiv.length - CIV_FIRST_PAINT_CAP} 项储备民用设备（顶部搜索框可直接检索全库）</button></div>`
         : '';
       bodyHtml = scC.barHtml + ((primaryCiv.length || foldedInst.length)
-        ? (primaryCiv.map(renderCivCard).join('') + foldedHtml)
+        ? (shownPrimaryCiv.map(renderCivCard).join('') + expandMoreBtn + foldedHtml)
         : renderEmptyWithJump('暂无匹配民用设备'));
     } else if (resolvedTab === 'equips_super') {
       const scS = renderEquipScopeBar(stFiltered, x => x.item);

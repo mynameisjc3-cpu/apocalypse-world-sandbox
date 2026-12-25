@@ -136,11 +136,11 @@ eng.applyDeltaBlock(dbNsfw, [
   'NSFW | NPC | 沈知微 | 淡粉薄唇温软微凉 | 34D挺拔水滴形双峰 | 浅樱粉色小巧乳晕 | 纤细蜂腰配挺翘臀线 | 整洁粉嫩敏感易颤 | 温热紧致层层吸附 | 清淡栀子体香混冷冽消毒水 | 已发生深度亲密(未确立伴侣名分) | 耳后锁骨最敏感，偏爱侧入相拥'
 ].join('\n'), 3);
 const nsfwPrompt = eng.retrieveAndAssemblePrompt(dbNsfw, { userQuery: '6' });
-for (const part of ['唇舌与颈锁：', '胸乳轮廓：', '乳首与乳晕：', '腰腹与臀腿：', '外阴与花核：', '幽径与蜜液：', '体香与微态：', '亲密进展与名分锁：', '敏感带与体位癖好：']) {
+for (const part of ['唇颈与气息：', '胸廓与曲线：', '肌肤与敏感点：', '腰腹与腿足：', '身段与贴合轮廓：', '亲密反应与温度：', '体香与微态：', '亲密进展与名分锁：', '专属偏好与默契：']) {
   assert.ok(nsfwPrompt.includes(part), 'Missing NSFW granular part: ' + part);
 }
 const sfwPrompt = eng.retrieveAndAssemblePrompt(dbNsfw, { userQuery: '清点诊所抗生素库存' });
-assert.ok(!sfwPrompt.includes('胸乳轮廓') && !sfwPrompt.includes('幽径与蜜液'), 'SFW turn must completely isolate NSFW sub-vault');
+assert.ok(!sfwPrompt.includes('胸廓与曲线') && !sfwPrompt.includes('亲密反应与温度'), 'SFW turn must completely isolate NSFW sub-vault');
 console.log('[OK] 5. Cross-Archetype [BASE]/[VAULT], RECLASS, 8th-Table NODE & 7-Part NSFW Sub-Vault verified 100%');
 
 // 6. Stepped Implicit Cache Window (45~60 Rounds + Pinned Floor 1 Survival Dossier + 15-Round Prefix Identity)

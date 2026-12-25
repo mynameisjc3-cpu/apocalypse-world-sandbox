@@ -1,7 +1,7 @@
-《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.5.0 · Engine V2.6.0-Modular）
+《末日大世界》SillyTavern 写实丧尸末日沙盒角色卡（Formal V1.5.1 · Engine V2.6.1-Modular）
 ========================================================================
 
-一、核心升级亮点（V1.5.0 / Engine V2.6.0-Modular · Gemini Helium / G4 原生深度适配）：
+一、核心升级亮点（V1.5.1 / Engine V2.6.1-Modular · Gemini Helium / G4 原生深度适配）：
 1. 阶梯冻结 L1 缓存 ＋ 意图自适应 L2（Gemini Helium 95% 隐式缓存跃升）：长档（>30 轮）自动将基线 L1 确定性冻结进缓存前缀（吃满 Helium / G4 95% 缓存折扣，$0.075/1M vs $1.50/1M），@D1 仅发轻量 L1 增量与高信噪比 L2 详档，日常/1v1 亲密轮自动降噪，总输入账单直降约 40%~55%。
 2. Gemini Helium（gemini-helium）原生适配：L8 薄代理桥接自动识别 gemini-helium 与 gemini-4-* 官方兼容端点，支持 minimal / low / medium / high / xhigh 五档思考（自动将 none 映射为 minimal 防 400），并精简 UID 33 @D0（减半未缓存字数）＋ 强化沉浸反压缩三模式叙事路由，避免 Helium 默认精简输出压缩剧情张力。
 3. 移动端百倍性能与丝滑交互：dedupeEquipTable 预计算提速 100×（496 楼 finalize 从 3.6s 降至 ~0.16s）；合成记录隔离至 9001+ 保留号段零误删；7 条 O(N²) 展示正则默认关闭改由 L8 单遍 O(N) DOM 高亮无损接管（0 楼 0ms、流式零卡顿）；闭合抽屉懒渲染、Fold 8 120Hz 累计位移防跳屏、搜索框焦点保护与 105 秒 AI 复检看门狗。

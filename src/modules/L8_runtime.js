@@ -1024,8 +1024,15 @@
     });
   }
 
+  let vaultExpandAllCiv = false;
+  let vaultOpenFoldInst = false;
+
   function buildVaultHtml(db) {
-    const res = renderVaultHtmlCore(db, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+    const res = renderVaultHtmlCore(db, activeTab, searchFilter, auditUiState, {
+      equipScope: vaultEquipScope,
+      expandAllCiv: vaultExpandAllCiv,
+      openFoldInst: vaultOpenFoldInst
+    });
     activeTab = res.resolvedTab;
     return res.html;
   }
@@ -1783,14 +1790,30 @@
   }
 
   function bindVaultDrawerControls(drawer, latestEl) {
+    const vaultRenderOpts = () => ({
+      equipScope: vaultEquipScope,
+      expandAllCiv: vaultExpandAllCiv,
+      openFoldInst: vaultOpenFoldInst
+    });
     const onVaultActionDelegate = (ev) => {
+      const expandBtn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-vexpand]') : null;
+      if (expandBtn && drawer.contains(expandBtn)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (expandBtn.dataset.vexpand === 'civ') vaultExpandAllCiv = true;
+        drawer.open = true;
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, vaultRenderOpts());
+        activeTab = res.resolvedTab;
+        patchVaultLiveDom(drawer, res);
+        return;
+      }
       const scopeBtn = ev.target && typeof ev.target.closest === 'function' ? ev.target.closest('[data-vscope]') : null;
       if (scopeBtn && drawer.contains(scopeBtn)) {
         ev.preventDefault();
         ev.stopPropagation();
         vaultEquipScope = scopeBtn.dataset.vscope || 'all';
         drawer.open = true;
-        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, vaultRenderOpts());
         activeTab = res.resolvedTab;
         patchVaultLiveDom(drawer, res);
         return;
@@ -1809,7 +1832,7 @@
       drawer.open = true;
       const searchFocused = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
       if (searchFocused || (btn.dataset && typeof btn.dataset.vsearch === 'string')) {
-        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, vaultRenderOpts());
         activeTab = res.resolvedTab;
         patchVaultLiveDom(drawer, res);
       } else {
@@ -1819,7 +1842,19 @@
     const tabsBox = drawer.querySelector('.apoc-v-tabs');
     if (tabsBox) tabsBox.addEventListener('click', onVaultActionDelegate);
     const listBox = drawer.querySelector('.apoc-v-list');
-    if (listBox) listBox.addEventListener('click', onVaultActionDelegate);
+    if (listBox) {
+      listBox.addEventListener('click', onVaultActionDelegate);
+      listBox.addEventListener('toggle', (ev) => {
+        const det = ev && ev.target;
+        if (!det || !det.classList || !det.classList.contains('apoc-v-fold-inst')) return;
+        vaultOpenFoldInst = Boolean(det.open);
+        if (det.open && det.dataset && det.dataset.vfoldLazy === '1') {
+          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, vaultRenderOpts());
+          activeTab = res.resolvedTab;
+          patchVaultLiveDom(drawer, res);
+        }
+      }, true);
+    }
 
     const searchInput = drawer.querySelector('.apoc-v-search');
     if (searchInput) {
@@ -1827,7 +1862,7 @@
         searchFilter = ev.target.value || '';
         const chatEl = getChatScrollEl();
         const prevDrawerTop = drawer.getBoundingClientRect().top;
-        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+        const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, vaultRenderOpts());
         activeTab = res.resolvedTab;
         patchVaultLiveDom(drawer, res);
         if (chatEl) {
@@ -2750,7 +2785,7 @@
 
   host[RUNTIME_KEY] = {
     version: DB_VERSION,
-    engineRelease: '2.6.0-modular',
+    engineRelease: '2.6.1-modular',
     layers: typeof host.Array === 'function' ? host.Array.from(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']) : ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'],
     dispose,
     getDb: () => activeDb,

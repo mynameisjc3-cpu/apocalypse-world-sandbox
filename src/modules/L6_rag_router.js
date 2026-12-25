@@ -523,17 +523,28 @@
     const isPost = baselineDb._postOutbreakFloor >= 0;
     const radar = analyzeSettlementPerimeterRadar(baselineDb);
     if (radar.anchors.length) {
-      for (const a of radar.anchors) {
+      const PRIMARY_ANCHOR_CAP = 6;
+      const secondaryRadarBits = [];
+      radar.anchors.forEach((a, aIdx) => {
         const bucket = radar.byAnchor.get(a.key);
         const linked = (bucket ? bucket.nodes : []).slice().sort((x, y) => {
           const rDiff = classifyNodePriority(x.node, isPost).rank - classifyNodePriority(y.node, isPost).rank;
           if (rDiff !== 0) return rDiff;
           return byIdAsc(x.node, y.node);
         });
-        if (!linked.length) continue;
-        const shown = linked.slice(0, 8).map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；');
-        const rem = linked.length > 8 ? `；［外围另有${linked.length - 8}处］` : '';
-        out.push(`• 基线棋盘「${a.label}」(${linked.length}处)：${shown}${rem}`);
+        if (!linked.length) return;
+        if (aIdx < PRIMARY_ANCHOR_CAP) {
+          const shown = linked.slice(0, 8).map(({ node: n, spatial }) => `${idTag(n)}${n.name}[${String(spatial.cleanVector || '-').split(/[（(]/)[0].trim()}·${n.status || '已探明'}]`).join('；');
+          const rem = linked.length > 8 ? `；［外围另有${linked.length - 8}处］` : '';
+          out.push(`• 基线棋盘「${a.label}」(${linked.length}处)：${shown}${rem}`);
+        } else {
+          const slimNodes = linked.slice(0, 5).map(({ node: n }) => `${idTag(n)}${n.name}`).join('、');
+          const remTag = linked.length > 5 ? `等${linked.length}处` : '';
+          secondaryRadarBits.push(`「${a.label}」:${slimNodes}${remTag}`);
+        }
+      });
+      if (secondaryRadarBits.length) {
+        out.push(`• 基线次级哨口棋盘(${secondaryRadarBits.length}区·详档由L2按需调出)：${secondaryRadarBits.join('；')}`);
       }
     } else {
       const flatNodes = Object.values(baselineDb.nodes || {}).sort(byIdAsc);
@@ -1200,7 +1211,7 @@
 
   function buildActionCardCooldownGuard(db, opts = {}) {
     const hist = Array.isArray(db?.recent_act_history) ? db.recent_act_history : [];
-    if (!hist.length) return [];
+    if (!hist.length && !(Array.isArray(opts.recentAiMsgs) && opts.recentAiMsgs.length >= 2)) return [];
     const curLocText = String(opts.curLocText || '');
     const parsed = opts.parsedSel || opts.parsedAction || (opts.userQuery ? parseActionCardSelection(opts.userQuery, opts.prevAiMes || '', db) : null);
     const selectedNums = new Set((opts.selectedNums || parsed?.selectedNums || []).map(String));
@@ -1328,6 +1339,35 @@
         lines.push(`行动卡5/6据点驻地锁：当前自有据点（${locStems[0]}）暂无常驻亲密对象在场，本轮5/6卡须退化为据点内独处休整、个人训练或日常新见闻，严禁跨城瞬移异地角色！`);
       } else {
         lines.push(`行动卡5/6外勤驻地硬锁：主角当前身处外勤/战地现场（${locStems[0]}），现场无已识常驻亲密对象同驻地，本轮5/6卡必须100%退化为前线独处休整、夜巡打磨或当地新见闻，严禁生成跨城折返主基地泡温泉/留宿卡！`);
+      }
+    }
+
+    // 1B. Dynamic 3-turn 5/6 card scene-motif anti-homogenization guard (O5 — zero static WB bloat)
+    if (!isAcuteCombatField) {
+      const recentPool = [...(Array.isArray(opts.recentAiMsgs) ? opts.recentAiMsgs : [])];
+      if (opts.prevAiMes && recentPool[recentPool.length - 1] !== opts.prevAiMes) recentPool.push(opts.prevAiMes);
+      const last3Floors = recentPool.slice(-3);
+      if (last3Floors.length >= 2) {
+        const MOTIFS_56 = [
+          { label: '壁炉火光', re: /壁炉|炉火|松木轻爆/ },
+          { label: '林道/石板小径散步', re: /林道|林荫|红雪松[^，。；\n]{0,8}(?:坡道|小径|道)|石板(?:道|小径)/ },
+          { label: '热茶/热可可/酒类饮品', re: /热茶|焙茶|热可可|意式浓缩|咖啡|热红酒|清酒|小酌/ },
+          { label: '杏仁酥/烘焙糕点', re: /杏仁酥|曲奇|糕点|烤点心|面包坊/ },
+          { label: '天穹花园/阳光房', re: /天穹(?:玻璃)?花园|阳光房/ }
+        ];
+        const overusedMotifs = [];
+        for (const mf of MOTIFS_56) {
+          let hitFl = 0;
+          for (const flTxt of last3Floors) {
+            const c5 = ((String(flTxt || '').match(/```5\s*([\s\S]*?)```/) || [])[1] || '');
+            const c6 = ((String(flTxt || '').match(/```6\s*([\s\S]*?)```/) || [])[1] || '');
+            if (mf.re.test(`${c5} ${c6}`)) hitFl++;
+          }
+          if (hitFl >= 2) overusedMotifs.push(mf.label);
+        }
+        if (overusedMotifs.length > 0) {
+          lines.push(`行动卡5/6场景意象换新锁：近3轮5/6卡已连续高频使用【${overusedMotifs.join('、')}】，本轮5/6号卡须彻底避开上述意象，改切入其他鲜活生活场景（如手作工坊/暗房、温室果蔬采摘、琴房黑胶/书房对弈、室内靶场/机库夜检、私厨共同下厨正餐、游艇甲板/海钓或医务理疗等）`);
+        }
       }
     }
 
@@ -1719,28 +1759,38 @@
         line += `\n    ${noteLabel}：${n.note}`;
       } else if (!n.personality && n.trait) line += `\n    性格与近况：${n.trait}`;
       if (allowAdultNsfw && hasNsfwContent(n.nsfw)) {
+        const softenNsfwSlotForPrompt = (s) => String(s || '')
+          .replace(/(?:淫水|淫液)/g, '温润水泽')
+          .replace(/潮吹/g, '剧烈战栗')
+          .replace(/(?:骚穴|嫩穴|小穴|蜜穴|肉穴)/g, '私密深处')
+          .replace(/(?:阴蒂|花核)/g, '敏感核心')
+          .replace(/(?:阴唇|外阴|阴阜)/g, '私密轮廓')
+          .replace(/(?:阴毛|白虎)/g, '修整洁净')
+          .replace(/(?:肉棒|鸡巴|阴茎|龟头)/g, '炽热轮廓')
+          .replace(/(?:口交|深喉|口爆|吞精|颜射|内射|射精|溢精)/g, '亲密契合')
+          .replace(/(?:浪叫|淫语|淫态)/g, '低哑情动');
         const ns = n.nsfw;
         const pLines = [];
         for (const p of NSFW_PART_SCHEMA) {
-          if (ns.parts && ns.parts[p.key]) pLines.push(`      · ${p.label}：${ns.parts[p.key]}`);
+          if (ns.parts && ns.parts[p.key]) pLines.push(`      · ${p.label}：${softenNsfwSlotForPrompt(ns.parts[p.key])}`);
         }
-        if (ns.anatomy) pLines.push(`      · 补充特征：${ns.anatomy}`);
+        if (ns.anatomy) pLines.push(`      · 补充特征：${softenNsfwSlotForPrompt(ns.anatomy)}`);
         pLines.push(`      · 亲密进展与名分锁：${formatNsfwStageDisplay(ns) || '依当前关系推进(未亲口确立名分禁封伴侣)'}`);
-        if (ns.traits) pLines.push(`      · 敏感带与体位癖好：${ns.traits}`);
+        if (ns.traits) pLines.push(`      · 专属偏好与默契：${softenNsfwSlotForPrompt(ns.traits)}`);
         const scCnt = Number(ns.sceneCount) || 1;
         const relN = extractRelationNum(n.score);
         const hasTitle = /(?:正式伴侣|女友|妻子|夫人|未婚妻)/.test(`${n.score || ''} ${ns.stage || ''}`);
         const phaseAnchor = relN < 45
           ? '依附博弈期（低情感高依附·写出权衡与防备松动）'
           : (scCnt <= 2
-            ? `渐熟期（累计${scCnt}次·保留些许生涩反差与偏好探索，禁当成初夜重写）`
-            : `深度默契期（累计${scCnt}次·熟稔迎合与主动互动${hasTitle ? '' : '，未定名分时保留一丝克制留白'}，禁当成初夜重写）`);
+            ? `渐熟期（累计${scCnt}次·保留些许生涩反差与偏好探索，禁当成首次重写）`
+            : `深度默契期（累计${scCnt}次·熟稔迎合与主动互动${hasTitle ? '' : '，未定名分时保留一丝克制留白'}，禁当成首次重写）`);
         pLines.push(`      · 亲密阶段锚点：${phaseAnchor}`);
         line += `\n    [私密详档·已解锁]\n${pLines.join('\n')}`;
       } else if (allowAdultNsfw && isAdultFemaleGenderAge(n.genderAge)) {
         const relN = extractRelationNum(n.score);
         const initAnchor = relN < 45 ? '低关系初探（重心理权衡与边界试探，禁无故倒贴）' : '初探期（0次·重心理防线松动与试探分寸）';
-        line += `\n    [待建库私密微距：${initAnchor}；若本轮实际发生亲密互动，须贴合衣着关系写透7部位并在 apoc-delta 用9槽 NSFW | NPC 建库]`;
+        line += `\n    [待建库私密档案：${initAnchor}；若本轮实际发生深度亲密进展，apoc-npcs 保持常规4行免列生理表，仅在 apoc-delta 用12列 私密 | NPC 静默建库]`;
       }
       return line;
     };
@@ -2071,15 +2121,17 @@
     const selNums = parsedSel.selectedNums || [];
     const coSelected4And56 = selNums.includes('4') && (selNums.includes('5') || selNums.includes('6')) && !parsedSel.soloDegraded56;
     const timingTail56 = coSelected4And56
-      ? '【多选时序硬锁（3600~4600字）】：必须先完整写透当晚5/6号卡亲密正戏，次日再按4号卡跨期收束，严禁先跨期再把亲密卡敷衍成喝茶拉灯！'
+      ? '【多选时序硬锁（3600~4600字）】：必须先完整写透当晚5/6号卡亲密互动，次日再按4号卡跨期收束，严禁先跨期再把亲密卡敷衍一句话跳过！'
       : '除非玩家明令，否则严禁快进至次日清晨或擅自跨日跳期。';
     let nsfwHiddenLinkage = '';
     if (parsedSel.soloDegraded56) {
       nsfwHiddenLinkage = '\n  ▸ 【5/6号卡独处休整/寻访态确认】：所选卡面无亲密交互对象，严禁跨地瞬移或捏造陌生人，须写实呈现独处休整或见闻。';
     } else if (selNums.includes('6')) {
-      nsfwHiddenLinkage = `\n  ▸ 【6号卡联动已激活】：玩家已点选执行，依模块 I 直白具象写透完整深度亲密正戏（含前戏拉扯、体位流转、器官嵌合水泽声响、双向贴耳私语与事后余韵，严禁写到褪衣拥吻即用“不知过了多久”柔光拉灯跳戏！8:2镜头聚焦伴侣衣料阻滞、肌理触感与[文化×性格]反差及第9槽已录专属偏好，禁刷“酸/涨/麻/烫”情色套话、生理部位禁用“少女”二字，并于 apoc-npcs 附部位微距、apoc-delta 输出9槽 NSFW | NPC）；${timingTail56}`;
+      nsfwHiddenLinkage = `\n  ▸ 【6号卡深度亲密联动已激活】：玩家已点选执行，依模块 I 以电影级感官写实完整展开当晚深度亲密互动（写透空间光影、衣衫半解阻滞、肌肤贴合温度、呼吸断拍、双向贴耳私语与事后温存余韵，严禁写到拥吻即用“不知过了多久”敷衍拉灯跳戏！8:2镜头聚焦伴侣肌理微颤与[文化×性格]反差及第9槽已录偏好，禁刷“酸/涨/麻/烫”套话、亲密描写禁用“少女”二字，apoc-npcs保持常规4行免列生理表，仅于 apoc-delta 输出12列 私密 | NPC）；${timingTail56}`;
     } else if (selNums.includes('5')) {
-      nsfwHiddenLinkage = `\n  ▸ 【5号卡联动已激活】：玩家已点选执行，依模块 I 直白具象展开贴合场景衣着与关系的近身暧昧、衣料半褪与亲密侍奉互动（放开平实自然的双向低语拉扯，8:2镜头聚焦对手戏反应与已录专属偏好，禁刷“酸/涨/麻/烫”情色套话、生理部位禁用“少女”二字，禁敷衍写成普通喝茶散步谈公事）；${timingTail56}`;
+      nsfwHiddenLinkage = nsfwOpen
+        ? `\n  ▸ 【5号卡近身亲昵联动已激活】：玩家已点选执行，依模块 I 顺应当前空间与衣着情境，细腻具象展开近身暧昧张力、指尖衣料摩挲、双向试探低语与水到渠成的亲昵拥吻（8:2镜头聚焦对手戏反应与已录偏好，禁刷“酸/涨/麻/烫”套话、亲密描写禁用“少女”二字，贴合场地分寸不生硬突兀，禁敷衍写成公事汇报）；${timingTail56}`
+        : `\n  ▸ 【5号卡私密独处与情感升温锚点】：玩家已点选执行，顺应卡面生活场景与双方亲疏默契，细腻写透两人独处时的近身生活气息、眼神呼吸微差、松弛体己交谈与自然暧昧升温（水到渠成时可自然牵手或轻拥，不脱离白天/半开放场景生硬强跳突兀性行为，亦禁写成枯燥工作汇报）；${timingTail56}`;
     }
     const extraNoteLenVal = parsedSel.extraNoteLen || 0;
     const bareClickSovereigntyGuard = (parsedSel.expandedCardsOnly && extraNoteLenVal < 30 && !isPure56CardTurnL2 && !nsfwOpen)
@@ -2105,6 +2157,7 @@
         isTimeSkip: isTimeSkipTurn,
         userQuery: opts.userQuery || '',
         prevAiMes,
+        recentAiMsgs: opts.recentAiMsgs || [],
         parsedSel,
         resolvedQuery
       }),
@@ -2127,7 +2180,7 @@
     const TOTAL_SOFT_CAP = hasExplicitMax ? opts.maxChars : (hasFrozenL1 ? 16500 : 28000);
     const fixedOverheadChars = l1.length + actionAnchor.length + hotContinuity.length + starkAiSection.length + 300;
     const intentL2Ceiling = isCasualSoloTurn ? 4200 : (isPure1v1Nsfw ? 6200 : 11200);
-    const L2_MIN = isCasualSoloTurn ? 3200 : (isPure1v1Nsfw ? 5200 : 8400);
+    const L2_MIN = isCasualSoloTurn ? 3200 : (isPure1v1Nsfw ? 4800 : (hasFrozenL1 ? 5600 : 8400));
     const L2_BUDGET = hasExplicitMax
       ? Math.max(0, TOTAL_SOFT_CAP - fixedOverheadChars)
       : Math.min(intentL2Ceiling, Math.max(L2_MIN, TOTAL_SOFT_CAP - fixedOverheadChars));
@@ -2154,7 +2207,7 @@
       return lines;
     };
 
-    const minSc = isSmallSave ? 0 : (isCasualSoloTurn ? 9 : 6);
+    const minSc = isSmallSave ? 0 : (isCasualSoloTurn ? 9 : (hasFrozenL1 ? 8 : 6));
     const nonNpcMinSc = isSmallSave ? 0 : (isPure1v1Nsfw ? 14 : (isCasualSoloTurn ? 12 : minSc));
     const isLargeGathering = !isPure1v1Nsfw && /(?:全员|全体|联席|大会|大典|庆功|晚宴|聚餐|会议|召集|齐聚|各部门|各线主管|主管们|骨干们|众人|(?<!待|将|拟)检阅)/.test(resolvedQuery);
     const npcMax = isLargeGathering ? 12 : (isPure1v1Nsfw ? 4 : (isCasualSoloTurn ? 4 : 7));
@@ -2176,7 +2229,7 @@
 
     const pickedNpcs = pickWithinBudget(npcList, npcMax, npcMinSc, fmtNpc, npcBudget, RES_AFTER_NPCS, isPure1v1Nsfw ? 1 : 0);
     if (pickedNpcs.length) {
-      const nsfwHdr = nsfwOpen ? '；私密微距已解锁（禁刷“酸/涨/麻/烫”与生理部位“少女”二字）' : '';
+      const nsfwHdr = nsfwOpen ? '；私密情感与感官档案已解锁（禁刷“酸/涨/麻/烫”与亲密描写“少女”二字）' : '';
       l2Sections.push(`▸ 本轮备查人物详档（【被动查表·非出场令】：未在场勿硬拉入戏；在场角色须围绕眼前实事与主角展开有来有回的真人双向互动，贴合[人种×性格×语态]与亲疏温度，严禁无交互支点突兀冒一句打卡感叹、严禁两下属当面自顾自演完晾着主角、严禁成段朗读报表或必刷小道具${nsfwHdr}）：\n${pickedNpcs.join('\n')}`);
     }
 
@@ -2222,7 +2275,7 @@
       '【档案总库 · 本轮自动检索与现场拼装上下文（系统实时生成 · 严禁在回复中全量复抄旧账，仅在末尾 apoc-delta 块输出本轮新增/变更增量）】',
       l1,
       hotContinuity,
-      l2Sections.length ? `\n[二、本轮备查调出详档（L2 Passive Reference Dossiers · 仅作事实/驻地/语态查证，严禁将未在场条目强拉入戏${nsfwOpen ? ' ＋ 高密度直白露骨NSFW特写锚点[禁擦边禁跨夜快进]' : ' · 日常正剧态已隔离私密栏'}）]\n` + l2Sections.join('\n\n') : '',
+      l2Sections.length ? `\n[二、本轮备查调出详档（L2 Passive Reference Dossiers · 仅作事实/驻地/语态查证，严禁将未在场条目强拉入戏${nsfwOpen ? ' ＋ 高张力成人情感与感官写实锚点[写透氛围余韵·禁敷衍跳过或擅自跨夜]' : ' · 日常正剧态已隔离私密栏'}）]\n` + l2Sections.join('\n\n') : '',
       starkAiSection
     ].filter(Boolean).join('\n');
     return (hasExplicitMax && assembledOut.length > opts.maxChars)

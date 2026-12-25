@@ -15,10 +15,10 @@ const suites = [
   'test_v250_step3_and_helium.js'
 ];
 
-console.log('=== Running Apocalypse World V1.5.0 (Engine V2.6.0-Modular · Gemini Helium/G4) Test Suites ===\n');
+console.log('=== Running Apocalypse World V1.5.1 (Engine V2.6.1-Modular · Gemini Helium/G4) Test Suites ===\n');
 for (const file of suites) {
   console.log('>>> [' + file + ']');
   execFileSync(process.execPath, [path.join(__dirname, file)], { stdio: 'inherit' });
   console.log('');
 }
-console.log('=== ALL V1.5.0 / ENGINE V2.6.0-MODULAR SUITES PASSED 100% ===');
+console.log('=== ALL V1.5.1 / ENGINE V2.6.1-MODULAR SUITES PASSED 100% ===');

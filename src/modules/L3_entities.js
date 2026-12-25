@@ -1626,19 +1626,40 @@
     return '内政整训';
   }
 
-  function extractTaskPct(rawStr) {
-    const m = String(rawStr || '').match(/(?<!\d)(100|[1-9]?\d)(?:\.\d+)?\s*%/);
-    return m ? Math.min(100, Math.max(0, Math.round(Number(m[1])))) : null;
+  function hasIncompleteTaskSubClause(rawStr) {
+    const str = String(rawStr || '');
+    if (!str) return false;
+    if (/(?<!\d)[1-9]?\d(?:\.\d+)?\s*%/.test(str)) return true;
+    const clauses = str.split(/[；;｜|]+/);
+    if (clauses.length > 1) {
+      return clauses.some(c => !/100%|已到岗|已完成|已结项|已竣工/.test(c) && /(?:在途|推进中|进行中|施工中|铺设中|待决|待拍板|候拍板|尚未)/.test(c));
+    }
+    return false;
   }
 
-  const PENDING_TASK_STATUS_RE = /(?:待决|请示|待拍板|待定夺|待定调|待裁决|待定|待批|待复|待议|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|遇阻待命|挂起待命|等待指令)/;
-  const PENDING_AGENDA_RE = /(?:待决|请示|待敲定|待定夺|待定调|待拍板|待裁决|待定|待批|待复|待议|待返岛|待核定|待拨付|待配发|急待回复|待回复|静候[^，。；;\n]{0,12}(?:定调|拍板|回复|批复|指令)|探询|正式询价|加密询价|发来[^，。；;\n]{0,12}询价)/;
+  function extractTaskPct(rawStr) {
+    const str = String(rawStr || '');
+    const allPcts = [...str.matchAll(/(?<!\d)(100|[1-9]?\d)(?:\.\d+)?\s*%/g)].map(m => Math.min(100, Math.max(0, Math.round(Number(m[1])))));
+    if (!allPcts.length) return null;
+    // O3: If a multi-clause progress has both 100% and a <100% in-flight sub-clause (e.g. "警消已到岗(100%)；春播专列在途(40%)"), return the incomplete sub-clause pct!
+    const sub100 = allPcts.filter(p => p < 100);
+    if (sub100.length > 0 && hasIncompleteTaskSubClause(str)) {
+      return sub100[0];
+    }
+    return allPcts[0];
+  }
+
+  const PENDING_TASK_STATUS_RE = /(?:待决|请示|仍候拍板|候拍板|待拍板|待定夺|待定调|待裁决|待定|待批|待复|待议|急待回复|待回复|(?:仍候|静候|等候|留待)[^，。；;\n]{0,12}(?:定调|拍板|定夺|回复|批复|批示|裁定|指令)|遇阻待命|挂起待命|等待指令)/;
+  const PENDING_AGENDA_RE = /(?:待决|请示|仍候拍板|候拍板|待敲定|待定夺|待定调|待拍板|待裁决|待定|待批|待复|待议|待返岛|待核定|待拨付|待配发|急待回复|待回复|(?:仍候|静候|等候|留待)[^，。；;\n]{0,12}(?:定调|拍板|定夺|回复|批复|批示|裁定|指令)|探询|正式询价|加密询价|发来[^，。；;\n]{0,12}询价)/;
   const RETURN_LEG_RE = /(?:返航|归途|回撤|北返|西返|东返|南返|返程|回拢|凯旋归建|启程归建)/;
 
   function normalizeTaskStatus(rawStatus, pct = null, detailBlob = '') {
     const s = String(rawStatus || '').trim();
-    if (/(?:^已完成$|^已结项$|^已竣工$|^已贯通$|全线贯通交付|圆满收官归建|100%竣工交付|已归建结项)/.test(s) || pct === 100) return '已完成';
     const hay = `${s} ${detailBlob || ''}`;
+    const hasSubIncomplete = hasIncompleteTaskSubClause(detailBlob || s);
+    if (!hasSubIncomplete && (/(?:^已完成$|^已结项$|^已竣工$|^已贯通$|全线贯通交付|圆满收官归建|100%竣工交付|已归建结项|100%·已结项)/.test(s) || pct === 100)) {
+      return '已完成';
+    }
     if (PENDING_TASK_STATUS_RE.test(hay)) return '待决请示';
     if (RETURN_LEG_RE.test(hay)) return '返航推进';
     return '进行中';
@@ -1839,13 +1860,16 @@
     for (const t of Object.values(db.tasks || {})) {
       if (!t || !t.title) continue;
       const normalizedStatus = normalizeTaskStatus(t.status || t.progress || '', t.pct ?? null, `${t.progress || ''} ${t.detail || ''}`);
+      const cleanProg = (normalizedStatus === '已完成' && PENDING_TASK_STATUS_RE.test(t.progress || ''))
+        ? '100%·已结项'
+        : (t.progress || (t.pct !== null && t.pct !== undefined ? `${t.pct}%` : '进行中'));
       const item = {
         id: t.id || '',
         source: 'task',
         title: t.title,
         category: t.category || normalizeTaskCategory('', `${t.title} ${t.detail || ''}`),
         owner: t.owner || '',
-        progress: t.progress || (t.pct !== null && t.pct !== undefined ? `${t.pct}%` : '进行中'),
+        progress: cleanProg,
         pct: t.pct ?? null,
         status: normalizedStatus,
         schedule: t.schedule || '',

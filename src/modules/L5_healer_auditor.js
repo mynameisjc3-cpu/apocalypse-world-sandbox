@@ -1371,8 +1371,46 @@
       return { h, r: h / Math.min(sa.size, sb.size) };
     };
     const extractAlnumCodes = s => [...new Set([...stripP(s).matchAll(/\b[A-Za-z]{1,6}-?\d{1,5}[A-Za-z0-9]{0,4}\b/g)].map(m => m[0].replace(/[\s-]/g, '').toUpperCase()).filter(c => c.length >= 3 && !/^(?:\d+[FBVWHKGM]|B\d|[2345]D|[48]K|5G|\d+MW|\d+KW|\d+MM)$/.test(c)))];
+    // O2: Extract unique convoy/team designators so separate convoy allocations (e.g. 天枢 vs 天璇配属批) are NEVER flagged as duplicate candidates
+    const uniqueTeamCallsigns = (() => {
+      const freq = new Map();
+      const splitRe = /(?:跨陆|全地形|远征|合成|装甲|机械化|陆域|海上|航空|防务|特遣|先遣|侦察|护航|车队|编队|舰队|分队|支队)/;
+      for (const tm of [...Object.values(db.teams_mil || {}), ...Object.values(db.teams_civ || {})]) {
+        const nm = String(tm?.name || '').trim();
+        if (!nm) continue;
+        const idx = nm.search(splitRe);
+        if (idx >= 2 && idx <= 6) {
+          const stem = nm.slice(0, idx).replace(/[·•\s]+$/, '');
+          if (stem.length >= 2) freq.set(stem, (freq.get(stem) || 0) + 1);
+        }
+      }
+      return [...freq.entries()].filter(([, cnt]) => cnt === 1).map(([st]) => st);
+    })();
+    const extractEquipAllocationOwners = (eq) => {
+      const hay = `${eq?.model || ''} ${eq?.location || ''}`;
+      const hits = new Set();
+      for (const cs of uniqueTeamCallsigns) {
+        if (hay.includes(cs)) hits.add(cs);
+      }
+      for (const m of hay.matchAll(/[（(]([\u4e00-\u9fa5]{2,5})配属批?[）)]/g)) {
+        hits.add(m[1]);
+      }
+      return hits;
+    };
+    const PORTABLE_MODALITY_RE = /(显微镜|粗糙度|激光轮廓|轮廓测量|三维(?:光学)?(?:蓝光)?扫描|全站仪|测距仪|万用表|示波器|热像|热成像|探伤|测厚|血细胞|水准仪|内窥镜)/g;
     const isEquipPairBlocked = (a, b) => {
       const mA = String(a.model || ''), mB = String(b.model || ''), pA = stripP(mA), pB = stripP(mB);
+      // Block cross-convoy allocations (e.g. 天枢 vs 天璇配属批) from duplicate candidates
+      const ownA = extractEquipAllocationOwners(a);
+      const ownB = extractEquipAllocationOwners(b);
+      if (ownA.size > 0 && ownB.size > 0) {
+        const anyOverlap = [...ownA].some(x => ownB.has(x));
+        if (!anyOverlap) return true;
+      }
+      // Block distinct measurement modalities on portable instruments (e.g. 全站仪 vs 测距仪, 轮廓仪 vs 蓝光扫描仪)
+      const modA = [...new Set((mA.match(PORTABLE_MODALITY_RE) || []).map(x => x.startsWith('三维') ? '三维扫描' : (x.includes('轮廓') ? '轮廓' : (x.startsWith('热') ? '热像' : x))))];
+      const modB = [...new Set((mB.match(PORTABLE_MODALITY_RE) || []).map(x => x.startsWith('三维') ? '三维扫描' : (x.includes('轮廓') ? '轮廓' : (x.startsWith('热') ? '热像' : x))))];
+      if (modA.length > 0 && modB.length > 0 && !modA.some(x => modB.includes(x))) return true;
       const aPr = /原型/.test(mA), bPr = /原型/.test(mB);
       const aPd = !aPr && /量产|编队/.test(mA), bPd = !bPr && /量产|编队/.test(mB);
       if ((aPr && bPd) || (bPr && aPd) || mA.includes('消音') !== mB.includes('消音')) return true;
