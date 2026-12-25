@@ -102,7 +102,7 @@
   const EXT_PROMPT_KEY = 'apoc_v31_dynamic_rag';
   const WI_SCAN_SEED_KEY = 'apoc_v31_wi_scan_seed';
   const LEGACY_EXT_PROMPT_KEYS = ['apoc_v30_dynamic_rag', 'apoc_v29_dynamic_rag'];
-  const DB_VERSION = '2.6.1';
+  const DB_VERSION = '2.6.2';
   const SYNTHETIC_ID_BASE = 9001;
   const AUDIT_INTERVAL_ROUNDS = 30;
   const MAX_AUDIT_DESTRUCTIVE = 120;
@@ -661,6 +661,7 @@
         originName: '',
         originGender: '',
         originAge: 0,
+        originAgeUtc: null,
         title: '',
         home: '',
         combatTier: '',
@@ -688,6 +689,23 @@
       _actChosenByFloor: {},    // { [aiFloor]: ['1','4'] } tracks which action card numbers the player actually selected
       chronicle: []   // [{ id, date, place, summary, floor }]
     };
+  }
+
+  function formatPlayerIdentityLock(db) {
+    const pl = db && db.player_ledger;
+    if (!pl || !pl.originName) return '';
+    let ageStr = '';
+    if (pl.originAge > 0) {
+      let curAge = pl.originAge;
+      const ageAnchorUtc = (typeof pl.originAgeUtc === 'number' && !isNaN(pl.originAgeUtc)) ? pl.originAgeUtc : db.firstUtc;
+      if (ageAnchorUtc !== null && ageAnchorUtc !== undefined && db.currentUtc !== null && db.currentUtc >= ageAnchorUtc) {
+        const elapsedY = Math.floor((db.currentUtc - ageAnchorUtc) / (365.2425 * 86400000));
+        if (elapsedY >= 0 && elapsedY <= 25) curAge = pl.originAge + elapsedY;
+      }
+      ageStr = `${curAge}岁`;
+    }
+    const ga = [pl.originGender, ageStr].filter(Boolean).join('·');
+    return [pl.originName, ga, pl.title, pl.home].filter(Boolean).join('｜');
   }
 
   const FLOOR_ZERO_OPENER_RE = /(?:<div\s+class="apoc-(?:opener|wizard)|生存档案建立向导|生存档案启动终端|const\s+FIELD_IDS\s*=)/i;
@@ -1072,10 +1090,29 @@
   }
 
   const GENERIC_EQUIP_STD_NORM_RE = /^(?:BSL[1-4]|P[0-4](?:[AB]|ALPHA|BETA)?|IP[56]\dK?|NIJ[0-9IVXA-Z]+|ISO\d+[A-Z0-9]*|DOT\d+[A-Z0-9]*|JP[458]|JP10|JETA1?|NATO[0-9A-Z]*|STANAG[0-9A-Z]*|MILSTD[0-9A-Z]*|STD\d+[A-Z0-9]*|CAT[5-8][AE]?|USB[0-9A-Z]*|UTF8|IPV[46]|WIFI[567]?)$/;
+  const NON_CALLSIGN_HAO_SUFFIX_RE = /(?:型号|编号|批号|序号|序列号|代号|呼号|信号|旗号|标号|牌号|字号|称号|括号|引号|口号|账号)$/;
+  const NON_CALLSIGN_HAO_PREFIX_RE = /^(?:原为|原属|已|待|拟|配属|适配|挂载|停靠|停放|驻防|部署|含|附|供|由|归属)/;
 
-  // 100% Universal Brand- & Save-Agnostic Structural Equipment Signature (strips parenthetical mount/compat notes & generic standards first!)
+  function extractParenVesselCallsign(raw) {
+    for (const m of String(raw || '').matchAll(/[（(]([^）)]{3,24})[）)]/g)) {
+      const inner = m[1].trim();
+      if (!/号$/.test(inner)) continue;
+      if (!/^[\u4e00-\u9fa5][\u4e00-\u9fa50-9~～\-/／、与及和·]{1,22}号$/.test(inner)) continue;
+      if (NON_CALLSIGN_HAO_SUFFIX_RE.test(inner) || NON_CALLSIGN_HAO_PREFIX_RE.test(inner)) continue;
+      const cjkCore = inner.slice(0, -1).replace(/[一二三四五六七八九十零0-9~～\-/／、与及和·\s]/g, '');
+      if (cjkCore.length >= 2) return inner;
+    }
+    return '';
+  }
+
+  // 100% Universal Brand- & Save-Agnostic Structural Equipment Signature (preserves distinct named vessel/hull callsigns ending in 号 while stripping mount/compat notes & generic standards!)
   function extractModelSignature(s) {
-    const str = String(s || '')
+    const rawStr = String(s || '');
+    const namedHaoQuote = rawStr.match(/「([^」]{2,16}号)」/);
+    if (namedHaoQuote) return 'QUOTED:' + namedHaoQuote[1].trim();
+    const parenCallsign = extractParenVesselCallsign(rawStr);
+    if (parenCallsign) return 'QUOTED:' + parenCallsign;
+    const str = rawStr
       .replace(/[（(][^）)]*[）)]/g, '')
       .replace(/\bMIL-STD-\d+[A-Za-z]?\b/gi, ' ')
       .replace(/\b(?:Jet-A1?|JP-[458]|DOT-\d+|BSL-[1-4]|P-[0-4](?:[αβab])?|NIJ-[0-9IVXA-Za-z]+|STANAG[\s-]*\d*|ISO[\s-]*\d+|CAT-[5-8][Ae]?|USB-[0-9A-Za-z]+|IP[56]\dK?)\b/gi, ' ')
@@ -1480,8 +1517,9 @@
     return PERSONAL_SPACE_LOC_RE.test(String(e.location || ''));
   }
 
-  const PORTABLE_INSTRUMENT_EQUIP_RE = /(?:便携式?[^，,。；;\n]{0,24}(?:分析仪|检测仪|测量仪|测试仪|扫描仪|探伤仪|显微镜|光谱仪|色谱仪|测绘仪|全站仪|诊断仪|校准仪|校验仪|内窥镜|示波器|热像仪|热成像)|测距仪|激光测距|热成像仪|热像仪|红外热像|红外测温|测温仪|万用表|钳形表|兆欧表|接地电阻(?:测试|仪)|绝缘电阻(?:测试|仪)|示波器|示波表|频谱分析仪|网络分析仪|信号发生器|逻辑分析仪|过程校验仪|校验仪|校准仪|校准台|压力校验|气体检测仪|四合一气体|辐射检测仪|盖革计数器|核辐射(?:检测|仪)|剂量仪|探伤仪|超声探伤|测厚仪|涂层测厚|粗糙度(?:仪|测量仪)|激光轮廓|轮廓测量仪|硬度计|内窥镜|视频内窥镜|管道内窥镜|水分仪|露点仪|风速仪|照度计|声级计|噪音计|转速表|激光水准仪|水准仪|激光标线仪|投线仪|全站仪|经纬仪|测绘仪|激光扫描仪|三维(?:光学)?(?:蓝光)?扫描仪|蓝光扫描仪|对中仪|激光对中|振动分析仪|动平衡仪|电能质量分析|谐波分析|电池内阻(?:测试|仪)|蓄电池(?:测试|检测)|汽车诊断仪|\bOBD\b|故障诊断仪|内阻仪|\bLCR\b|电桥|分光光度计|比色计|浊度计|\bpH计\b|电导率仪|溶解氧仪|水质分析|水质检测|折光仪|糖度计|金相显微镜|显微镜|血细胞分析仪|五分类血细胞|光谱分析仪|电子天平|分析天平|精密天平|游标卡尺|千分尺|数显卡尺|百分表|高度尺|三坐标探头|扭矩扳手|数显扭力|检漏仪|卤素检漏|冷媒检漏|氦质谱检漏|真空计|压差计|微压计|条码扫描|盘点终端|手持终端|熔接机|光功率计|\bOTDR\b|寻线仪|寻管仪|管线探测|钢筋扫描|回弹仪|手持(?:测试|检测|测量|诊断)仪|精密(?:测量|检测|校准)仪|工具箱|工具组|套筒组|扳手组)/i;
+  const PORTABLE_INSTRUMENT_EQUIP_RE = /(?:便携式?[^，,。；;\n]{0,24}(?:分析仪|检测仪|监测仪|测量仪|测试仪|扫描仪|探伤仪|显微镜|光谱仪|色谱仪|测绘仪|全站仪|诊断仪|校准仪|校验仪|内窥镜|示波器|热像仪|热成像|综合仪)|测距仪|激光测距|测微仪|测斜仪|测振仪|干涉仪|圆度仪|热成像仪|热像仪|红外热像|红外测温|测温仪|万用表|钳形表|兆欧表|接地电阻(?:测试|仪)|绝缘电阻(?:测试|仪)|示波器|示波表|频谱仪|频谱(?:与信号)?分析仪|网络分析仪|信号发生器|逻辑分析仪|过程校验仪|校验仪|校准仪|校准台|激光跟踪校准|压力校验|气体检测仪|四合一气体|辐射检测仪|盖革计数器|核辐射(?:检测|仪)|剂量仪|探伤仪|超声探伤|测厚仪|涂层测厚|粗糙度(?:仪|测量仪)|激光轮廓|轮廓测量仪|尺寸测量仪|硬度计|内窥镜|视频内窥镜|管道内窥镜|水分仪|露点仪|风速仪|照度计|声级计|噪音计|转速表|激光水准仪|水准仪|激光标线仪|投线仪|全站仪|经纬仪|测绘仪|激光扫描仪|三维(?:光学)?(?:蓝光)?扫描仪|蓝光扫描仪|对中仪|激光对中|振动(?:分析|诊断)仪|动平衡仪|电能质量分析|谐波分析|电池内阻(?:测试|仪)|蓄电池(?:测试|检测)|汽车诊断仪|\bOBD\b|故障诊断仪|内阻仪|\bLCR\b|电桥|分光光度计|比色计|浊度计|\bpH计\b|电导率仪|溶解氧仪|水质分析|水质检测|折光仪|糖度计|金相显微镜|显微镜|血细胞分析仪|五分类血细胞|光谱分析仪|电子天平|分析天平|精密天平|游标卡尺|千分尺|数显卡尺|百分表|内径量表|高度尺|数字角度尺|角度尺|三坐标探头|扭矩扳手|数显扭力|检漏仪|测漏仪|超声流量计|卤素检漏|冷媒检漏|氦质谱检漏|真空计|压差计|微压计|条码扫描|盘点终端|手持终端|熔接机|光功率计|\bOTDR\b|寻线仪|寻管仪|管线探测|钢筋扫描|回弹仪|手持(?:测试|检测|测量|诊断)仪|精密(?:测量|检测|校准)仪|工具箱|工具组|套筒组|扳手组)/i;
   const MAJOR_NON_FOLDABLE_EQUIP_RE = /(?:母机|产线|生产线|中试线|加工中心|五轴|机床|热压罐|电弧炉|反应堆|聚变|发电机组|柴油发电|燃气轮机|变电站|雷达|声呐|无人机|直升机|飞机|艇|船|轮渡|驳船|潜艇|机车|列车|装甲|卡车|重卡|越野车|皮卡|房车|挖掘机|装载机|起重机|龙门吊|消防车|拖拉机|叉车|步枪|手枪|机枪|霰弹枪|狙击|火炮|迫击炮|导弹|防弹|夜视仪|测距双筒|超算|服务器集群|工作站集群|方舱|医院|手术室|CT机|核磁|\bMRI\b|X光机|呼吸机|\bECMO\b|制氧机|净水系统|海水淡化|冷库|储油罐)/i;
+  const CANONICAL_CIV_EQUIP_CAT_STRIP_RE = /(?:工业母机(?:与能源)?产线|农林牧渔与轻工|建筑基建与通用工具|科研医疗(?:与)?民生(?:设施)?|民用交通与工程载具)/g;
   const PORTABLE_INST_BRANDS = ['徕卡', '福禄克', '三丰', '菲力尔', '博世', '喜利得', '是德', '泰克', '奥林巴斯', '梅特勒', '哈希', '德图', '日置', '横河', '德尔格', '梅思安', '基恩士', '蔡司', '世达', '实耐宝', '安捷伦', '罗德与施瓦茨', '西门子', '霍尼韦尔', '天宝'];
 
   function isFoldablePortableInstrumentEquip(e, db) {
@@ -1490,8 +1528,9 @@
     if (!isPersonalSpaceEquip(e)) return false;
     const model = String(e.model || '');
     const cat = String(e.category || '');
+    const catForMajorCheck = cat.replace(CANONICAL_CIV_EQUIP_CAT_STRIP_RE, '').trim();
     const spec = String(e.spec || '');
-    if (MAJOR_NON_FOLDABLE_EQUIP_RE.test(model) || MAJOR_NON_FOLDABLE_EQUIP_RE.test(cat)) return false;
+    if (MAJOR_NON_FOLDABLE_EQUIP_RE.test(model) || (catForMajorCheck && MAJOR_NON_FOLDABLE_EQUIP_RE.test(catForMajorCheck))) return false;
     if (!PORTABLE_INSTRUMENT_EQUIP_RE.test(`${model} ${spec}`)) return false;
     if (db && (db.teams_mil || db.teams_civ)) {
       const idStr = e.id ? String(e.id) : '';
@@ -1763,6 +1802,7 @@
     isValidPowerTierToken,
     normalizePowerTierValue,
     createEmptyDb,
+    formatPlayerIdentityLock,
     FLOOR_ZERO_OPENER_RE,
     HAS_BOTTOM_FLOOR_STRUCTURE_RE,
     HAS_CLOSING_ACTION_CARDS_RE,

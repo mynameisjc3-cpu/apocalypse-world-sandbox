@@ -460,7 +460,7 @@
 <body>
 <div class="wrap">
   <div class="header">
-    <h1>末日大世界 · 生存档案启动终端 <span class="badge">Formal V1.4 · 八层模块化引擎</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
+    <h1>末日大世界 · 生存档案启动终端 <span class="badge">Formal V1.5.2 · 八层模块化引擎</span> <span class="badge">八表动态建库检索</span> <span class="badge">人种×性格一人一腔</span></h1>
     <p>按自然逻辑顺序完成开局：<strong>① 定时间地点 → ② 填核心身份与场景 → ③ 配能力/系统/命运并自动核算战力 → ④ 一键复制启动</strong>。主角默认免费赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，无需勾选；留空项绝不硬塞旧例，未选词条零 Token 开销。</p>
     <div class="toolbar">
       <button class="btn" id="themeBtn" onclick="toggleTheme()">☀️ 切换纸质档案底</button>
@@ -482,7 +482,7 @@
       <small>爆发基准 D+0 = 2019.08.18（周日）｜P-0α 破土 = 2019.08.04</small>
     </div>
     <div style="background:var(--input-bg);border:1px solid rgba(216,162,74,0.42);border-left:3px solid var(--accent);border-radius:8px;padding:8.5px 12px;font-size:12.4px;color:var(--accent-hi);margin-bottom:10px;line-height:1.58;">
-      <strong>Formal V1.4 通用空置沙盒架构（零玩法偏置 ＋ 八层模块化引擎 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方切换部分先知、预警直觉或纯盲盒幸存者开局。
+      <strong>Formal V1.5.2 通用空置沙盒架构（零玩法偏置 ＋ 八层模块化引擎 ＋ 八表自动建库混合检索 ＋ 人种×性格一人一腔）：</strong>无论你想玩<strong>零元都市逃生、房车/铁路流浪、医生研发解药、农工复产种田</strong>还是<strong>灾前筹备建安全屋/据点</strong>，常驻底座绝不强推任何固定路线；内置八表动态档案引擎（人物[常驻锁定人种文化与性格语态]/民事团队/武装团队/民用设备/军用设备/据点空间/周边已探明节点/编年记事）每轮自动增量建库、毫秒级现场检索拼装，并在每轮底部 0-Token 导出全局态势与周边战略棋盘。默认赠送<strong>【记忆宫殿 ＋ 末日节奏全知】</strong>，也可在下方切换部分先知、预警直觉或纯盲盒幸存者开局。
     </div>
     <div class="grid-2" style="margin-bottom:9px;">
       <label class="field">开局时间节点<em>爆发直开与灾前周期自由切换</em>

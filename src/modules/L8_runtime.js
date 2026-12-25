@@ -110,42 +110,6 @@
     return 'medium'; // 'medium' or 'auto' or empty -> sweet-spot 'medium'
   }
 
-  // Deterministic stepped cut calculator mirroring L6 applySteppedCacheWindowToApiChat (STEP_BASE_MSGS=36, STEP_JUMP_MSGS=24)
-  function computeSteppedCutChatIdx(chatArr, ratchetDropConv = 0, baseKeep = 36, stepJump = 24) {
-    if (!Array.isArray(chatArr) || chatArr.length <= baseKeep + stepJump + 3) return 0;
-    const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
-    let pinnedChatEnd = 1;
-    for (let i = 0; i < Math.min(chatArr.length, 6); i++) {
-      const m = chatArr[i];
-      if (m && m.is_user && DOSSIER_ANCHOR_RE.test(String(m.mes || ''))) {
-        pinnedChatEnd = i + 1;
-        break;
-      }
-    }
-    if (pinnedChatEnd === 1 && chatArr.length >= 2 && !chatArr[0]?.is_user && chatArr[1]?.is_user) {
-      pinnedChatEnd = 2;
-    }
-    const convChatIndices = [];
-    for (let i = pinnedChatEnd; i < chatArr.length; i++) {
-      const m = chatArr[i];
-      if (m && !m.is_system) convChatIndices.push(i);
-    }
-    let dropConvCount = 0;
-    if (convChatIndices.length > baseKeep + stepJump) {
-      const excess = convChatIndices.length - baseKeep;
-      const steps = Math.floor((excess - 1) / stepJump);
-      dropConvCount = steps * stepJump;
-    }
-    if (ratchetDropConv > dropConvCount && ratchetDropConv < convChatIndices.length - 20) {
-      dropConvCount = ratchetDropConv;
-    }
-    if (dropConvCount <= 0 || dropConvCount >= convChatIndices.length) return 0;
-    if (chatArr[pinnedChatEnd - 1]?.is_user && chatArr[convChatIndices[dropConvCount]]?.is_user && dropConvCount + 1 < convChatIndices.length) {
-      dropConvCount += 1;
-    }
-    return convChatIndices[dropConvCount] || 0;
-  }
-
   // Single-pass O(N) DOM TextNode Highlighter (replaces 7 O(N^2) markdownOnly regexes -> <2ms on 40KB, 0ms on Floor 0!)
   const HL_UNWRAP_CODE_RE = /^(?:P-0[αβ]?(?:病毒|毒株)?(?:\s*(?:→|->|~|\/|、|与|和)\s*P-0[αβ]?(?:病毒|毒株)?)*|D[-−+]\d{1,4}(?:\s*(?:~|—|-|–|\/|→)\s*D[-−+]\d{1,4})*|(?:[EDCBAS]|SS|SSS|UR)[+-]?(?=\s*级?$))$/;
   const HL_INLINE_RE = /((?:「(?:[^「」\n]|「[^「」\n]{1,120}」){1,800}」))|((?:\$|USD\s*|RMB\s*|¥)[\d,]+(?:\.\d+)?[万亿元美刀美元]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|RMB)?|\b\d[\d,]*(?:\.\d+)?[万亿千百十]*(?:美元|美金|英镑|欧元|日元|港币|港元|瑞郎|加元|澳元|韩元|RMB|人民币|(?:联邦|北星|基地|营地|避难所|贡献|信用|交易|商城|系统|生存|战功|黑市)?(?:铸币|金币|银币|铜币|硬币|纸币|代币|通券|信用点|贡献点|商城点|技能点|属性点|成就点|兑换点|积分|工分)|(?:美|加|澳|欧|日|港|新)?币))|((?:(?<![A-Za-z0-9_]|(?:维生素|维他命|型号|代号)\s*)D[-−+]\d{1,4}\b(?!\s*(?:[片粒滴毫克μgIU层栋室座区号型级]|[A-Za-z]|毫米|mm|榴弹炮|火炮|重炮|推土机|装载机|挖掘机|拖拉机|工具钢|模具钢|合金钢|钢材|柴油机|发动机)))|(?:2019[年./-]0?8[月./-](?:0?[4-9]|1[0-9]|20)日?))|(【[^】\n]{2,48}】|『[^』\n]{2,40}』)|((?:P-0[αβ]?(?:病毒|毒株|病)|P-0[αβ]|P-0(?![\dαβ])|丧尸(?:潮|群)?|尸潮|尸变体?|感染体|疾行体|胀尸|酸蚀体|畸行体|暴君(?:级(?:巨兽|感染体|变异体)?|巨兽|丧尸|感染体|尸王|变异体)))/g;
@@ -375,6 +339,101 @@
   }
 
   function factory(deps, hostRoot) {
+    const {
+      FLOOR_ZERO_OPENER_RE,
+      isRefusalAiFloor,
+      isIncompleteTruncatedAiFloor
+    } = deps || {};
+
+    // Deterministic stepped cut calculator mirroring L6 applySteppedCacheWindowToApiChat 1:1 (STEP_BASE_MSGS=36, STEP_JUMP_MSGS=24)
+    function computeSteppedCutChatIdx(chatArr, ratchetDropConv = 0, baseKeep = 36, stepJump = 24) {
+      if (!Array.isArray(chatArr) || chatArr.length <= baseKeep + stepJump) return 0;
+      const DOSSIER_ANCHOR_RE = /(?:【世界观|【主角|生存档案|开局时间锚点|开局模式)/;
+      const dropChatIndices = new Set();
+      if (typeof isRefusalAiFloor === 'function') {
+        for (let i = 0; i < chatArr.length; i++) {
+          const m = chatArr[i];
+          if (!m || m.is_user || m.is_system) continue;
+          if (!isRefusalAiFloor(String(m.mes || ''))) continue;
+          dropChatIndices.add(i);
+          for (let j = i - 1; j >= 0; j--) {
+            const prev = chatArr[j];
+            if (!prev || prev.is_system) continue;
+            if (prev.is_user && !DOSSIER_ANCHOR_RE.test(String(prev.mes || ''))) {
+              dropChatIndices.add(j);
+            }
+            break;
+          }
+        }
+      }
+      const validChatIndices = [];
+      for (let i = 0; i < chatArr.length; i++) {
+        const m = chatArr[i];
+        if (!m || m.is_system || dropChatIndices.has(i)) continue;
+        validChatIndices.push(i);
+      }
+      if (validChatIndices.length <= baseKeep + stepJump) return 0;
+
+      const earlyValid = validChatIndices.slice(0, 8);
+      let pinnedValidCount = 1;
+      let dossierPos = -1;
+      let openerPos = -1;
+      for (let p = 0; p < earlyValid.length; p++) {
+        const m = chatArr[earlyValid[p]];
+        const txt = String(m?.mes || '');
+        if (m?.is_user && DOSSIER_ANCHOR_RE.test(txt)) {
+          dossierPos = p;
+          break;
+        }
+        if (openerPos < 0 && !m?.is_user && ((FLOOR_ZERO_OPENER_RE && FLOOR_ZERO_OPENER_RE.test(txt)) || DOSSIER_ANCHOR_RE.test(txt))) {
+          openerPos = p;
+        }
+      }
+      if (dossierPos >= 0) {
+        pinnedValidCount = dossierPos + 1;
+      } else if (openerPos >= 0) {
+        let nextUserPos = -1;
+        for (let p = openerPos + 1; p < earlyValid.length; p++) {
+          if (chatArr[earlyValid[p]]?.is_user) { nextUserPos = p; break; }
+        }
+        pinnedValidCount = nextUserPos >= 0 ? (nextUserPos + 1) : (openerPos + 1);
+      } else if (validChatIndices.length >= 2 && !chatArr[validChatIndices[0]]?.is_user && chatArr[validChatIndices[1]]?.is_user) {
+        pinnedValidCount = 2;
+      } else {
+        pinnedValidCount = 1;
+      }
+
+      const pinnedLastIdx = validChatIndices[pinnedValidCount - 1];
+      const convChatIndices = validChatIndices.slice(pinnedValidCount);
+      if (!convChatIndices.length) return 0;
+
+      const lastConvMsg = chatArr[convChatIndices[convChatIndices.length - 1]];
+      const lastConvTxt = lastConvMsg && !lastConvMsg.is_user ? String(lastConvMsg.mes || '') : '';
+      const hasTrailingTruncatedAi = Boolean(
+        lastConvMsg &&
+        !lastConvMsg.is_user &&
+        typeof isIncompleteTruncatedAiFloor === 'function' &&
+        isIncompleteTruncatedAiFloor(lastConvTxt) &&
+        !(typeof isRefusalAiFloor === 'function' && isRefusalAiFloor(lastConvTxt))
+      );
+      const effectiveConvLen = hasTrailingTruncatedAi ? Math.max(0, convChatIndices.length - 1) : convChatIndices.length;
+
+      let dropConvCount = 0;
+      if (effectiveConvLen > baseKeep + stepJump) {
+        const excess = effectiveConvLen - baseKeep;
+        const steps = Math.floor((excess - 1) / stepJump);
+        dropConvCount = steps * stepJump;
+      }
+      if (ratchetDropConv > dropConvCount && ratchetDropConv < convChatIndices.length - 20) {
+        dropConvCount = ratchetDropConv;
+      }
+      if (dropConvCount <= 0 || dropConvCount >= convChatIndices.length) return 0;
+      if (chatArr[pinnedLastIdx]?.is_user && chatArr[convChatIndices[dropConvCount]]?.is_user && dropConvCount + 1 < convChatIndices.length) {
+        dropConvCount += 1;
+      }
+      return convChatIndices[dropConvCount] || 0;
+    }
+
     if (!hostRoot || !hostRoot.SillyTavern || !hostRoot.document) {
       return {
         headless: true,
@@ -390,14 +449,12 @@
       EXT_PROMPT_KEY,
       WI_SCAN_SEED_KEY,
       LEGACY_EXT_PROMPT_KEYS,
-      DB_VERSION,
+      DB_VERSION = '2.6.2',
       AUDIT_INTERVAL_ROUNDS,
       MAX_AUDIT_DESTRUCTIVE,
       findRecordAcrossTablesById,
       stripApocCotBlocks,
       createEmptyDb,
-      isRefusalAiFloor,
-      isIncompleteTruncatedAiFloor,
       APOC_BAR_RE,
       extractFloorTimelineMeta,
       isDbEmpty,
@@ -453,7 +510,7 @@
   let prevRawCheckpoint = null;
   let prevScannedCount = 0;
   let prevIncrementalPrefixFp = '';
-  let cachedFrozenBaseline = { key: '', cutFloor: -1, db: null, text: '' };
+  let cachedFrozenBaseline = { key: '', chatId: '', cutChatIdx: 0, cutFloor: -1, prefixFp: '', rawDb: null, db: null, text: '' };
   let lastAiFingerprint = '';
   let lastIncrementalPrefixFp = '';
   let lastChatId = '';
@@ -798,7 +855,8 @@
     };
     const patchesFp = computePatchesFp(activePatchesObj, chat);
     const curAiFp = `${curChatId}::${isRollbackGen ? 'rb:' : ''}${computeAiOnlyFingerprint(chat)}::p[${patchesFp}]`;
-    const metaVerMismatch = Boolean(ctx.chatMetadata?.apoc_v31_db && ctx.chatMetadata.apoc_v31_db.version !== DB_VERSION);
+    const storedMetaVer = ctx.chatMetadata?.apoc_v31_db_meta?.version || ctx.chatMetadata?.apoc_v31_db?.version;
+    const metaVerMismatch = Boolean(storedMetaVer && storedMetaVer !== DB_VERSION);
 
     if (forceRebuild || prunedStalePatches || metaVerMismatch || curAiFp !== lastAiFingerprint) {
       // Incremental fast-path: if same chat, not rollback, and strictly appending new completed floor(s) with intact prefix AI & patch fingerprint!
@@ -823,6 +881,10 @@
         `${curChatId}::${computeAiOnlyFingerprint(chat, effectiveScanLen)}::p[${computePatchesFp(activePatchesObj, chat.slice(0, effectiveScanLen))}]` === prevIncrementalPrefixFp;
 
       const maxValidFloor = effectiveScanLen - 1;
+      const curRatchetPre = typeof deps.getSteppedWindowRatchet === 'function' ? deps.getSteppedWindowRatchet() : null;
+      const preCutIdx = (typeof buildFrozenL1Baseline === 'function' && chat.length > 62)
+        ? computeSteppedCutChatIdx(chat, curRatchetPre ? (curRatchetPre.dropConvCount || 0) : 0)
+        : 0;
 
       let scannedPatchFloor = 0;
       if (canRollbackFastPath) {
@@ -837,7 +899,32 @@
         scannedPatchFloor = lastRawCheckpoint._lastScannedPatchIdx ?? lastRawCheckpoint.lastFloor ?? 0;
         activeDb = finalizeDbAfterScan(cloneDbDeep(lastRawCheckpoint));
       } else {
-        const freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0, activePatchesObj);
+        let freshRaw;
+        if (preCutIdx > 2 && preCutIdx < effectiveScanLen) {
+          const cutSlicePre = chat.slice(0, preCutIdx);
+          const rawBase = scanRawDbRange(createEmptyDb(), cutSlicePre, 0, activePatchesObj);
+          const rawAtCutSnap = cloneDbDeep(rawBase);
+          freshRaw = scanRawDbRange(rawBase, chat.slice(0, effectiveScanLen), preCutIdx, activePatchesObj);
+          const preAiFp = computeAiOnlyFingerprint(cutSlicePre);
+          const prePatchFp = computePatchesFp(activePatchesObj, cutSlicePre);
+          const prePrefixFp = `${curChatId}::${preAiFp}::p[${prePatchFp}]`;
+          const preCutFp = `${curChatId}::cut[${preCutIdx}]::${preAiFp}::p[${prePatchFp}]`;
+          const baseFinalPre = finalizeDbAfterScan(cloneDbDeep(rawAtCutSnap));
+          replayDeferredPostFinalizeOps(baseFinalPre);
+          const baseTextPre = buildFrozenL1Baseline(baseFinalPre, { cutFloor: preCutIdx - 1 });
+          cachedFrozenBaseline = {
+            key: preCutFp,
+            chatId: curChatId,
+            cutChatIdx: preCutIdx,
+            cutFloor: preCutIdx - 1,
+            prefixFp: prePrefixFp,
+            rawDb: cloneDbDeep(rawAtCutSnap),
+            db: baseFinalPre,
+            text: baseTextPre
+          };
+        } else {
+          freshRaw = scanRawDbRange(createEmptyDb(), chat.slice(0, effectiveScanLen), 0, activePatchesObj);
+        }
         scannedPatchFloor = freshRaw._lastScannedPatchIdx ?? freshRaw.lastFloor ?? 0;
         if (!isRollbackGen) {
           if (lastRawCheckpoint && curChatId === lastChatId && effectiveScanLen > lastScannedCount) {
@@ -896,7 +983,8 @@
       lastAiFingerprint = curAiFp;
 
       if (!isRollbackGen && ctx.chatMetadata) {
-        ctx.chatMetadata.apoc_v31_db = activeDb;
+        ctx.chatMetadata.apoc_v31_db_meta = { version: DB_VERSION, updatedFloor: chat.length - 1 };
+        delete ctx.chatMetadata.apoc_v31_db;
         delete ctx.chatMetadata.apoc_v30_db;
         delete ctx.chatMetadata.apoc_v29_db;
         if (typeof ctx.saveMetadataDebounced === 'function') ctx.saveMetadataDebounced();
@@ -933,7 +1021,15 @@
     const trailingAiIsTruncatedReply = latestAiIdx > latestUserIdx && isIncompleteTruncatedAiFloor(latestAi);
     const anyLatestAiTruncated = Boolean(latestAi && isIncompleteTruncatedAiFloor(latestAi));
     const actionRefAi = (anyLatestAiTruncated && latestCompletedAi) ? latestCompletedAi : latestAi;
-    const recentSlice = chat.slice(-4).map(m => {
+    const nonRefusalChat = typeof isRefusalAiFloor === 'function'
+      ? chat.filter((m, idx) => {
+          if (!m) return false;
+          if (!m.is_user && !m.is_system && isRefusalAiFloor(m.mes || '')) return false;
+          if (m.is_user && idx + 1 < chat.length && chat[idx + 1] && !chat[idx + 1].is_user && !chat[idx + 1].is_system && isRefusalAiFloor(chat[idx + 1].mes || '')) return false;
+          return true;
+        })
+      : chat;
+    const recentSlice = nonRefusalChat.slice(-4).map(m => {
       const rawM = m?.mes || '';
       if (m?.is_user) return rawM.slice(-1200);
       const noCot = stripApocCotBlocks(rawM);
@@ -970,13 +1066,35 @@
       const cutChatIdx = computeSteppedCutChatIdx(chat, curRatchet ? (curRatchet.dropConvCount || 0) : 0);
       if (cutChatIdx > 2 && cutChatIdx < effectiveScanLen) {
         const cutSlice = chat.slice(0, cutChatIdx);
-        const cutFp = `${curChatId}::cut[${cutChatIdx}]::${computeAiOnlyFingerprint(cutSlice)}::p[${computePatchesFp(activePatchesObj, cutSlice)}]`;
+        const cutAiFp = computeAiOnlyFingerprint(cutSlice);
+        const cutPatchFp = computePatchesFp(activePatchesObj, cutSlice);
+        const cutFp = `${curChatId}::cut[${cutChatIdx}]::${cutAiFp}::p[${cutPatchFp}]`;
         if (cachedFrozenBaseline.key !== cutFp) {
-          const baseRaw = scanRawDbRange(createEmptyDb(), cutSlice, 0, activePatchesObj);
+          const prevCutIdx = cachedFrozenBaseline.cutChatIdx || 0;
+          const canAdvanceFromPrevCut = Boolean(
+            cachedFrozenBaseline.rawDb &&
+            cachedFrozenBaseline.chatId === curChatId &&
+            prevCutIdx > 0 &&
+            cutChatIdx > prevCutIdx &&
+            `${curChatId}::${computeAiOnlyFingerprint(chat, prevCutIdx)}::p[${computePatchesFp(activePatchesObj, chat.slice(0, prevCutIdx))}]` === cachedFrozenBaseline.prefixFp
+          );
+          const baseRaw = canAdvanceFromPrevCut
+            ? scanRawDbRange(cloneDbDeep(cachedFrozenBaseline.rawDb), cutSlice, prevCutIdx, activePatchesObj)
+            : scanRawDbRange(createEmptyDb(), cutSlice, 0, activePatchesObj);
+          const rawSnapAtCut = cloneDbDeep(baseRaw);
           const baseFinal = finalizeDbAfterScan(baseRaw);
           replayDeferredPostFinalizeOps(baseFinal);
           const baseText = buildFrozenL1Baseline(baseFinal, { cutFloor: cutChatIdx - 1 });
-          cachedFrozenBaseline = { key: cutFp, cutFloor: cutChatIdx - 1, db: baseFinal, text: baseText };
+          cachedFrozenBaseline = {
+            key: cutFp,
+            chatId: curChatId,
+            cutChatIdx,
+            cutFloor: cutChatIdx - 1,
+            prefixFp: `${curChatId}::${cutAiFp}::p[${cutPatchFp}]`,
+            rawDb: rawSnapAtCut,
+            db: baseFinal,
+            text: baseText
+          };
         }
         if (cachedFrozenBaseline.db && cachedFrozenBaseline.text) {
           frozenBaselineDb = cachedFrozenBaseline.db;
@@ -1363,7 +1481,10 @@
           canUndo: true
         };
         liveCtx.chatMetadata.apoc_last_audit_ui = auditUiState;
-        liveCtx.chatMetadata.apoc_v31_db = activeDb;
+        liveCtx.chatMetadata.apoc_v31_db_meta = { version: DB_VERSION, updatedFloor: (Array.isArray(liveCtx.chat) ? liveCtx.chat.length : 1) - 1 };
+        delete liveCtx.chatMetadata.apoc_v31_db;
+        delete liveCtx.chatMetadata.apoc_v30_db;
+        delete liveCtx.chatMetadata.apoc_v29_db;
         if (typeof liveCtx.saveMetadataDebounced === 'function') liveCtx.saveMetadataDebounced();
         syncDatabaseAndPrompt(true);
       } else {
@@ -1948,9 +2069,7 @@
       if (i >= allAiMes.length - 2) {
         normalizePanelOrder(el);
       }
-      if (i >= allAiMes.length - 4) {
-        highlightApocStoryDom(el, doc);
-      }
+      highlightApocStoryDom(el, doc);
     });
 
     if (!isDbEmpty(activeDb)) {
@@ -1966,7 +2085,8 @@
           }
         }
       }
-      const isTruncTail = !isGenerating && Boolean(latestChatAiMes) && isIncompleteTruncatedAiFloor(latestChatAiMes);
+      const isRefusalTail = Boolean(latestChatAiMes) && typeof isRefusalAiFloor === 'function' && isRefusalAiFloor(latestChatAiMes);
+      const isTruncTail = !isGenerating && Boolean(latestChatAiMes) && !isRefusalTail && isIncompleteTruncatedAiFloor(latestChatAiMes);
       let truncWarn = latestEl.querySelector('.apoc-trunc-warn');
       if (isTruncTail) {
         if (!truncWarn) {
@@ -2071,7 +2191,11 @@
       const searchFocusedInVault = Boolean(doc.activeElement && drawer.contains && drawer.contains(doc.activeElement) && doc.activeElement.classList && doc.activeElement.classList.contains('apoc-v-search'));
       if (wasOpen) {
         if (searchFocusedInVault) {
-          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, { equipScope: vaultEquipScope });
+          const res = renderVaultHtmlCore(activeDb, activeTab, searchFilter, auditUiState, {
+            equipScope: vaultEquipScope,
+            expandAllCiv: vaultExpandAllCiv,
+            openFoldInst: vaultOpenFoldInst
+          });
           activeTab = res.resolvedTab;
           patchVaultLiveDom(drawer, res);
         } else {
@@ -2338,14 +2462,53 @@
           const actualCutIdx = computeSteppedCutChatIdx(ctx.chat, cutMeta.dropConvCount);
           if (actualCutIdx > 2 && actualCutIdx < ctx.chat.length && (actualCutIdx - 1) !== cachedFrozenBaseline.cutFloor) {
             const cutSlice = ctx.chat.slice(0, actualCutIdx);
-            const patchesObj = ctx.chatMetadata?.apoc_audit_patches || null;
-            const baseRaw = scanRawDbRange(createEmptyDb(), cutSlice, 0, patchesObj);
+            const curId = String(ctx.chatId || '');
+            const rawPatches = ctx.chatMetadata?.apoc_audit_patches;
+            const patchesObj = (() => {
+              if (!rawPatches || typeof rawPatches !== 'object') return null;
+              const f = {};
+              let cnt = 0;
+              for (const fk of Object.keys(rawPatches)) {
+                if (isAuditPatchEntryValidForChat(rawPatches[fk], fk, ctx.chat)) { f[fk] = rawPatches[fk]; cnt++; }
+              }
+              return cnt > 0 ? f : null;
+            })();
+            const calcPfp = (obj, refArr) => {
+              if (!obj || typeof obj !== 'object') return '';
+              return Object.keys(obj)
+                .filter(k => isAuditPatchEntryValidForChat(obj[k], k, refArr))
+                .sort()
+                .map(k => {
+                  const v = obj[k];
+                  const ops = Array.isArray(v) ? v : (Array.isArray(v?.ops) ? v.ops : []);
+                  const mfp = (!Array.isArray(v) && typeof v?.msgFp === 'string') ? v.msgFp : '';
+                  return `${k}:${ops.length}:${JSON.stringify(ops).length}:${mfp}`;
+                }).join(',');
+            };
+            const prevCutIdx = cachedFrozenBaseline.cutChatIdx || 0;
+            const canAdvanceDyn = Boolean(
+              cachedFrozenBaseline.rawDb &&
+              cachedFrozenBaseline.chatId === curId &&
+              prevCutIdx > 0 &&
+              actualCutIdx > prevCutIdx &&
+              `${curId}::${computeAiOnlyFingerprint(ctx.chat, prevCutIdx)}::p[${calcPfp(patchesObj, ctx.chat.slice(0, prevCutIdx))}]` === cachedFrozenBaseline.prefixFp
+            );
+            const baseRaw = canAdvanceDyn
+              ? scanRawDbRange(cloneDbDeep(cachedFrozenBaseline.rawDb), cutSlice, prevCutIdx, patchesObj)
+              : scanRawDbRange(createEmptyDb(), cutSlice, 0, patchesObj);
+            const rawSnapDyn = cloneDbDeep(baseRaw);
             const baseFinal = finalizeDbAfterScan(baseRaw);
             replayDeferredPostFinalizeOps(baseFinal);
             const baseText = buildFrozenL1Baseline(baseFinal, { cutFloor: actualCutIdx - 1 });
+            const dynAiFp = computeAiOnlyFingerprint(cutSlice);
+            const dynPatchFp = calcPfp(patchesObj, cutSlice);
             cachedFrozenBaseline = {
-              key: `${String(ctx.chatId || '')}::cut[${actualCutIdx}]::dyn`,
+              key: `${curId}::cut[${actualCutIdx}]::${dynAiFp}::p[${dynPatchFp}]`,
+              chatId: curId,
+              cutChatIdx: actualCutIdx,
               cutFloor: actualCutIdx - 1,
+              prefixFp: `${curId}::${dynAiFp}::p[${dynPatchFp}]`,
+              rawDb: rawSnapDyn,
               db: baseFinal,
               text: baseText
             };
@@ -2391,7 +2554,7 @@
     prevRawCheckpoint = null;
     prevScannedCount = 0;
     prevIncrementalPrefixFp = '';
-    cachedFrozenBaseline = { key: '', cutFloor: -1, db: null, text: '' };
+    cachedFrozenBaseline = { key: '', chatId: '', cutChatIdx: 0, cutFloor: -1, prefixFp: '', rawDb: null, db: null, text: '' };
     lastAiFingerprint = '';
     lastIncrementalPrefixFp = '';
     lastAuditedTurnKey = '';
@@ -2713,7 +2876,9 @@
     if (isProgrammaticTaSync) return;
     refreshActionCardHighlights();
     clearHostTimeout(inputTimer);
-    inputTimer = setHostTimeout(() => syncDatabaseAndPrompt(false), 220);
+    inputTimer = setHostTimeout(() => {
+      if (!disposed) refreshActionCardHighlights();
+    }, 220);
   };
   const isSendTextareaEv = (ev) => Boolean(ev && ev.target && ev.target.id === 'send_textarea');
   const onDocFocusIn = (ev) => { if (isSendTextareaEv(ev)) onTextareaPreInteract(); };
@@ -2785,7 +2950,7 @@
 
   host[RUNTIME_KEY] = {
     version: DB_VERSION,
-    engineRelease: '2.6.1-modular',
+    engineRelease: '2.6.2-modular',
     layers: typeof host.Array === 'function' ? host.Array.from(['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8']) : ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'L7', 'L8'],
     dispose,
     getDb: () => activeDb,

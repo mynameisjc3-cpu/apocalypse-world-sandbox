@@ -12,12 +12,12 @@ const baseCss = fs.readFileSync(path.join(rootDir, 'src', 'templates', 'base_the
 const relCss = fs.readFileSync(path.join(rootDir, 'release', 'fold8-unified-theme-正式版_V1.0.css'), 'utf8');
 
 // 1. Version, CCv3 metadata, 35 WB entries, 8-layer modular scripts, ignore_budget, heal-stutter disabled & release parity
-assert.strictEqual(pkg.version, '1.5.1');
-assert.strictEqual(pkg.engineVersion, '2.6.1-Modular');
-assert.strictEqual(eng.DB_VERSION, '2.6.1');
-assert.ok(semverGte(eng.DB_VERSION, '2.6.1') && cardVersionGte(card.data.character_version, '1.5.1', '2.6.1'));
-assert.ok(card.data.description.includes('正式版 V1.5.1'), 'build_card.js must dynamically stamp CARD_VERSION into description');
-assert.ok(card.data.creator_notes.includes('Formal V1.5.1 · Engine V2.6.1-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
+assert.strictEqual(pkg.version, '1.5.2');
+assert.strictEqual(pkg.engineVersion, '2.6.2-Modular');
+assert.strictEqual(eng.DB_VERSION, '2.6.2');
+assert.ok(semverGte(eng.DB_VERSION, '2.6.2') && cardVersionGte(card.data.character_version, '1.5.2', '2.6.2'));
+assert.ok(card.data.description.includes('正式版 V1.5.2'), 'build_card.js must dynamically stamp CARD_VERSION into description');
+assert.ok(card.data.creator_notes.includes('Formal V1.5.2 · Engine V2.6.2-Modular'), 'build_card.js must dynamically stamp FULL_VERSION into creator_notes');
 assert.strictEqual((card.data.extensions.tavern_helper.scripts || []).length, 8, 'Modular release card must embed all 8 L1..L8 TavernHelper scripts');
 assert.deepStrictEqual(card.data.group_only_greetings, []);
 assert.strictEqual(card.description, card.data.description, 'Top-level v2 description must mirror data.description');

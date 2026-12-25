@@ -354,7 +354,10 @@
       // 4. REMOVE / CONSUME
       if (actRaw === 'REMOVE' || actRaw === 'CONSUME' || actRaw === '核销' || actRaw === '移除') {
         if (/^(?:TASK|MISSION|任务|委派任务|远征任务|工程任务|长线任务)$/i.test(tblRaw)) {
-          const reasonStr = joinTailParts(parts, 3);
+          const hasAllCol = /^ALL$/i.test(String(parts[3] || '').trim());
+          const reasonStr = (parts.length >= 5 && hasAllCol)
+            ? joinTailParts(parts, 4)
+            : (parts.length === 4 && hasAllCol ? '' : joinTailParts(parts, 3));
           if (/(?:取消|作废|终止|废弃|撤销)/.test(reasonStr) && db.tasks) {
             const hitTk = typeof findExistingTaskKey === 'function'
               ? findExistingTaskKey(db, idTok2.cleanText || cleanKey(parts[2]), idTok2.id)
@@ -1593,8 +1596,8 @@
       const sumM = innerAi.match(/<summary>\s*([^<｜|]+?)\s*(?:\s+·\s+[^<]*|[｜|][^<]*)?<\/summary>/i) || innerAi.match(/<summary>\s*([^<·｜|]+?)\s*(?:[·｜|][^<]*)?<\/summary>/i);
       const rawTitleName = cleanKey(sumM ? sumM[1] : '').replace(/(?:离线)?(?:智能)?中枢$/, '').trim();
       const hwM = innerAi.match(/\*\*(?:算力与并网负载|算力与硬件挂载|算力与节点)\*\*[：:]\s*([^\n]+)/);
-      const calM = innerAi.match(/\*\*(?:量化测算与路线提示|方案验算与矫正建议|本轮方案验算与矫正|方案矫正)\*\*[：:]\s*([^\n]+)/);
-      const taskM = innerAi.match(/\*\*(?:脱敏图谱与后台课题|后台持续课题|工程图谱脱敏)\*\*[：:]\s*([^\n]+)/);
+      const calM = innerAi.match(/\*\*(?:遥测与量化执行|全局遥测与后台微调|遥测巡检与量化执行|量化测算与路线提示|方案验算与矫正建议|本轮方案验算与矫正|方案矫正)\*\*[：:]\s*([^\n]+)/);
+      const taskM = innerAi.match(/\*\*(?:脱敏图谱与后台课题|后台持续课题|工程图谱脱敏|后台课题)\*\*[：:]\s*([^\n]+)/);
       const prevAi = db.ai_core || {};
       db.ai_core = sanitizeAiCoreRecord(prevAi, {
         online: true,

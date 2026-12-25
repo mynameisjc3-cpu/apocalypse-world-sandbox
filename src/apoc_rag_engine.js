@@ -25,7 +25,7 @@ module.exports = Object.assign(
   L7,
   L8,
   {
-    MODULAR_ENGINE_VERSION: '2.6.1-Modular',
+    MODULAR_ENGINE_VERSION: '2.6.2-Modular',
     MODULES_MANIFEST: manifest
   }
 );

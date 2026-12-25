@@ -785,7 +785,7 @@
     const nextLook = mergeField(prev.look, lookSplit.publicLook);
     const cleanIncomingRole = isUnchangedToken(p.role)
       ? ''
-      : String(p.role || '').replace(/[（(]未确立名分[^）)]*[）)]/g, '').trim();
+      : String(p.role || '').replace(/[（(]\s*未(?:确立|定)名分[^）)]*[）)]/g, '').trim();
     const nextRole = mergeField(prev.role, cleanIncomingRole);
     const nextOrg = mergeField(prev.org, p.org);
     const nextLoc = mergeField(prev.location, p.location);
@@ -841,6 +841,16 @@
     );
     if (!canKeepNsfw) {
       db.npcs[name].nsfw = null;
+      if (db.npcs[name].score) {
+        db.npcs[name].score = String(db.npcs[name].score)
+          .replace(/[（(]\s*未(?:确立|定)名分[^）)]*[）)]/g, '')
+          .trim();
+      }
+      if (db.npcs[name].role) {
+        db.npcs[name].role = String(db.npcs[name].role)
+          .replace(/[（(]\s*未(?:确立|定)名分[^）)]*[）)]/g, '')
+          .trim();
+      }
     } else if (lookSplit.anatomy || p.nsfwAnatomy || p.nsfwStage || p.nsfwTraits || p.nsfwParts) {
       const mergedNsfw = mergeNsfwSubVault(db.npcs[name].nsfw, {
         parts: p.nsfwParts,
@@ -1178,7 +1188,7 @@
     const clearComboM = sNorm.match(/(20\d{2}[.年/-]\d{1,2}[.月/-]\d{1,2}日?\s*(?:竣工|完工|封顶|交付)[^，,。；;)）|｜\n]{0,14}?(?:清场|交付))/);
     const fullCompletionM = sNorm.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争|拟于?)\s*(20\d{2}年(?:春末夏初|夏秋之交|秋冬季|冬春季|[春夏秋冬]季?|(?:上半|下半)年|\d{1,2}(?:[~～至-]\d{1,2})?月(?:[上中下]旬|[初底末前])*|[初底末前]+)(?:前)?[^，,。；;)）|｜\n]{0,10}?(?:全面竣工|全数收官|全部竣工|全面完工|同步落成|同步交付|全面投运|全部交付|分批(?:携家属)?登岛(?:落户)?|分批(?:上岛)?入库))/);
     const parenScheduleM = sNorm.match(/[（(]([^）)]*预计20\d{2}年[^）)]{1,36}?(?:签发|获批|落地|下证|交付|竣工|完工|收官|过户|登岛|入库))[）)]/);
-    const redlineM = sNorm.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争)\s*(20\d{2}(?:年(?:春末夏初|秋冬季|冬春季|[春夏秋冬]季?|(?:上半|下半)年|[初底末]前?)|[.年/-]\d{1,2}(?:[~～至-]\d{1,2})?(?:[.月/-]\d{1,2}日?|月(?:[上中下]旬|[初底末前])*))(?:[^，,。；;)）|｜\n]{0,14}?(?:全面竣工|全数收官|竣工|完工|封顶|落成|交付|收官|投产|投运|合装|套壳集成|集成|驶抵[^，,。；;)）|｜\n]{0,6}|清场|签发|获批|过户|登岛|入库|红线))?)/);
+    const redlineM = sNorm.match(/(?:工期)?(?:稳守|死守|锁定|锁|定于|预计|力争|拟于?)\s*(20\d{2}(?:年(?:春末夏初|秋冬季|冬春季|[春夏秋冬]季?|(?:上半|下半)年|[初底末]前?)|[.年/-]\d{1,2}(?:[~～至-]\d{1,2})?(?:[.月/-]\d{1,2}日?|月(?:[上中下]旬|[初底末前])*|[前底末]|(?=\s*(?:[前底末初]|全面|全数|全线)?(?:完工|竣工|交付|合龙|合拢|投产|投运|通车|通航|并网|封顶|落成|收官))))(?:[^，,。；;)）|｜\n]{0,14}?(?:全面竣工|全数收官|竣工|完工|封顶|落成|合龙|合拢|通车|通航|并网|交付|收官|投产|投运|合装|套壳集成|集成|驶抵[^，,。；;)）|｜\n]{0,6}|清场|签发|获批|过户|登岛|入库|红线))?)/);
     const nearEtaM = sNorm.match(/((?:拟|预计|锁)\s*(?:20\d{2}年\d{1,2}(?:[~～至-]\d{1,2})?月[上中下旬初底末前]*|\d{1,2}[.月]\d{1,2}(?:[~～-]\d{1,2})?日?|\d{1,2}月[上中下旬初底末]+前?|\d+(?:[~～-]\d+)?\s*(?:周|天|日|个月)[内后]?|年底明初|明年\d{1,2}月[初底中]?)[^，,。；;)）|｜\n]{0,12}?(?:交付|竣工|完工|收官|合装|验收|验机|验货|提货|投运|签发|过户)?)/);
     if (clearComboM) targetWindow = clearComboM[1].trim();
     else if (fullCompletionM) targetWindow = fullCompletionM[1].replace(/\s+/g, '').trim();
@@ -1937,12 +1947,19 @@
     }
 
     // 3. Active off-base expeditionary / scouting detachments in teams_mil & teams_civ (seamless backfill for existing saves)
-    const EXPEDITION_UNIT_RE = /(?:远征|跨陆|大环线|先遣|勘探|测绘|特遣|外派|搜刮).*(?:车队|支队|分队|特遣队|先遣队|先遣组|船队)/;
-    const ACTIVE_FIELD_STATE_RE = /(?:推进|南进|北进|东进|西进|环线|在途|摸排|测绘|前出|巡航|收拢态|远征)/;
-    const AT_HOME_IDLE_RE = /(?:归建完毕|主岛休整|封闭车库待命|满编待命|常态驻岛)/;
-    for (const tm of Object.values(db.teams_mil || {})) {
+    const EXPEDITION_UNIT_RE = /(?:(?:远征|跨陆|大环线|先遣|勘探|测绘|特遣|外派|搜刮).*(?:车队|支队|分队|小队|队|组|专班|船队|舰队)|特遣队|先遣队|先遣组)/;
+    const ACTIVE_FIELD_STATE_RE = /(?:推进|南进|北进|东进|西进|环线|在途|摸排|测绘|前出|巡航|收拢态|远征|候命|驻留|接洽|待命)/;
+    const AT_HOME_IDLE_RE = /(?:归建完毕|主岛休整|封闭车库待命|满编待命|常态驻岛|大本营待命|主基地待命|港区待命|营区待命)/;
+    const allExpeditionTeams = [
+      ...Object.values(db.teams_mil || {}).map(tm => ({ rec: tm, isMil: true })),
+      ...Object.values(db.teams_civ || {}).map(tc => ({ rec: tc, isMil: false }))
+    ];
+    for (const { rec: tm, isMil } of allExpeditionTeams) {
       if (!tm || !tm.name || !EXPEDITION_UNIT_RE.test(tm.name)) continue;
-      const stateBlob = `${tm.deployment || ''} ${tm.readiness || ''}`;
+      const locVal = isMil ? (tm.deployment || '') : (tm.location || '');
+      const stVal = isMil ? (tm.readiness || '') : (tm.state || '');
+      const ownerVal = isMil ? (tm.commander || '') : (tm.leader || '');
+      const stateBlob = `${locVal} ${stVal}`;
       if (!ACTIVE_FIELD_STATE_RE.test(stateBlob) || AT_HOME_IDLE_RE.test(stateBlob)) continue;
       if (hasMatchingActive(tm.name, { mode: 'title' })) continue;
       const pct = extractTaskPct(stateBlob);
@@ -1951,12 +1968,12 @@
         source: 'team_exp',
         title: tm.name,
         category: '远征机动',
-        owner: tm.commander || '',
-        progress: (tm.readiness && tm.readiness.length <= 26) ? tm.readiness : '外派推进中',
+        owner: ownerVal,
+        progress: (stVal && stVal.length <= 26) ? stVal : '外派推进中',
         pct,
-        status: normalizeTaskStatus(tm.readiness || '', pct, stateBlob),
+        status: normalizeTaskStatus(stVal, pct, stateBlob),
         schedule: '',
-        detail: [tm.deployment ? `当前位置：${tm.deployment}` : '', tm.readiness ? `态势：${tm.readiness}` : ''].filter(Boolean).join(' ｜ '),
+        detail: [locVal ? `当前位置：${locVal}` : '', stVal ? `态势：${stVal}` : ''].filter(Boolean).join(' ｜ '),
         startDate: tm.updatedDate || '',
         updatedFloor: tm.updatedFloor || 0,
         updatedDate: tm.updatedDate || '',

@@ -122,7 +122,9 @@
       isSyntheticId,
       EXPLICIT_SUPER_TECH_CAT_RE,
       isSuperTechEquip,
+      isFoldablePortableInstrumentEquip,
       isMinorNpc,
+      isEligibleIntimatePartnerNpc,
       isEntityIdNameCompatible,
       isValidPowerTierToken,
       normalizePowerTierValue,
@@ -193,6 +195,36 @@
     ? stripNegatedAbilityClauses
     : (s) => String(s || '');
   const OFFLINE_AI_SYSTEM_RE = /离线战术\s*AI\s*中枢/i;
+  const UNSET_TITLE_PAREN_RE = /\s*[（(]\s*未(?:确立|定)名分[^）)]*[）)]/g;
+
+  function isPartnerEligibleForIntimacy(npc, db) {
+    if (typeof deps.isPartnerEligibleForIntimacy === 'function') {
+      return deps.isPartnerEligibleForIntimacy(npc, db);
+    }
+    if (typeof isEligibleIntimatePartnerNpc === 'function') {
+      return isEligibleIntimatePartnerNpc(npc, db, { includeUnavailable: true });
+    }
+    if (!npc || npc.archived || isMinorNpc(npc)) return false;
+    const ga = String(npc.genderAge || '');
+    const pGender = String(db?.player_ledger?.originGender || '').trim();
+    if (/^女/.test(pGender)) return /(?:^|[·･•｜|\s])男/.test(ga);
+    if (!pGender || /^男/.test(pGender)) return /(?:^|[·･•｜|\s])女/.test(ga);
+    return true;
+  }
+
+  function stripIneligibleNpcUnsetTitle(npc, db) {
+    if (!npc || isPartnerEligibleForIntimacy(npc, db)) return false;
+    let changed = false;
+    if (typeof npc.score === 'string' && /[（(]\s*未(?:确立|定)名分[^）)]*[）)]/.test(npc.score)) {
+      npc.score = npc.score.replace(UNSET_TITLE_PAREN_RE, '').trim();
+      changed = true;
+    }
+    if (typeof npc.role === 'string' && /[（(]\s*未(?:确立|定)名分[^）)]*[）)]/.test(npc.role)) {
+      npc.role = npc.role.replace(UNSET_TITLE_PAREN_RE, '').trim();
+      changed = true;
+    }
+    return changed;
+  }
   const GENERIC_STD_EQUIP_CODE_RE = /^(?:BSL[1-4]|P[0-4](?:ALPHA|BETA|Α|Β)?|IP\d{2}[A-Z]?|NIJ[A-Z0-9]*|ISO\d+|DOT\d+|JP[458]|JETA1?|NATO|STANAG\d*|MILSTD\d*|CAT[5678][AE]?|USB[A-Z0-9]*|[1-9]D|[48]K|5G|\d+[FBVWHKGM]|B\d|\d+(?:MW|KW|GW|MM|CM|KG|KM|MHZ|GHZ|KHZ|HZ|KV|KVA|MVA|MWH|KWH|MAH|MPA|HP|U))$/i;
 
   function sanitizeEquipSig(sig) {
@@ -1078,6 +1110,9 @@
         if (hit.table === 'npcs' && (f.personality || f.voice || f.note)) {
           rec.trait = composeLegacyTraitDisplay(rec.personality, rec.voice, rec.note);
         }
+        if (hit.table === 'npcs' && touched) {
+          stripIneligibleNpcUnsetTitle(rec, db);
+        }
         if (hit.table === 'equips_civ' && touched) {
           rec.category = normalizeCivEquipCategory(rec.category, `${rec.model || ''} ${rec.spec || ''}`);
         }
@@ -1286,6 +1321,52 @@
           registerOwnedSiteName(db, srec.siteName, 'built');
         }
         autoFixed++;
+      }
+    }
+
+    // 1B. >180-Day Seasonal Deadline Staleness Settlement:
+    //     Auto-settle active ('进行中') tasks carrying an explicit YYYY.MM.DD / YYYY年M月D日 / YYYY-MM-DD deadline
+    //     whose parsed UTC date is strictly >180 days before db.currentUtc AND untouched for >=40 floors.
+    if (typeof db.currentUtc === 'number' && !isNaN(db.currentUtc) && db.tasks && typeof db.tasks === 'object') {
+      const EXPLICIT_CAL_DEADLINE_RE = /(20\d{2})\s*[.年/\-]\s*(\d{1,2})\s*[.月/\-]\s*(\d{1,2})(?:日|号)?(?!\d)/g;
+      const curFl = db.lastFloor ?? 0;
+      for (const task of Object.values(db.tasks)) {
+        if (!task || (task.status || '进行中') !== '进行中') continue;
+        const taskFl = task.updatedFloor ?? task.lastFloor ?? 0;
+        if ((curFl - taskFl) < 40) continue;
+        const deadlineHay = `${task.schedule || ''} ${task.window || ''} ${task.title || ''}`;
+        let maxDeadlineUtc = null;
+        let dm;
+        EXPLICIT_CAL_DEADLINE_RE.lastIndex = 0;
+        while ((dm = EXPLICIT_CAL_DEADLINE_RE.exec(deadlineHay)) !== null) {
+          const y = Number(dm[1]), m = Number(dm[2]), d = Number(dm[3]);
+          const maxDay = (m >= 1 && m <= 12) ? new Date(Date.UTC(y, m, 0)).getUTCDate() : 0;
+          if (m >= 1 && m <= 12 && d >= 1 && d <= maxDay) {
+            const u = Date.UTC(y, m - 1, d);
+            if (maxDeadlineUtc === null || u > maxDeadlineUtc) maxDeadlineUtc = u;
+          }
+        }
+        if (maxDeadlineUtc !== null && (db.currentUtc - maxDeadlineUtc) > 180 * 86400000) {
+          task.status = '已完成';
+          task.pct = 100;
+          task.progress = '100%·已结项';
+          task.completedDate = task.completedDate || db.currentDate || task.updatedDate || '';
+          if (typeof task.detail === 'string' && task.detail) {
+            const cleanedClauses = task.detail
+              .replace(/(?<!\d)[1-9]?\d(?:\.\d+)?\s*%/g, '100%')
+              .split(/([；;｜|]+)/)
+              .map(seg => {
+                if (/^[；;｜|]+$/.test(seg)) return seg;
+                if (!/100%|已到岗|已完成|已结项|已竣工/.test(seg) && /(?:在途|推进中|进行中|施工中|铺设中)/.test(seg)) {
+                  return `${seg}(已结项)`;
+                }
+                return seg;
+              })
+              .join('');
+            task.detail = /(?:已结项|已完成)/.test(cleanedClauses) ? cleanedClauses : `${cleanedClauses}（跨季逾期自动结项）`;
+          }
+          autoFixed++;
+        }
       }
     }
 
@@ -1619,12 +1700,20 @@
     const eCiv = Object.values(db.equips_civ);
     if (eCiv.length) {
       lines.push(`[七、equips_civ 民用设备全表 (共${eCiv.length}项·零截断·标[✦超时代]项须保真四维规格勿与常规型号误并)]`);
+      let foldedInstCount = 0;
       eCiv.forEach(e => {
+        if (typeof isFoldablePortableInstrumentEquip === 'function' && isFoldablePortableInstrumentEquip(e, db)) {
+          foldedInstCount++;
+          return;
+        }
         const isSt = typeof isSuperTechEquip === 'function' && isSuperTechEquip(e);
         const idBit = (typeof isSyntheticId === 'function' && isSyntheticId(e)) ? '' : `[${e.id}] `;
         const specCap = /^随身空间·|^无限储物空间·/.test(e.model || '') ? 300 : (isSt ? 260 : 140);
         lines.push(`  ${idBit}${isSt ? '[✦超时代]' : ''}${e.model} × ${e.count || '1'} | 类别:${e.category || '-'} | 规格:${(e.spec || '-').slice(0, specCap)} | 位置:${e.location || '-'}`);
       });
+      if (foldedInstCount > 0) {
+        lines.push(`  - [随身空间已折叠便携测量/检测表具共 ${foldedInstCount} 项，免逐条复检]`);
+      }
     }
 
     const wipSites = Object.values(db.sites).filter(s => s.stage === 'wip');
@@ -2027,11 +2116,13 @@
   function finalizeDbAfterScan(db) {
     const latestFl = db.lastFloor || 0;
 
-    // 0. Fill missing NPC heritage via phonology fallback ONLY after all explicit textual tags across all floors have been scanned!
-    for (const n of Object.values(db.npcs)) {
+    // 0. Fill missing NPC heritage via phonology fallback & strip ineligible (未定名分) tags across all NPCs
+    for (const n of Object.values(db.npcs || {})) {
+      if (!n) continue;
       if (!n.heritage) {
         n.heritage = inferFallbackHeritageByName(n.name, `${n.look || ''} ${n.role || ''} ${n.org || ''} ${n.location || ''}`);
       }
+      stripIneligibleNpcUnsetTitle(n, db);
     }
 
     // 1. Reclassify unambiguous military/tactical items left in equips_civ & deduplicate equipment tables
@@ -2886,6 +2977,15 @@
     ].join('\n');
 
     let cachedPreAnchors = null;
+    const dDayM = String(db.currentDDay || '').match(/^D\+(-?\d+)$/i);
+    const effectiveDayOffset = (typeof db.currentDayOffset === 'number' && !isNaN(db.currentDayOffset))
+      ? db.currentDayOffset
+      : (dDayM ? Number(dDayM[1]) : (
+          (typeof deps.D0_UTC_MS === 'number' && typeof db.currentUtc === 'number' && !isNaN(db.currentUtc))
+            ? Math.round((db.currentUtc - deps.D0_UTC_MS) / 86400000)
+            : -1
+        ));
+    const isPastOutbreakD30 = effectiveDayOffset >= 30;
     for (const [k, nd] of Object.entries(db.nodes)) {
       if (isOwnedHomeBaseNode(db, k, k, nd.vector, nd.status)) {
         delete db.nodes[k];
@@ -2902,15 +3002,19 @@
           continue;
         }
       }
-      if (db._postOutbreakFloor >= 0 && nd.era === 'pre' && (nd.updatedFloor || 0) < db._postOutbreakFloor) {
+      const hasPreStatusTag = /(?:^|[^\w])D-\d+\b/.test(nd.status || '');
+      const notUpdatedPostOutbreak = db._postOutbreakFloor >= 0
+        ? ((nd.updatedFloor || 0) <= (isPastOutbreakD30 ? db._postOutbreakFloor : db._postOutbreakFloor - 1))
+        : isPastOutbreakD30;
+      if ((db._postOutbreakFloor >= 0 || isPastOutbreakD30) && notUpdatedPostOutbreak && (nd.era === 'pre' || (isPastOutbreakD30 && hasPreStatusTag))) {
         const hayPre = `${k} ${nd.vector || ''} ${nd.status || ''} ${nd.assets || ''}`;
         const expAnchorPre = parseNodeTransportDimensions(nd).explicitAnchor || '';
         const preAnchors = cachedPreAnchors || (cachedPreAnchors = detectStrategicAnchorSettlements(db));
         const expCleanPre = expAnchorPre ? (extractCanonicalSettlementStem(expAnchorPre.replace(/^[A-Za-z0-9.]+\s*/, '').trim()) || expAnchorPre) : '';
         const boundToOwnedAnchor = Boolean(expCleanPre) && preAnchors.some(a => a.stem === expCleanPre || (a.stem.length >= 2 && expCleanPre.startsWith(a.stem)) || (expCleanPre.length >= 2 && a.stem.includes(expCleanPre)));
-        // Urban / safehouse / drifter saves without macro estate anchors: keep local city nodes across D+0!
+        // Urban / safehouse / drifter saves without macro estate anchors: keep local city nodes across D+0..D+29!
         let boundToUrbanFoothold = false;
-        if (!boundToOwnedAnchor && preAnchors.length === 0) {
+        if (!boundToOwnedAnchor && preAnchors.length === 0 && !isPastOutbreakD30) {
           const urbanSources = [
             db.player_ledger?.home || '',
             ...Object.values(db.sites || {}).map(s => s?.siteName || '')
@@ -2921,10 +3025,13 @@
           boundToUrbanFoothold = urbanCityTokens.some(ct => hayPre.includes(ct)) ||
             ((db._postOutbreakFloor - (nd.updatedFloor || 0)) <= 20 && (latestFl - db._postOutbreakFloor) <= 15);
         }
-        const floorsIntoOutbreak = latestFl - db._postOutbreakFloor;
-        // During the D+0..+20 outbreak transition window, preserve all anchored pre-outbreak perimeter nodes regardless of survey floor;
-        // deep into post-outbreak (>20 floors past D+0), retire un-refreshed peacetime surveys older than D+0 - 10 floors.
-        if ((nd.updatedFloor || 0) < db._postOutbreakFloor - 10 && (!boundToOwnedAnchor || floorsIntoOutbreak > 20) && !boundToUrbanFoothold) {
+        const floorsIntoOutbreak = db._postOutbreakFloor >= 0 ? (latestFl - db._postOutbreakFloor) : 0;
+        // During the D+0..+20 (< D+30) outbreak transition window, preserve all anchored pre-outbreak perimeter nodes regardless of survey floor;
+        // once D+30+ (remove the -10 floor buffer: <= _postOutbreakFloor) or >20 floors past D+0, retire un-refreshed peacetime surveys.
+        const preFloorCutoffHit = isPastOutbreakD30
+          ? (db._postOutbreakFloor < 0 || (nd.updatedFloor || 0) <= db._postOutbreakFloor)
+          : ((nd.updatedFloor || 0) < db._postOutbreakFloor - 10);
+        if (preFloorCutoffHit && (!boundToOwnedAnchor || floorsIntoOutbreak > 20 || isPastOutbreakD30) && !boundToUrbanFoothold) {
           delete db.nodes[k];
           continue;
         }
@@ -3066,11 +3173,32 @@
   }
 
   function cloneDbDeep(db) {
-    return JSON.parse(JSON.stringify(db));
+    if (!db || typeof db !== 'object') return db;
+    const cloned = JSON.parse(JSON.stringify(db));
+    for (const tbl of ['equips_civ', 'equips_mil']) {
+      const srcMap = db[tbl];
+      const dstMap = cloned[tbl];
+      if (!srcMap || !dstMap || typeof srcMap !== 'object' || typeof dstMap !== 'object') continue;
+      for (const k of Object.keys(srcMap)) {
+        const srcRec = srcMap[k];
+        const dstRec = dstMap[k];
+        if (!srcRec || !dstRec) continue;
+        if (srcRec._bornInStorage) {
+          Object.defineProperty(dstRec, '_bornInStorage', { value: true, enumerable: false, writable: true, configurable: true });
+        }
+        if (srcRec._partialReclass) {
+          Object.defineProperty(dstRec, '_partialReclass', { value: true, enumerable: false, writable: true, configurable: true });
+        }
+      }
+    }
+    return cloned;
   }
 
 
   function formatPlayerIdentityLock(db) {
+    if (typeof deps.formatPlayerIdentityLock === 'function') {
+      return deps.formatPlayerIdentityLock(db);
+    }
     const pl = db && db.player_ledger;
     if (!pl || !pl.originName) return '';
     let ageStr = '';
@@ -3097,7 +3225,9 @@
       const agendaM = newsM[1].match(/\*\*活跃事务\/排期\*\*[：:]\s*([^\n]+)/);
       if (agendaM && agendaM[1].trim()) {
         const ag = agendaM[1].replace(/\*\*/g, '').trim();
-        if (ag && !/^(?:无|暂无|本轮无)/.test(ag)) {
+        if (/^(?:无|暂无|本轮无|无待办|已清空)(?:[。.！!\s]*)$/.test(ag) || /^(?:暂无|本轮无|无待办|已清空|无(?:新增|其他|未决|遗留)(?:事务|排期|待办)?)/.test(ag)) {
+          db._latestNewsAgenda = '';
+        } else if (ag) {
           db._latestNewsAgenda = ag;
         }
       }

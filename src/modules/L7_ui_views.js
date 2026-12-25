@@ -418,7 +418,7 @@
 
       const secondaryFoldHtml = radar.secondaryNodes.length ? `
         <details class="apoc-b-subfold">
-          <summary>过渡期日常地点与未选远域备选归档（${radar.secondaryNodes.length} 处 · 已隔离免干扰主棋盘）</summary>
+          <summary>过渡落脚点·专项工程线与远域备选归档（${radar.secondaryNodes.length} 处 · 已隔离免干扰主棋盘）</summary>
           <div class="apoc-b-grid" style="margin-top:6px;">
             ${radar.secondaryNodes.map(({ node: nd, spatial }) => {
               const pr = classifyNodePriority(nd, isPost);
@@ -567,27 +567,71 @@
       }
       return out;
     };
+    const parseStGenNumV = (g) => {
+      const s = String(g || '').trim().toUpperCase();
+      const map = { 'Ⅰ': 1, 'I': 1, 'Ⅱ': 2, 'II': 2, 'Ⅲ': 3, 'III': 3, 'Ⅳ': 4, 'IV': 4, 'Ⅴ': 5, 'V': 5, 'Ⅵ': 6, 'VI': 6, 'Ⅶ': 7, 'VII': 7, 'Ⅷ': 8, 'VIII': 8, 'Ⅸ': 9, 'IX': 9, 'Ⅹ': 10, 'X': 10 };
+      if (map[s]) return map[s];
+      const n = parseInt(s, 10);
+      return isNaN(n) ? 0 : n;
+    };
+    const isStationaryHomeGridV = (eq) => {
+      if (!eq) return false;
+      const locSpec = `${eq.location || ''} ${eq.spec || ''} ${eq.loadout || ''}`;
+      const cntBlob = `×${String(eq.count || '').trim()} ${locSpec}`;
+      return /(?:主岛|大本营|园区|环岛|固定防线)/.test(locSpec) || /×\s*[4-9]\d\s*套/.test(cntBlob);
+    };
+    const stPeersByStemV = (() => {
+      const m = new Map();
+      for (const entry of stAll) {
+        const qList = [...String(entry.item?.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(x => x[1]);
+        for (const qn of qList) {
+          const gm = qn.match(/^(.+?)-([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩIVX\d]+)型?$/i);
+          if (!gm) continue;
+          const st = gm[1].trim();
+          if (st.length < 2) continue;
+          if (!m.has(st)) m.set(st, []);
+          m.get(st).push({ item: entry.item, isMil: Boolean(entry.isMil), gen: gm[2], genNum: parseStGenNumV(gm[2]) });
+        }
+      }
+      return m;
+    })();
+    const matchGearQV = (gearStr, qn, itemRef, isMilRef) => {
+      if (!gearStr || !qn) return false;
+      if (gearStr.includes(qn)) return true;
+      const genM = qn.match(/^(.+?)-([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩIVX\d]+)型?$/i);
+      if (!genM) return false;
+      const stem = genM[1].trim();
+      const gen = genM[2];
+      if (stem.length < 2 || !gearStr.includes(stem)) return false;
+      const og = gearStr.match(new RegExp(`${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[-—]?([ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩIVX\\d]+)型?`, 'i'));
+      if (og) return og[1] === gen;
+      const peers = stPeersByStemV.get(stem) || [];
+      const hasDistinctGens = peers.some(p => p.gen !== gen);
+      if (hasDistinctGens && isStationaryHomeGridV(itemRef)) {
+        const myGenNum = parseStGenNumV(gen);
+        const supersededByTactical = peers.some(p =>
+          p.item !== itemRef && (
+            !isStationaryHomeGridV(p.item) ||
+            p.genNum > myGenNum ||
+            (p.isMil && !isMilRef)
+          )
+        );
+        if (supersededByTactical) return false;
+      }
+      return true;
+    };
     const findTeamLinkedSuperTech = (team) => {
       if (!team || !stAll.length) return [];
       const selfAliases = [team.name, ...(teamUniqueAliases.get(team.name) || [])].filter(x => x && x.length >= 2);
       const otherAliases = otherTeamAliasPool(team.name);
       const gearBlob = String(team.gear || '');
-      return stAll.filter(({ item }) => {
+      return stAll.filter(({ item, isMil }) => {
         const ownerHay = `${item.location || ''} ${item.model || ''}`;
         if (selfAliases.some(a => ownerHay.includes(a))) return true;
         if (otherAliases.some(a => ownerHay.includes(a))) return false;
         if (!gearBlob) return false;
         const qNames = [...String(item.model || '').matchAll(/[「『]([^」』]{2,14})[」』]/g)].map(m => m[1]);
-        return qNames.some(qn => {
-          if (gearBlob.includes(qn)) return true;
-          const genM = qn.match(/^(.+?)-([ⅠⅡⅢⅣⅤ\d]+)型?$/);
-          if (!genM) return false;
-          const stem = genM[1].trim();
-          const gen = genM[2];
-          if (stem.length < 2 || !gearBlob.includes(stem)) return false;
-          const og = gearBlob.match(new RegExp(`${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[-—]?([ⅠⅡⅢⅣⅤ\\d]+)型?`));
-          return !og || og[1] === gen;
-        });
+        return qNames.some(qn => matchGearQV(gearBlob, qn, item, isMil));
       });
     };
     const renderTeamSuperLinks = (team) => {
@@ -990,13 +1034,14 @@
             ${catPills.map(p => `<button type="button" class="apoc-b-pill apoc-t-cat-pill ${p.key === validCat ? 'active' : ''}" data-tcat="${escHtml(p.key)}">${escHtml(p.label)}</button>`).join('')}
           </div>` : ''}
         <div class="apoc-t-grid">
-          ${filteredActive.length ? filteredActive.map(t => renderCard(t, false)).join('') : '<div class="apoc-v-empty">当前分类下暂无在途事项</div>'}
+          ${filteredActive.length ? filteredActive.slice(0, 30).map(t => renderCard(t, false)).join('') : '<div class="apoc-v-empty">当前分类下暂无在途事项</div>'}
         </div>
+        ${filteredActive.length > 30 ? `<div class="apoc-t-hint">显示前 30 / 共 ${filteredActive.length} 项（其余可在下方档案总库「全局任务」分栏检索）</div>` : ''}
         ${completedList.length > 0 ? `
           <details class="apoc-b-subfold">
-            <summary>已完工与结项归档记录（${completedList.length} 项）</summary>
+            <summary>已完工与结项归档记录（${completedList.length > 30 ? `显示前 30 / 共 ${completedList.length} 项` : `${completedList.length} 项`}）</summary>
             <div class="apoc-t-grid" style="margin-top:6px;">
-              ${completedList.slice(0, 15).map(t => renderCard(t, true)).join('')}
+              ${completedList.slice(0, 30).map(t => renderCard(t, true)).join('')}
             </div>
           </details>` : ''}
       </div>
